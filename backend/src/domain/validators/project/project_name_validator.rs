@@ -27,10 +27,19 @@ mod tests {
         let cases = vec![
             ("パン作り".to_string(), Ok(())),
             ("a".repeat(MAX_NAME_LENGTH), Ok(())),
+            // 上限はバイト数ではなく文字数で数える
+            ("あ".repeat(MAX_NAME_LENGTH), Ok(())),
             ("".to_string(), Err(Error::EmptyName)),
             ("   ".to_string(), Err(Error::EmptyName)),
             (
                 "a".repeat(MAX_NAME_LENGTH + 1),
+                Err(Error::NameTooLong {
+                    max: MAX_NAME_LENGTH,
+                    actual: MAX_NAME_LENGTH + 1,
+                }),
+            ),
+            (
+                "あ".repeat(MAX_NAME_LENGTH + 1),
                 Err(Error::NameTooLong {
                     max: MAX_NAME_LENGTH,
                     actual: MAX_NAME_LENGTH + 1,

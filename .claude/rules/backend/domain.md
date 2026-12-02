@@ -192,7 +192,7 @@ Validator が実態まで返すと、Validator の責務が「条件チェック
 GraphQL エラーへの変換は Action ごとではなく **domain error の variant ごとに一度だけ** 定義する
 （`impl UserFacingError for {domain}_error::Error`）。ワイルドカードアームは置かず、variant を追加したときに
 変換漏れがコンパイルエラーになるようにする。各ユースケースエラーの変換は `Domain(e) => e.to_user_facing()` で
-委譲し、Action 固有の言い回しで上書きしない（実例は `presentation/graphql/error/trial.rs`）。
+委譲し、Action 固有の言い回しで上書きしない（実例は `presentation/graphql/error/trial.rs`、`project.rs`）。
 
 ```rust
 // ❌ Action ごとに変換し、残りを内部エラーへ倒す（variant 追加が検知されない）
@@ -210,11 +210,6 @@ impl UserFacingError for trial_error::Error {
 }
 add_step::Error::Domain(e) => e.to_user_facing(),
 ```
-
-ただしドメインに Action が1つしかなく、その Action が domain error の全 variant を返しうる場合は
-「残り」が存在しないため、フォールバックアームを置くと `unreachable_patterns` 警告になり、CI の `cargo clippy -- -D warnings` が失敗する。
-この場合は全 variant を明示ハンドリングするに留め、返し得ない variant が増えた時点で
-フォールバックアームを追加する（実例は `presentation/graphql/error/project.rs`）。
 
 **テスト方針**:
 - バリデーター側: 条件ごとの詳細なテスト（境界値、各パターン）

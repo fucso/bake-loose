@@ -2,7 +2,7 @@
 
 use async_graphql::ErrorExtensions;
 
-use crate::domain::actions::project::create_project as create_project_action;
+use crate::domain::errors::project_error;
 use crate::presentation::graphql::error::common::{conflict_error, GraphQLError, UserFacingError};
 use crate::use_case::project::{create_project, get_project, list_projects};
 
@@ -24,24 +24,28 @@ impl From<get_project::Error> for async_graphql::Error {
     }
 }
 
-impl UserFacingError for create_project::Error {
-    /// `project_error::Error` の variant は現時点で create_project が返しうるものだけのため、
-    /// trial 側の `unexpected_domain_error` に相当するフォールバックアームは置いていない。
-    /// 全 variant を明示ハンドリングした状態で `Domain(other)` を足すと `unreachable_patterns`
-    /// になる。project ドメインに他の Action が加わり、create_project が返し得ない variant が
-    /// `project_error::Error` に増えた時点でフォールバックアームを追加する。
+/// project ドメインエラーの変換は variant ごとにここで一度だけ定義する
+///
+/// ワイルドカードを置かないことで、variant を追加したときに変換漏れがコンパイルエラーになる。
+/// 各ユースケースエラーの変換は `Domain(e) => e.to_user_facing()` で委譲する。
+impl UserFacingError for project_error::Error {
     fn to_user_facing(&self) -> GraphQLError {
         match self {
-            create_project::Error::Domain(create_project_action::Error::EmptyName) => {
+            project_error::Error::EmptyName => {
                 GraphQLError::new("プロジェクト名を入力してください", "VALIDATION_ERROR")
             }
-            create_project::Error::Domain(create_project_action::Error::NameTooLong {
-                max,
-                ..
-            }) => GraphQLError::new(
+            project_error::Error::NameTooLong { max, .. } => GraphQLError::new(
                 format!("{}文字以内で入力してください", max),
                 "VALIDATION_ERROR",
             ),
+        }
+    }
+}
+
+impl UserFacingError for create_project::Error {
+    fn to_user_facing(&self) -> GraphQLError {
+        match self {
+            create_project::Error::Domain(e) => e.to_user_facing(),
             create_project::Error::DuplicateName => {
                 GraphQLError::new("同じ名前のプロジェクトが既に存在します", "DUPLICATE_ERROR")
             }
@@ -97,6 +101,15 @@ mod tests {
         assert_eq!(
             error,
             GraphQLError::new("他の操作と競合しました。もう一度お試しください", "CONFLICT")
+        );
+    }
+
+    /// ドメインエラーは variant ごとの変換に委譲される
+    #[test]
+    fn test_domain_error_delegates_to_variant_conversion() {
+        assert_eq!(
+            create_project::Error::Domain(project_error::Error::EmptyName).to_user_facing(),
+            GraphQLError::new("プロジェクト名を入力してください", "VALIDATION_ERROR")
         );
     }
 
