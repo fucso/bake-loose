@@ -188,11 +188,28 @@ let parameter = step
 モデルの実態が必要な場合はアクションの `validate()` 内で `state` から取得する。
 Validator が実態まで返すと、Validator の責務が「条件チェック」を超えて「データ取得」まで広がってしまう。
 
-**presentation 層でのフォールバック**: Action の Error は同じドメイン内の全 Action で共有される
-ため、型としては特定の Action が実際には返し得ない variant も存在する（`match` の網羅性チェック上）。
-GraphQL エラー変換では、実際に発生しうる variant を明示的にハンドリングした上で、残りは
-内部エラーへ倒すフォールバックの `match` アームを用意する（実例は `presentation/graphql/error/trial.rs`
-の `unexpected_domain_error`）。
+**presentation 層でのエラー変換**: Action の Error は同じドメイン内の全 Action で共有されるため、
+GraphQL エラーへの変換は Action ごとではなく **domain error の variant ごとに一度だけ** 定義する
+（`impl UserFacingError for {domain}_error::Error`）。ワイルドカードアームは置かず、variant を追加したときに
+変換漏れがコンパイルエラーになるようにする。各ユースケースエラーの変換は `Domain(e) => e.to_user_facing()` で
+委譲し、Action 固有の言い回しで上書きしない（実例は `presentation/graphql/error/trial.rs`）。
+
+```rust
+// ❌ Action ごとに変換し、残りを内部エラーへ倒す（variant 追加が検知されない）
+add_step::Error::Domain(add_step_action::Error::EmptyStepName) => ...,
+add_step::Error::Domain(other) => unexpected_domain_error("add_step", other),
+
+// ✅ variant ごとに一度だけ変換し、ユースケース側は委譲する
+impl UserFacingError for trial_error::Error {
+    fn to_user_facing(&self) -> GraphQLError {
+        match self {
+            trial_error::Error::EmptyStepName => validation_error("Step名を入力してください"),
+            // ... 全 variant を列挙
+        }
+    }
+}
+add_step::Error::Domain(e) => e.to_user_facing(),
+```
 
 **テスト方針**:
 - バリデーター側: 条件ごとの詳細なテスト（境界値、各パターン）
@@ -200,34 +217,33 @@ GraphQL エラー変換では、実際に発生しうる variant を明示的に
 
 ## アクション定義
 
-validate / execute 分離パターンを採用する。以下は validate/execute/run の分離構造を示す例であり、
-`Error` は本来「ドメインエラーの一元管理」節の通り `domain/errors/{domain}_error.rs` から
-`pub use` するもの（Action がその場で独自定義するものではない）:
+validate / execute 分離パターンを採用する。`Error` は「ドメインエラーの一元管理」節の通り
+`domain/errors/{domain}_error.rs` から `pub use` し、バリデーションは Validator を `?` で呼び出す:
 
 ```rust
-// src/domain/actions/project/update_project_name.rs
+// src/domain/actions/trial/add_step.rs
+
+use crate::domain::validators::trial::{step_name_validator, trial_status_validator};
+
+pub use crate::domain::errors::trial_error::Error;
 
 pub struct Command {
-    pub new_name: String,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Error {
-    EmptyName,
-    NameTooLong { max: usize, actual: usize },
-    CannotUpdateArchived,
+    pub name: String,
+    pub started_at: Option<JstDateTime>,
 }
 
 /// バリデーション
-pub fn validate(state: &Project, command: &Command) -> Result<(), Error> {
-    if command.new_name.is_empty() { return Err(Error::EmptyName); }
-    if state.status() == ProjectStatus::Archived { return Err(Error::CannotUpdateArchived); }
+pub fn validate(state: &Trial, command: &Command) -> Result<(), Error> {
+    trial_status_validator::require_in_progress(state)?;
+    step_name_validator::validate(&command.name)?;
     Ok(())
 }
 
 /// 状態遷移（validate成功前提）
-pub fn execute(state: Project, command: Command) -> Project {
-    Project { name: command.new_name, ..state }
+pub fn execute(mut state: Trial, command: Command) -> Trial {
+    let position = state.steps().len() as i16;
+    state.add_step(Step::new(state.id().clone(), command.name, position, command.started_at));
+    state
 }
 
 /// validate + execute
