@@ -63,11 +63,21 @@ const COMPLETE_TRIAL_MUTATION = `
 const inputClassName =
   "rounded-md border border-input bg-background px-3 py-1.5 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-50"
 
+/** mutation の結果から得られる、画面へ即時に反映すべき Trial の差分 */
+type TrialPatch = Partial<Pick<Trial, "name" | "memo" | "status" | "completedAt">>
+
 type TrialHeaderProps = {
   /** 表示・編集する Trial */
   trial: Trial
-  /** Trial の更新・完了に成功したときのハンドラ */
-  onChanged: () => void
+  /**
+   * Trial の更新・完了の結果をサーバーと同期するためのハンドラ。
+   *
+   * 成功時は mutation の結果を `patch` で渡す。再取得に失敗しても画面と編集フォームの
+   * 初期値が保存済みの値のままになり、次の保存で古い値を送って巻き戻すことを防ぐため。
+   * サーバーに拒否された場合（別端末で既に完了済みなど）は `patch` なしで呼ばれ、
+   * 画面が古い可能性があるため再取得を促す。
+   */
+  onChanged: (patch?: TrialPatch) => void
   /** 完了を送信中、または完了に成功して再取得の反映待ちかどうかが変化したときのハンドラ */
   onCompletionPendingChange?: (pending: boolean) => void
   /** 完了操作を無効にする（工程の記録操作の送信中など、完了と並走させたくない場合） */
@@ -145,11 +155,15 @@ const TrialHeader = ({
 
       if (result.error) {
         setUpdateErrorMessage(toUserFacingErrorMessage(result.error, "試行の更新に失敗しました"))
+        if (result.error.graphQLErrors.length > 0) {
+          onChanged()
+        }
         return
       }
       setUpdateErrorMessage(null)
       setIsEditing(false)
-      onChanged()
+      const updated = result.data?.updateTrial
+      onChanged(updated && { name: updated.name, memo: updated.memo })
     } finally {
       inFlightRef.current = false
     }
@@ -164,11 +178,15 @@ const TrialHeader = ({
       const result = await completeTrial({ id: trial.id })
       if (result.error) {
         setCompleteErrorMessage(toUserFacingErrorMessage(result.error, "試行の完了に失敗しました"))
+        if (result.error.graphQLErrors.length > 0) {
+          onChanged()
+        }
         return
       }
       setCompleteErrorMessage(null)
       setCompleteRequested(true)
-      onChanged()
+      const completed = result.data?.completeTrial
+      onChanged(completed && { status: completed.status, completedAt: completed.completedAt })
     } finally {
       inFlightRef.current = false
     }
@@ -268,4 +286,4 @@ const TrialHeader = ({
 }
 
 export { TrialHeader }
-export type { TrialHeaderProps }
+export type { TrialHeaderProps, TrialPatch }

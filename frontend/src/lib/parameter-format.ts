@@ -32,12 +32,20 @@ const formatDurationValue = (duration: DurationValue): string =>
  */
 const fallbackValue = (content: unknown): string => JSON.stringify(content) ?? ""
 
+/** 「大さじ1」のように数値の前に置く単位。それ以外は「300g」のように後ろに置く */
+const PREFIX_UNITS = ["大さじ", "小さじ"]
+
+const formatQuantity = (amount: number, unit: string): string => {
+  const formatted = amount.toLocaleString("ja-JP")
+  return PREFIX_UNITS.includes(unit) ? `${unit}${formatted}` : `${formatted}${unit}`
+}
+
 const formatParameterValue = (value: ParameterValue): string => {
   switch (value.type) {
     case "text":
       return value.value
     case "quantity":
-      return `${value.amount}${value.unit}`
+      return formatQuantity(value.amount, value.unit)
     default:
       return fallbackValue(value)
   }

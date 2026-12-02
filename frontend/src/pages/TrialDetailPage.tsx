@@ -3,7 +3,7 @@ import { Link, useParams } from "react-router-dom"
 import { useQuery } from "urql"
 
 import { StepTimeline } from "@/components/trials/StepTimeline"
-import { TrialHeader } from "@/components/trials/TrialHeader"
+import { TrialHeader, type TrialPatch } from "@/components/trials/TrialHeader"
 import { ErrorState } from "@/components/ui-states/ErrorState"
 import { LoadingSpinner } from "@/components/ui-states/LoadingSpinner"
 import type { Trial } from "@/lib/trial"
@@ -115,20 +115,29 @@ const TrialDetailPage = () => {
     candidate?.id.toLowerCase() === normalizedTrialId
 
   // urql はエラー結果を受け取ると data を空にする。再取得に失敗しても表示済みの内容と
-  // 工程カードの開閉状態を保てるよう、直近に取得できた Trial を保持しておく
-  const [lastTrial, setLastTrial] = useState<Trial | null>(null)
-  if (isCurrentTrial(data?.trial) && data.trial !== lastTrial) {
-    setLastTrial(data.trial)
+  // 工程カードの開閉状態を保てるよう、取得できた Trial を保持しておく。
+  // 保存・完了の結果（patch）もここへ反映するので、再取得が失敗しても画面と編集フォームの
+  // 初期値は保存済みの値になる。source は保持している Trial の元になった取得結果で、
+  // 取得結果が入れ替わったときだけ保持内容を作り直す（patch を古い取得結果で上書きしない）。
+  const [synced, setSynced] = useState<{ source: Trial | null; trial: Trial | null }>({
+    source: null,
+    trial: null,
+  })
+  if (isCurrentTrial(data?.trial) && data.trial !== synced.source) {
+    setSynced({ source: data.trial, trial: data.trial })
+  }
+
+  const applyPatch = (patch: TrialPatch | undefined) => {
+    if (patch) {
+      setSynced((current) =>
+        current.trial ? { ...current, trial: { ...current.trial, ...patch } } : current,
+      )
+    }
+    refetch()
   }
 
   // data.trial が null（削除された等）の場合は保持している内容を使わない
-  const trial = isCurrentTrial(data?.trial)
-    ? data.trial
-    : data?.trial === null
-      ? null
-      : isCurrentTrial(lastTrial)
-        ? lastTrial
-        : null
+  const trial = data?.trial === null ? null : isCurrentTrial(synced.trial) ? synced.trial : null
   // 不正な trialId の場合はクエリを実行していないため、応答を待たずに見つからない扱いにする
   const isNotFound =
     !isValidTrialId || (!fetching && !error && data !== undefined && data.trial === null)
@@ -165,7 +174,7 @@ const TrialDetailPage = () => {
           <div key={trial.id} className="flex flex-col gap-6">
             <TrialHeader
               trial={trial}
-              onChanged={refetch}
+              onChanged={applyPatch}
               onCompletionPendingChange={setCompletionPending}
               completeDisabled={busyStepOperations > 0}
             />

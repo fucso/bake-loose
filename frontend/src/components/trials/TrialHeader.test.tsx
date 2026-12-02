@@ -63,7 +63,21 @@ describe('TrialHeader', () => {
     expect(screen.getByRole('button', { name: '編集' })).toBeInTheDocument()
   })
 
-  it('更新に失敗した場合はエラーメッセージを表示しonChangedは呼ばれない', async () => {
+  it('更新に成功するとmutationの結果をpatchとして渡す', async () => {
+    const client = createMockClient({
+      UpdateTrial: { updateTrial: { id: 'trial-1', name: '加水率75%', memo: null } },
+    })
+    const { onChanged } = renderHeader(client)
+
+    fireEvent.click(screen.getByRole('button', { name: '編集' }))
+    fireEvent.click(screen.getByRole('button', { name: '保存' }))
+
+    await waitFor(() => {
+      expect(onChanged).toHaveBeenCalledWith({ name: '加水率75%', memo: null })
+    })
+  })
+
+  it('更新がサーバーに拒否された場合はエラーを表示し、patchなしで再取得を促す', async () => {
     const client = createMockClient({
       UpdateTrial: new MockGraphQLError('試行名が長すぎます'),
     })
@@ -73,7 +87,8 @@ describe('TrialHeader', () => {
     fireEvent.click(screen.getByRole('button', { name: '保存' }))
 
     expect(await screen.findByText('試行名が長すぎます')).toBeInTheDocument()
-    expect(onChanged).not.toHaveBeenCalled()
+    expect(onChanged).toHaveBeenCalledTimes(1)
+    expect(onChanged).toHaveBeenCalledWith()
   })
 
   it('編集をキャンセルすると表示モードへ戻る', () => {
@@ -104,7 +119,7 @@ describe('TrialHeader', () => {
     })
   })
 
-  it('完了に失敗した場合はエラーメッセージを表示する', async () => {
+  it('完了がサーバーに拒否された場合はエラーを表示し、patchなしで再取得を促す', async () => {
     const client = createMockClient({
       CompleteTrial: new MockGraphQLError('既に完了している試行です'),
     })
@@ -113,7 +128,8 @@ describe('TrialHeader', () => {
     fireEvent.click(screen.getByRole('button', { name: '完了にする' }))
 
     expect(await screen.findByText('既に完了している試行です')).toBeInTheDocument()
-    expect(onChanged).not.toHaveBeenCalled()
+    expect(onChanged).toHaveBeenCalledTimes(1)
+    expect(onChanged).toHaveBeenCalledWith()
   })
 
   it('完了済みTrialは完了日時を表示し完了操作を出さない', () => {
