@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { Provider } from 'urql'
 import { describe, expect, it, vi } from 'vitest'
 
@@ -87,5 +87,24 @@ describe('AddStepButton', () => {
     expect(
       screen.queryByText('完了した試行には工程を追加できません'),
     ).not.toBeInTheDocument()
+  })
+
+  it('同一tickでフォームが2回送信されても addStep は1回だけ送る', async () => {
+    const client = createMockClient({ AddStep: addStepResponse })
+    const executeMutation = vi.spyOn(client, 'executeMutation')
+    const { onAdded } = renderButton(client)
+
+    openForm()
+    fireEvent.change(screen.getByLabelText('工程名'), { target: { value: '一次発酵' } })
+    const form = screen.getByLabelText('工程名').closest('form') as HTMLFormElement
+    act(() => {
+      fireEvent.submit(form)
+      fireEvent.submit(form)
+    })
+
+    await waitFor(() => {
+      expect(onAdded).toHaveBeenCalledTimes(1)
+    })
+    expect(executeMutation).toHaveBeenCalledTimes(1)
   })
 })

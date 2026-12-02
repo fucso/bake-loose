@@ -4,6 +4,8 @@ import { useMutation } from "urql"
 import { StepFormModal, type StepFormValues } from "@/components/trials/StepFormModal"
 import { Button } from "@/components/ui/button"
 import { toUserFacingErrorMessage } from "@/lib/graphql-error"
+import { useReportBusy } from "@/lib/use-report-busy"
+import { useSingleFlight } from "@/lib/use-single-flight"
 
 type AddStepData = {
   addStep: {
@@ -39,6 +41,8 @@ type AddStepButtonProps = {
   trialId: string
   /** 工程の追加に成功したときのハンドラ */
   onAdded: () => void
+  /** 追加の送信中かどうかが変化したときのハンドラ */
+  onBusyChange?: (busy: boolean) => void
 }
 
 /**
@@ -47,12 +51,14 @@ type AddStepButtonProps = {
  * 追加された工程は position の末尾に積まれるため、成功時は再取得に任せて
  * タイムラインの末尾へ反映する（このコンポーネントは表示順を持たない）。
  */
-const AddStepButton = ({ trialId, onAdded }: AddStepButtonProps) => {
+const AddStepButton = ({ trialId, onAdded, onBusyChange }: AddStepButtonProps) => {
   const [isOpen, setIsOpen] = useState(false)
   // ミューテーションの error は次の実行までクリアされないため、表示用のメッセージは
   // 自前で保持する。開き直したときに前回の失敗を持ち越さないようにするため。
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
   const [{ fetching }, addStep] = useMutation<AddStepData, AddStepVariables>(ADD_STEP_MUTATION)
+  const singleFlight = useSingleFlight()
+  useReportBusy(fetching, onBusyChange)
 
   const handleOpenChange = (nextOpen: boolean) => {
     if (nextOpen) {
@@ -61,16 +67,17 @@ const AddStepButton = ({ trialId, onAdded }: AddStepButtonProps) => {
     setIsOpen(nextOpen)
   }
 
-  const handleSubmit = async ({ name, startedAt }: StepFormValues) => {
-    const result = await addStep({ trialId, input: { name, startedAt } })
-    if (result.error) {
-      setErrorMessage(toUserFacingErrorMessage(result.error, "工程の追加に失敗しました"))
-      return
-    }
+  const handleSubmit = ({ name, startedAt }: StepFormValues) =>
+    singleFlight(async () => {
+      const result = await addStep({ trialId, input: { name, startedAt } })
+      if (result.error) {
+        setErrorMessage(toUserFacingErrorMessage(result.error, "工程の追加に失敗しました"))
+        return
+      }
 
-    setIsOpen(false)
-    onAdded()
-  }
+      setIsOpen(false)
+      onAdded()
+    })
 
   return (
     <>

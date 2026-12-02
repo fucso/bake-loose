@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { Provider } from 'urql'
 import { describe, expect, it, vi } from 'vitest'
 
@@ -107,6 +107,56 @@ describe('StepActions', () => {
     expect(executeMutation.mock.calls[0][0].variables).toMatchObject({
       input: { name: 'こね', startedAt: '2026-01-01T10:15:00+09:00' },
     })
+  })
+
+  it('同一tickで完了操作が2回起きても completeStep は1回だけ送る', async () => {
+    const client = createMockClient({
+      CompleteStep: {
+        completeStep: { id: 'step-1', isCompleted: true, completedAt: '2026-01-01T09:30:00+09:00' },
+      },
+    })
+    const executeMutation = vi.spyOn(client, 'executeMutation')
+    const { onChanged } = renderActions(client)
+    const button = screen.getByRole('button', { name: '工程を完了にする' })
+
+    act(() => {
+      fireEvent.click(button)
+      fireEvent.click(button)
+    })
+
+    await waitFor(() => {
+      expect(onChanged).toHaveBeenCalledTimes(1)
+    })
+    expect(executeMutation).toHaveBeenCalledTimes(1)
+  })
+
+  it('完了に成功した後は、工程が完了済みに更新されるまで操作を無効にする', async () => {
+    const client = createMockClient({
+      CompleteStep: {
+        completeStep: { id: 'step-1', isCompleted: true, completedAt: '2026-01-01T09:30:00+09:00' },
+      },
+    })
+    const { onChanged } = renderActions(client)
+
+    fireEvent.click(screen.getByRole('button', { name: '工程を完了にする' }))
+
+    await waitFor(() => {
+      expect(onChanged).toHaveBeenCalledTimes(1)
+    })
+    expect(screen.getByRole('button', { name: '工程を完了にする' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: '工程を編集' })).toBeDisabled()
+  })
+
+  it('完了に失敗した場合は操作を無効にせず、もう一度試せる', async () => {
+    const client = createMockClient({
+      CompleteStep: new MockGraphQLError('完了できません'),
+    })
+    renderActions(client)
+
+    fireEvent.click(screen.getByRole('button', { name: '工程を完了にする' }))
+
+    expect(await screen.findByText('完了できません')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '工程を完了にする' })).toBeEnabled()
   })
 
   it('編集に失敗した場合はエラーメッセージを表示しonChangedは呼ばれない', async () => {

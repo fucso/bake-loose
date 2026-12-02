@@ -23,6 +23,8 @@ type StepCardProps = {
   canRecord: boolean
   /** 記録操作に成功したときのハンドラ */
   onChanged: () => void
+  /** 記録操作の送信中かどうかが変化したときのハンドラ */
+  onBusyChange?: (busy: boolean) => void
 }
 
 /**
@@ -53,6 +55,7 @@ const StepCard = ({
   defaultExpanded,
   canRecord,
   onChanged,
+  onBusyChange,
 }: StepCardProps) => {
   const [isExpanded, setIsExpanded] = useState(defaultExpanded)
   const contentId = `step-parameters-${step.id}`
@@ -113,7 +116,12 @@ const StepCard = ({
 
         {canRecord && (
           <div className="mt-3">
-            <StepActions trialId={trialId} step={step} onChanged={onChanged} />
+            <StepActions
+              trialId={trialId}
+              step={step}
+              onChanged={onChanged}
+              onBusyChange={onBusyChange}
+            />
           </div>
         )}
       </div>

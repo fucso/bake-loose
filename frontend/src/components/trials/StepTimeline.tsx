@@ -14,6 +14,13 @@ type StepTimelineProps = {
   trialStatus: TrialStatus
   /** 工程の記録操作に成功したときのハンドラ */
   onChanged: () => void
+  /**
+   * Trial の完了処理中、または完了を要求済みで再取得の反映待ちかどうか。
+   * 完了していく Trial へ工程の記録操作が並走しないよう、記録操作を出さない
+   */
+  completionPending?: boolean
+  /** 工程の記録操作の送信中かどうかが変化したときのハンドラ */
+  onBusyChange?: (busy: boolean) => void
 }
 
 /** position 昇順で最初の未完了工程を「記録中の工程」とみなす */
@@ -32,12 +39,19 @@ const findCurrentStepId = (sortedSteps: Step[], trialStatus: TrialStatus): strin
  *
  * 記録操作は完了済み Trial では行えないため、その場合は操作を表示しない。
  */
-const StepTimeline = ({ trialId, steps, trialStatus, onChanged }: StepTimelineProps) => {
+const StepTimeline = ({
+  trialId,
+  steps,
+  trialStatus,
+  onChanged,
+  completionPending = false,
+  onBusyChange,
+}: StepTimelineProps) => {
   const sortedSteps = [...steps].sort((a, b) => a.position - b.position)
   const currentStepId = findCurrentStepId(sortedSteps, trialStatus)
   const currentStepRef = useRef<HTMLLIElement>(null)
   // 完了済み Trial には工程を追加できず、既存の工程も編集・完了できない
-  const canRecord = trialStatus === "IN_PROGRESS"
+  const canRecord = trialStatus === "IN_PROGRESS" && !completionPending
 
   useEffect(() => {
     // jsdom など scrollIntoView を実装しない環境があるため存在確認してから呼ぶ
@@ -68,6 +82,7 @@ const StepTimeline = ({ trialId, steps, trialStatus, onChanged }: StepTimelinePr
                   // 完了済みの工程は編集・完了ができない（バックエンドの不変条件に合わせる）
                   canRecord={canRecord && !step.isCompleted}
                   onChanged={onChanged}
+                  onBusyChange={onBusyChange}
                 />
               </li>
             )
@@ -78,7 +93,7 @@ const StepTimeline = ({ trialId, steps, trialStatus, onChanged }: StepTimelinePr
       {/* 追加された工程は position の末尾に積まれるため、入り口もタイムラインの末尾に置く */}
       {canRecord && (
         <div>
-          <AddStepButton trialId={trialId} onAdded={onChanged} />
+          <AddStepButton trialId={trialId} onAdded={onChanged} onBusyChange={onBusyChange} />
         </div>
       )}
     </div>
