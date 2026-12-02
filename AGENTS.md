@@ -307,7 +307,8 @@ docker compose exec backend bash -c "sqlx migrate run"
 Rust 側の定数定義は `backend/src/repository/naming_conventions.rs` を参照。
 
 手順 2 を飛ばした場合でも、CI（`.github/workflows/backend-ci.yml`）の `cargo test` ステップで
-同じテストが実行されるため、マージ前には必ず検出される。
+同じテストが実行されるため、CI で検出される。ただし CI は `push` トリガーのみで、
+必須ステータスチェックにも設定されていない（赤でもマージできる）ため、マージ前に CI の結果を必ず確認すること。
 
 なお `#[sqlx::test]` はコンパイル時にマイグレーション SQL を実行ファイルへ埋め込むため、
 マイグレーションを追加しただけでは cargo が再ビルドを行わず、古いテストバイナリが実行されてしまう。
