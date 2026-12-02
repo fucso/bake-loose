@@ -126,7 +126,7 @@ async fn test_returns_error_when_trial_already_completed(pool: PgPool) {
 
     assert_eq!(response.errors.len(), 1);
     let error = &response.errors[0];
-    assert_eq!(error.message, "完了済みのTrialは更新できません");
+    assert_eq!(error.message, "Trialは既に完了しています");
     assert_eq!(
         error.extensions.as_ref().unwrap().get("code"),
         Some(&async_graphql::Value::from("VALIDATION_ERROR"))
