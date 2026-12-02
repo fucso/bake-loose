@@ -5,6 +5,9 @@ import { Provider } from 'urql'
 import TrialDetailPage from './TrialDetailPage'
 import { createMockClient, MockGraphQLError, type MockQueryResponses } from '../../test/mocks/urql'
 
+// 画面は UUID 以外の trialId を「見つからない」として扱うため、URL とモックの id は同じ UUID にする
+const TRIAL_ID = '11111111-1111-4111-8111-111111111111'
+
 const steps = [
   {
     id: 'step-1',
@@ -43,7 +46,7 @@ const steps = [
 ]
 
 const trial = {
-  id: 'trial-1',
+  id: TRIAL_ID,
   projectId: 'project-1',
   name: '加水率70%',
   memo: '室温24度・冷蔵庫で一次発酵',
@@ -54,7 +57,7 @@ const trial = {
 
 const withRouter = (responses: MockQueryResponses) => (Story: () => React.ReactElement) => (
   <Provider value={createMockClient(responses)}>
-    <MemoryRouter initialEntries={['/projects/project-1/trials/trial-1']}>
+    <MemoryRouter initialEntries={[`/projects/project-1/trials/${TRIAL_ID}`]}>
       <Routes>
         <Route path="/projects/:id/trials/:trialId" element={<Story />} />
       </Routes>
