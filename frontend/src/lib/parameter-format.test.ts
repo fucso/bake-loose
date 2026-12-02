@@ -102,4 +102,28 @@ describe('formatParameter', () => {
     expect(formatParameter(duration)).toEqual({ label: '経過時間', value: '2時間' })
     expect(formatParameter(timeMarker)).toEqual({ label: '時間マーカー', value: '1日時点' })
   })
+
+  it('未知の時間単位はundefinedを出さず単位の値をそのまま表示する', () => {
+    const result = formatParameter({
+      id: 'p',
+      parameterType: 'DURATION',
+      content: { type: 'duration', duration: { value: 2, unit: 'week' }, note: '' },
+    } as never)
+
+    expect(result.value).toBe('2week')
+  })
+
+  it.each([
+    [1, '大さじ', '大さじ1'],
+    [2.5, '小さじ', '小さじ2.5'],
+    [1500, 'g', '1,500g'],
+  ])('数量 %s%s を自然な順序・桁区切りで表示する', (amount, unit, expected) => {
+    const result = formatParameter({
+      id: 'p',
+      parameterType: 'KEY_VALUE',
+      content: { type: 'key_value', key: '材料', value: { type: 'quantity', amount, unit } },
+    } as never)
+
+    expect(result.value).toBe(expected)
+  })
 })

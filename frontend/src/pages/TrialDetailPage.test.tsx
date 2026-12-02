@@ -1,12 +1,11 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { Kind, type OperationDefinitionNode } from 'graphql'
 import { MemoryRouter, Route, Routes, useNavigate } from 'react-router-dom'
-import { Client, CombinedError, Provider, type Exchange } from 'urql'
+import { CombinedError, Provider } from 'urql'
 import { describe, expect, it } from 'vitest'
-import { delay, map, pipe } from 'wonka'
 
 import TrialDetailPage from './TrialDetailPage'
 import {
+  createHandlerClient,
   createMockClient,
   MockGraphQLError,
   type MockQueryResponses,
@@ -68,29 +67,43 @@ const trialResponse = {
  * 共通の `createMockClient` は同期的に解決するため `fetching` 状態が描画されず、
  * 「再取得中の表示」を検証できない。取得の前後関係が意味を持つテストでのみ使う。
  */
-const createDelayedClient = (responses: Record<string, unknown>) => {
-  const exchange: Exchange = () => (ops$) =>
-    pipe(
-      ops$,
-      map((operation) => {
-        const definition = operation.query.definitions.find(
-          (def): def is OperationDefinitionNode => def.kind === Kind.OPERATION_DEFINITION,
-        )
-        const operationName = definition?.name?.value
-        return {
-          operation,
-          data: operationName ? responses[operationName] : undefined,
-          error: undefined,
-          extensions: undefined,
-          hasNext: false,
-          stale: false,
-        }
-      }),
-      delay(10),
-    )
+const createDelayedClient = (responses: Record<string, unknown>) =>
+  createHandlerClient((_operation, name) => ({ data: name ? responses[name] : undefined }), {
+    delayMs: 10,
+  })
 
-  return new Client({ url: 'http://mock.test/graphql', exchanges: [exchange] })
+/** id ごとに別の Trial（試行A / 試行B）を返すクライアント */
+const createTwoTrialsClient = (delayMs?: number) =>
+  createHandlerClient(
+    (operation) => {
+      const id = (operation.variables as { id: string }).id
+      return {
+        data: { trial: { ...trialResponse.trial, id, name: id === TRIAL_ID ? '試行A' : '試行B' } },
+      }
+    },
+    { delayMs },
+  )
+
+const GoToOther = () => {
+  const navigate = useNavigate()
+  return (
+    <button type="button" onClick={() => navigate(`/projects/project-1/trials/${OTHER_TRIAL_ID}`)}>
+      別の試行へ
+    </button>
+  )
 }
+
+const renderWithNavigation = (client: ReturnType<typeof createMockClient>) =>
+  render(
+    <Provider value={client}>
+      <MemoryRouter initialEntries={[`/projects/project-1/trials/${TRIAL_ID}`]}>
+        <GoToOther />
+        <Routes>
+          <Route path="/projects/:id/trials/:trialId" element={<TrialDetailPage />} />
+        </Routes>
+      </MemoryRouter>
+    </Provider>,
+  )
 
 const renderPage = (
   client: ReturnType<typeof createMockClient>,
@@ -206,40 +219,22 @@ describe('TrialDetailPage', () => {
 
   it('保存後の再取得に失敗しても内容と工程カードの開閉状態を残し、再試行で復帰する', async () => {
     let refetchCalls = 0
-    const exchange: Exchange = () => (ops$) =>
-      pipe(
-        ops$,
-        map((operation) => {
-          const definition = operation.query.definitions.find(
-            (def): def is OperationDefinitionNode => def.kind === Kind.OPERATION_DEFINITION,
-          )
-          const name = definition?.name?.value ?? ''
-          if (name === 'Trial') {
-            // 保存後の再取得（network-only）の1回目だけ失敗させ、再試行は成功させる
-            if (operation.context.requestPolicy === 'network-only') {
-              refetchCalls += 1
-            }
-            if (refetchCalls === 1) {
-              return {
-                operation,
-                error: new CombinedError({ networkError: new Error('offline') }),
-                data: undefined,
-                stale: false,
-                hasNext: false,
-              }
-            }
-            return { operation, data: trialResponse, stale: false, hasNext: false }
-          }
-          return {
-            operation,
-            data: { updateTrial: { id: TRIAL_ID, name: '加水率70%', memo: '室温24度' } },
-            stale: false,
-            hasNext: false,
-          }
-        }),
-        delay(0),
-      )
-    renderPage(new Client({ url: 'http://localhost/graphql', exchanges: [exchange] }))
+    const client = createHandlerClient(
+      (operation, name) => {
+        if (name !== 'Trial') {
+          return { data: { updateTrial: { id: TRIAL_ID, name: '加水率70%', memo: '室温24度' } } }
+        }
+        // 保存後の再取得（network-only）の1回目だけ失敗させ、再試行は成功させる
+        if (operation.context.requestPolicy === 'network-only') {
+          refetchCalls += 1
+        }
+        return refetchCalls === 1
+          ? { error: new CombinedError({ networkError: new Error('offline') }) }
+          : { data: trialResponse }
+      },
+      { delayMs: 0 },
+    )
+    renderPage(client)
 
     await waitFor(() => {
       expect(screen.getByRole('heading', { name: '加水率70%' })).toBeInTheDocument()
@@ -259,39 +254,64 @@ describe('TrialDetailPage', () => {
     expect(screen.getByText('300g')).toBeVisible()
   })
 
-  it('別のtrialIdへ遷移した直後は前のTrialを表示せずスピナーを出す', async () => {
-    const exchange: Exchange = () => (ops$) =>
-      pipe(
-        ops$,
-        map((operation) => {
-          const id = (operation.variables as { id: string }).id
-          return {
-            operation,
-            data: { trial: { ...trialResponse.trial, id, name: id === TRIAL_ID ? '試行A' : '試行B' } },
-            stale: false,
-            hasNext: false,
-          }
-        }),
-        delay(10),
-      )
-    const GoToOther = () => {
-      const navigate = useNavigate()
-      return (
-        <button type="button" onClick={() => navigate(`/projects/project-1/trials/${OTHER_TRIAL_ID}`)}>
-          別の試行へ
-        </button>
-      )
-    }
-    render(
-      <Provider value={new Client({ url: 'http://mock.test/graphql', exchanges: [exchange] })}>
-        <MemoryRouter initialEntries={[`/projects/project-1/trials/${TRIAL_ID}`]}>
-          <GoToOther />
-          <Routes>
-            <Route path="/projects/:id/trials/:trialId" element={<TrialDetailPage />} />
-          </Routes>
-        </MemoryRouter>
-      </Provider>,
+  it('保存に成功して再取得に失敗しても、編集フォームは保存済みの値から始まる', async () => {
+    let refetchCalls = 0
+    const client = createHandlerClient(
+      (operation, name) => {
+        if (name !== 'Trial') {
+          return { data: { updateTrial: { id: TRIAL_ID, name: '加水率75%', memo: '室温24度' } } }
+        }
+        if (operation.context.requestPolicy === 'network-only') {
+          refetchCalls += 1
+        }
+        return refetchCalls >= 1
+          ? { error: new CombinedError({ networkError: new Error('offline') }) }
+          : { data: trialResponse }
+      },
+      { delayMs: 0 },
     )
+    renderPage(client)
+
+    await screen.findByRole('heading', { name: '加水率70%' })
+    fireEvent.click(screen.getByRole('button', { name: '編集' }))
+    fireEvent.change(screen.getByLabelText('試行名'), { target: { value: '加水率75%' } })
+    fireEvent.click(screen.getByRole('button', { name: '保存' }))
+
+    expect(await screen.findByText('試行の取得に失敗しました')).toBeInTheDocument()
+    // 再取得できていなくても、保存済みの名前を表示し、編集フォームの初期値にも使う
+    expect(screen.getByRole('heading', { name: '加水率75%' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: '編集' }))
+    expect(screen.getByLabelText('試行名')).toHaveValue('加水率75%')
+  })
+
+  it('別端末で完了済みのTrialを完了しようとして拒否されたら、再取得して最新の状態にする', async () => {
+    let trialCalls = 0
+    const client = createHandlerClient((operation, name) => {
+      if (name !== 'Trial') {
+        return { error: new CombinedError({ graphQLErrors: ['Trialは既に完了しています'] }) }
+      }
+      if (operation.context.requestPolicy === 'network-only') {
+        trialCalls += 1
+        return {
+          data: { trial: { ...trialResponse.trial, status: 'COMPLETED', completedAt: '2026-01-01T12:00:00+09:00' } },
+        }
+      }
+      return { data: trialResponse }
+    }, { delayMs: 0 })
+    renderPage(client)
+
+    await screen.findByRole('heading', { name: '加水率70%' })
+    fireEvent.click(screen.getByRole('button', { name: '完了にする' }))
+
+    await waitFor(() => {
+      expect(screen.queryByRole('button', { name: '完了にする' })).not.toBeInTheDocument()
+    })
+    expect(trialCalls).toBe(1)
+    expect(screen.queryByRole('button', { name: '編集' })).not.toBeInTheDocument()
+  })
+
+  it('別のtrialIdへ遷移した直後は前のTrialを表示せずスピナーを出す', async () => {
+    renderWithNavigation(createTwoTrialsClient(10))
 
     expect(await screen.findByRole('heading', { name: '試行A' })).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: '別の試行へ' }))
@@ -302,37 +322,7 @@ describe('TrialDetailPage', () => {
 
   it('編集中に別のTrialへ遷移しても編集フォームを持ち越さない', async () => {
     // 遅延のない（キャッシュ済み相当の）クライアント。ローディングを挟まず遷移する
-    const exchange: Exchange = () => (ops$) =>
-      pipe(
-        ops$,
-        map((operation) => {
-          const id = (operation.variables as { id: string }).id
-          return {
-            operation,
-            data: { trial: { ...trialResponse.trial, id, name: id === TRIAL_ID ? '試行A' : '試行B' } },
-            stale: false,
-            hasNext: false,
-          }
-        }),
-      )
-    const GoToOther = () => {
-      const navigate = useNavigate()
-      return (
-        <button type="button" onClick={() => navigate(`/projects/project-1/trials/${OTHER_TRIAL_ID}`)}>
-          別の試行へ
-        </button>
-      )
-    }
-    render(
-      <Provider value={new Client({ url: 'http://mock.test/graphql', exchanges: [exchange] })}>
-        <MemoryRouter initialEntries={[`/projects/project-1/trials/${TRIAL_ID}`]}>
-          <GoToOther />
-          <Routes>
-            <Route path="/projects/:id/trials/:trialId" element={<TrialDetailPage />} />
-          </Routes>
-        </MemoryRouter>
-      </Provider>,
-    )
+    renderWithNavigation(createTwoTrialsClient())
 
     await screen.findByRole('heading', { name: '試行A' })
     fireEvent.click(screen.getByRole('button', { name: '編集' }))

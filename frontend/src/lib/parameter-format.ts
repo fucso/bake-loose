@@ -34,8 +34,9 @@ const PARAMETER_TYPE_LABELS: Record<ParameterType, string> = {
   TEXT: "自由記述",
 }
 
+// バックエンドが単位を追加した場合に備え、未知の単位は値をそのまま表示する
 const formatDurationValue = (duration: DurationValue): string =>
-  `${duration.value}${DURATION_UNIT_LABELS[duration.unit]}`
+  `${duration.value}${DURATION_UNIT_LABELS[duration.unit] ?? duration.unit}`
 
 /**
  * 型で網羅しているはずの分岐に未知の値が来た場合のフォールバック。
@@ -46,12 +47,20 @@ const formatDurationValue = (duration: DurationValue): string =>
  */
 const fallbackValue = (content: unknown): string => JSON.stringify(content) ?? ""
 
+/** 「大さじ1」のように数値の前に置く単位。それ以外は「300g」のように後ろに置く */
+const PREFIX_UNITS = ["大さじ", "小さじ"]
+
+const formatQuantity = (amount: number, unit: string): string => {
+  const formatted = amount.toLocaleString("ja-JP")
+  return PREFIX_UNITS.includes(unit) ? `${unit}${formatted}` : `${formatted}${unit}`
+}
+
 const formatParameterValue = (value: ParameterValue): string => {
   switch (value.type) {
     case "text":
       return value.value
     case "quantity":
-      return `${value.amount}${value.unit}`
+      return formatQuantity(value.amount, value.unit)
     default:
       return fallbackValue(value)
   }
