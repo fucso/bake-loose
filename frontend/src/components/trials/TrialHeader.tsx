@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button"
 import { formatDateTime } from "@/lib/datetime"
 import { toUserFacingErrorMessage } from "@/lib/graphql-error"
 import type { Trial, TrialStatus } from "@/lib/trial"
+import { useReportBusy } from "@/lib/use-report-busy"
 
 /** name は任意項目のため、未設定時に表示するフォールバック */
 const FALLBACK_TRIAL_NAME = "名称未設定の試行"
@@ -77,6 +78,10 @@ type TrialHeaderProps = {
    * 画面が古い可能性があるため再取得を促す。
    */
   onChanged: (patch?: TrialPatch) => void
+  /** 完了を送信中、または完了に成功して再取得の反映待ちかどうかが変化したときのハンドラ */
+  onCompletionPendingChange?: (pending: boolean) => void
+  /** 完了操作を無効にする（工程の記録操作の送信中など、完了と並走させたくない場合） */
+  completeDisabled?: boolean
 }
 
 /**
@@ -84,7 +89,12 @@ type TrialHeaderProps = {
  *
  * 工程の記録に集中できるよう、編集フォームは常時表示せず「編集」操作で開く。
  */
-const TrialHeader = ({ trial, onChanged }: TrialHeaderProps) => {
+const TrialHeader = ({
+  trial,
+  onChanged,
+  onCompletionPendingChange,
+  completeDisabled = false,
+}: TrialHeaderProps) => {
   const [isEditing, setIsEditing] = useState(false)
   const [name, setName] = useState(trial.name ?? "")
   const [memo, setMemo] = useState(trial.memo ?? "")
@@ -107,6 +117,8 @@ const TrialHeader = ({ trial, onChanged }: TrialHeaderProps) => {
     CompleteTrialData,
     CompleteTrialVariables
   >(COMPLETE_TRIAL_MUTATION)
+
+  useReportBusy(completing || completeRequested, onCompletionPendingChange)
 
   const startEditing = () => {
     setName(trial.name ?? "")
@@ -259,7 +271,11 @@ const TrialHeader = ({ trial, onChanged }: TrialHeaderProps) => {
                 編集
               </Button>
             )}
-            <Button size="sm" disabled={completing || completeRequested} onClick={handleComplete}>
+            <Button
+              size="sm"
+              disabled={completing || completeRequested || completeDisabled}
+              onClick={handleComplete}
+            >
               完了にする
             </Button>
           </>

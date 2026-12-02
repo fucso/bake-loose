@@ -1,10 +1,17 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { Kind, type OperationDefinitionNode } from 'graphql'
 import { MemoryRouter, Route, Routes, useNavigate } from 'react-router-dom'
-import { CombinedError, Provider } from 'urql'
+import { Client, CombinedError, Provider, type Exchange } from 'urql'
 import { describe, expect, it } from 'vitest'
+import { delay, fromValue, mergeMap, pipe } from 'wonka'
 
 import TrialDetailPage from './TrialDetailPage'
-import { createHandlerClient, createMockClient, MockGraphQLError } from '../../test/mocks/urql'
+import {
+  createHandlerClient,
+  createMockClient,
+  MockGraphQLError,
+  type MockQueryResponses,
+} from '../../test/mocks/urql'
 
 const TRIAL_ID = '11111111-1111-4111-8111-111111111111'
 const OTHER_TRIAL_ID = '22222222-2222-4222-8222-222222222222'
@@ -100,6 +107,49 @@ const renderWithNavigation = (client: ReturnType<typeof createMockClient>) =>
     </Provider>,
   )
 
+type ScriptedResponse = {
+  data?: unknown
+  /** true の場合はネットワークエラーを返す */
+  fail?: boolean
+  /** 応答までの遅延（ミリ秒）。未指定は 0 */
+  delayMs?: number
+}
+
+/**
+ * 操作名ごとに応答・失敗・遅延を指定できるモッククライアント。
+ * `resolve` は操作名とリクエストポリシーを受け取るため、再取得（network-only）だけを
+ * 失敗させたり、完了の応答だけを遅らせたりして、操作の前後関係を再現できる。
+ */
+const createScriptedClient = (
+  resolve: (operationName: string, requestPolicy: string | undefined) => ScriptedResponse,
+) => {
+  const exchange: Exchange = () => (ops$) =>
+    pipe(
+      ops$,
+      mergeMap((operation) => {
+        const definition = operation.query.definitions.find(
+          (def): def is OperationDefinitionNode => def.kind === Kind.OPERATION_DEFINITION,
+        )
+        const response = resolve(definition?.name?.value ?? '', operation.context.requestPolicy)
+        return pipe(
+          fromValue({
+            operation,
+            data: response.fail ? undefined : response.data,
+            error: response.fail
+              ? new CombinedError({ networkError: new Error('offline') })
+              : undefined,
+            extensions: undefined,
+            hasNext: false,
+            stale: false,
+          }),
+          delay(response.delayMs ?? 0),
+        )
+      }),
+    )
+
+  return new Client({ url: 'http://mock.test/graphql', exchanges: [exchange] })
+}
+
 const renderPage = (
   client: ReturnType<typeof createMockClient>,
   projectId = 'project-1',
@@ -176,6 +226,46 @@ describe('TrialDetailPage', () => {
     })
   })
 
+  it('工程を追加すると再取得でタイムラインの末尾に反映される', async () => {
+    // createMockClient はレスポンスを実行時に参照するため、追加後の再取得だけ別の内容を返せる
+    const responses: MockQueryResponses = {
+      Trial: trialResponse,
+      AddStep: { addStep: { id: 'step-3', name: '焼成', position: 2, startedAt: null } },
+    }
+    renderPage(createMockClient(responses))
+
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { name: '加水率70%' })).toBeInTheDocument()
+    })
+
+    responses.Trial = {
+      trial: {
+        ...trialResponse.trial,
+        steps: [
+          ...trialResponse.trial.steps,
+          {
+            id: 'step-3',
+            name: '焼成',
+            position: 2,
+            startedAt: null,
+            completedAt: null,
+            isCompleted: false,
+            parameters: [],
+          },
+        ],
+      },
+    }
+
+    fireEvent.click(screen.getByRole('button', { name: '+ 工程を追加' }))
+    fireEvent.change(screen.getByLabelText('工程名'), { target: { value: '焼成' } })
+    fireEvent.click(screen.getByRole('button', { name: '追加' }))
+
+    await waitFor(() => {
+      const items = screen.getAllByRole('listitem')
+      expect(items[items.length - 1]).toHaveTextContent('焼成')
+    })
+  })
+
   it('Trialの更新後の再取得で内容を表示し続け、工程カードの開閉状態を維持する', async () => {
     const client = createDelayedClient({
       Trial: trialResponse,
@@ -203,6 +293,85 @@ describe('TrialDetailPage', () => {
     })
     expect(screen.queryByRole('status')).not.toBeInTheDocument()
     expect(screen.getByText('300g')).toBeVisible()
+  })
+
+  it('Trialの完了処理中は工程の記録操作を出さず、失敗したら戻す', async () => {
+    renderPage(
+      createScriptedClient((name) => {
+        if (name === 'CompleteTrial') {
+          return { fail: true, delayMs: 300 }
+        }
+        return { data: trialResponse }
+      }),
+    )
+    await screen.findByRole('heading', { name: '加水率70%' })
+    expect(screen.getByRole('button', { name: '+ 工程を追加' })).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: '完了にする' }))
+
+    await waitFor(() => {
+      expect(screen.queryByRole('button', { name: '+ 工程を追加' })).not.toBeInTheDocument()
+    })
+    expect(screen.queryByRole('button', { name: '工程を完了にする' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: '工程を編集' })).not.toBeInTheDocument()
+
+    // 完了に失敗した場合は、実行できる状態へ戻る
+    expect(await screen.findByText('試行の完了に失敗しました')).toBeInTheDocument()
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: '+ 工程を追加' })).toBeInTheDocument()
+    })
+    expect(screen.getByRole('button', { name: '工程を完了にする' })).toBeInTheDocument()
+  })
+
+  it('Trialの完了に成功した後に再取得が失敗しても工程の記録操作を出さない', async () => {
+    renderPage(
+      createScriptedClient((name, requestPolicy) => {
+        if (name === 'CompleteTrial') {
+          return {
+            data: { completeTrial: { id: TRIAL_ID, status: 'COMPLETED', completedAt: null } },
+          }
+        }
+        // 完了後の再取得（network-only）だけを失敗させ、表示は IN_PROGRESS のまま残す
+        return requestPolicy === 'network-only' ? { fail: true } : { data: trialResponse }
+      }),
+    )
+    await screen.findByRole('heading', { name: '加水率70%' })
+
+    fireEvent.click(screen.getByRole('button', { name: '完了にする' }))
+
+    expect(await screen.findByText('試行の取得に失敗しました')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: '加水率70%' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: '+ 工程を追加' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: '工程を完了にする' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: '工程を編集' })).not.toBeInTheDocument()
+  })
+
+  it('工程の記録操作の送信中はTrialの完了を無効にする', async () => {
+    renderPage(
+      createScriptedClient((name) => {
+        if (name === 'CompleteStep') {
+          return {
+            data: {
+              completeStep: { id: 'step-2', isCompleted: true, completedAt: null },
+            },
+            delayMs: 300,
+          }
+        }
+        return { data: trialResponse }
+      }),
+    )
+    await screen.findByRole('heading', { name: '加水率70%' })
+    expect(screen.getByRole('button', { name: '完了にする' })).toBeEnabled()
+
+    fireEvent.click(screen.getByRole('button', { name: '工程を完了にする' }))
+
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: '完了にする' })).toBeDisabled()
+    })
+    // 送信が終わったら再び押せる（工程の完了後も Trial は記録中のまま）
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: '完了にする' })).toBeEnabled()
+    })
   })
 
   it('UUIDでないtrialIdの場合はクエリを送らず見つからない状態を表示する', () => {
