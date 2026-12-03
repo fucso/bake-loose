@@ -180,6 +180,14 @@ DB のスキーマ名はプロジェクトのルールとして以下に統一�
 制約名の `{table}_` 接頭辞から外部キーの向きを判定するため、**既存テーブル名の複数形で始まる
 テーブル名**（例: `steps` が存在する状態での `steps_archive`）は作らない。
 
+### 検証
+
+この命名規約は `backend/tests/migration_naming.rs` が `backend/migrations/*.sql` を静的に解析して
+`cargo test` で検証する（ルール R1〜R7 は `AGENTS.md` 4章を参照）。
+
+**テーブル名・カラム名の変更（`ALTER TABLE ... RENAME TO` / `RENAME COLUMN`）は禁止**（R7）。
+PostgreSQL はテーブル名・カラム名を変更しても制約名を付け直さず、古い名前が残って規約から外れるため。
+
 ### Rust 側の定義
 
 上記の接頭辞・接尾辞は `backend/src/repository/naming_conventions.rs` に定数として定義する。

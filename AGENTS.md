@@ -280,6 +280,34 @@ sqlx migrate run
 sqlx migrate info
 ```
 
+#### マイグレーションの作成フロー
+
+1. マイグレーション SQL を作成する
+2. `docker compose exec backend bash -c "cargo test"` を実行し、命名検査（`backend/tests/migration_naming.rs`）を含むテストが pass することを確認する
+3. `docker compose exec backend bash -c "sqlx migrate run"` で開発用 DB に適用する
+
+違反したマイグレーションを開発用 DB に適用してしまった場合は、未マージのマイグレーションであれば SQL を修正し、
+`docker compose exec backend bash -c "sqlx database reset -y"` で開発用 DB を作り直す。
+CI（`backend-ci.yml`）の `cargo test` でも同じ検査が走るため、違反はマージ前に止まる。
+
+#### 命名規約の静的検査
+
+`backend/tests/migration_naming.rs` が `backend/migrations/*.sql` を `pg_query`（PostgreSQL 本体のパーサー）で
+解析し、DB スキーマ命名規約（`.claude/rules/backend/repository.md`）への準拠を検査する。DB には接続しない。
+違反は `ファイル名:行:列  理由（期待: 名前）` の形で一覧される。
+
+| # | 対象 | ルール |
+|---|------|------|
+| R1 | `CREATE [UNIQUE] INDEX` | 名前必須。`idx_{table}_{columns}` と一致（式インデックスは `idx_{table}_` で始まること） |
+| R2 | 名前を明示した主キー | `{table}_pkey` と一致 |
+| R3 | 名前を明示した一意制約・外部キー | `{table}_{columns}_key` / `{table}_{columns}_fkey` と一致 |
+| R4 | 明示された名前・期待される名前 | 63 バイト超は違反 |
+| R5 | 解析できない SQL と `DO` ブロック | 違反 |
+| R6 | `RENAME CONSTRAINT` / `ALTER INDEX ... RENAME TO` | 変更後の名前を R2・R3 / `idx_` 接頭辞で検査 |
+| R7 | `ALTER TABLE ... RENAME TO` / `RENAME COLUMN` | 禁止（制約名に古い名前が残るため） |
+
+名前を省略した PK・一意制約・FK は PostgreSQL が規約どおりの名前を付けるため検査しない。CHECK / EXCLUDE も対象外。
+
 #### 注意事項
 
 - マイグレーションファイルは一度適用したら変更しない
