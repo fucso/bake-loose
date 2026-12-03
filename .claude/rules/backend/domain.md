@@ -192,7 +192,7 @@ Validator が実態まで返すと、Validator の責務が「条件チェック
 GraphQL エラーへの変換は Action ごとではなく **domain error の variant ごとに一度だけ** 定義する
 （`impl UserFacingError for {domain}_error::Error`）。ワイルドカードアームは置かず、variant を追加したときに
 変換漏れがコンパイルエラーになるようにする。各ユースケースエラーの変換は `Domain(e) => e.to_user_facing()` で
-委譲し、Action 固有の言い回しで上書きしない（実例は `presentation/graphql/error/trial.rs`）。
+委譲し、Action 固有の言い回しで上書きしない（実例は `presentation/graphql/error/trial.rs`、`project.rs`）。
 
 ```rust
 // ❌ Action ごとに変換し、残りを内部エラーへ倒す（variant 追加が検知されない）
