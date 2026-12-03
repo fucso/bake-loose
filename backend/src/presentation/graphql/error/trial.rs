@@ -4,6 +4,7 @@ use async_graphql::ErrorExtensions;
 
 use crate::domain::errors::trial_error;
 use crate::presentation::graphql::error::common::{conflict_error, GraphQLError, UserFacingError};
+use crate::presentation::graphql::error::factory::{not_found, validation_error};
 use crate::use_case::trial::{
     add_parameter, add_step, complete_step, complete_trial, create_trial, get_trial,
     list_trials_by_project, remove_parameter, update_parameter, update_step, update_trial,
@@ -17,32 +18,6 @@ fn internal_error(e: &str) -> GraphQLError {
     GraphQLError::new("内部エラーが発生しました", "INTERNAL_ERROR")
 }
 
-fn validation_error(message: impl Into<String>) -> GraphQLError {
-    GraphQLError::new(message, "VALIDATION_ERROR")
-}
-
-/// 「指定されたTrialが見つかりません」エラー
-///
-/// 複数のユースケースエラーで同一のメッセージ・コードを繰り返さないための共通部品。
-fn trial_not_found() -> GraphQLError {
-    GraphQLError::new("指定されたTrialが見つかりません", "NOT_FOUND")
-}
-
-/// 「指定されたStepが見つかりません」エラー
-fn step_not_found() -> GraphQLError {
-    GraphQLError::new("指定されたStepが見つかりません", "NOT_FOUND")
-}
-
-/// 「指定されたParameterが見つかりません」エラー
-fn parameter_not_found() -> GraphQLError {
-    GraphQLError::new("指定されたParameterが見つかりません", "NOT_FOUND")
-}
-
-/// 「指定されたProjectが見つかりません」エラー
-fn project_not_found() -> GraphQLError {
-    GraphQLError::new("指定されたProjectが見つかりません", "NOT_FOUND")
-}
-
 /// 外部キー違反で見つからなかった参照先を、エンティティ名に応じたメッセージへ振り分ける
 ///
 /// 参照先は Trial とは限らず、例えば `parameters_step_id_fkey` の違反なら Step が
@@ -53,29 +28,25 @@ fn project_not_found() -> GraphQLError {
 /// 未知のエンティティ名は内部名を露出させないため汎用メッセージへ倒す。
 fn reference_not_found(entity: &str) -> GraphQLError {
     match entity {
-        "trial" => trial_not_found(),
-        "step" => step_not_found(),
-        "parameter" => parameter_not_found(),
-        "project" => project_not_found(),
-        _ => GraphQLError::new("指定されたデータが見つかりません", "NOT_FOUND"),
+        "trial" => not_found("Trial"),
+        "step" => not_found("Step"),
+        "parameter" => not_found("Parameter"),
+        "project" => not_found("Project"),
+        _ => not_found("データ"),
     }
 }
 
-/// trial ドメインエラーの変換は variant ごとにここで一度だけ定義する
-///
-/// ワイルドカードを置かないことで、variant を追加したときに変換漏れがコンパイルエラーになる。
-/// 各ユースケースエラーの変換は `Domain(e) => e.to_user_facing()` で委譲する。
 impl UserFacingError for trial_error::Error {
     fn to_user_facing(&self) -> GraphQLError {
         match self {
             trial_error::Error::TrialAlreadyCompleted => {
                 validation_error("Trialは既に完了しています")
             }
-            trial_error::Error::StepNotFound => step_not_found(),
+            trial_error::Error::StepNotFound => not_found("Step"),
             trial_error::Error::StepAlreadyCompleted => {
                 validation_error("Stepは既に完了しています")
             }
-            trial_error::Error::ParameterNotFound => parameter_not_found(),
+            trial_error::Error::ParameterNotFound => not_found("Parameter"),
             trial_error::Error::ParameterContentTypeMismatch => {
                 validation_error("Parameterの種類は変更できません")
             }
@@ -101,7 +72,7 @@ impl UserFacingError for trial_error::Error {
 impl UserFacingError for create_trial::Error {
     fn to_user_facing(&self) -> GraphQLError {
         match self {
-            create_trial::Error::ProjectNotFound => project_not_found(),
+            create_trial::Error::ProjectNotFound => not_found("Project"),
             create_trial::Error::Domain(e) => e.to_user_facing(),
             create_trial::Error::Conflict { entity, field } => conflict_error(entity, field),
             create_trial::Error::Infrastructure(e) => internal_error(e),
@@ -118,7 +89,7 @@ impl From<create_trial::Error> for async_graphql::Error {
 impl UserFacingError for update_trial::Error {
     fn to_user_facing(&self) -> GraphQLError {
         match self {
-            update_trial::Error::NotFound => trial_not_found(),
+            update_trial::Error::NotFound => not_found("Trial"),
             update_trial::Error::Domain(e) => e.to_user_facing(),
             update_trial::Error::ReferenceNotFound { entity } => reference_not_found(entity),
             update_trial::Error::Conflict { entity, field } => conflict_error(entity, field),
@@ -136,7 +107,7 @@ impl From<update_trial::Error> for async_graphql::Error {
 impl UserFacingError for complete_trial::Error {
     fn to_user_facing(&self) -> GraphQLError {
         match self {
-            complete_trial::Error::NotFound => trial_not_found(),
+            complete_trial::Error::NotFound => not_found("Trial"),
             complete_trial::Error::Domain(e) => e.to_user_facing(),
             complete_trial::Error::ReferenceNotFound { entity } => reference_not_found(entity),
             complete_trial::Error::Conflict { entity, field } => conflict_error(entity, field),
@@ -154,7 +125,7 @@ impl From<complete_trial::Error> for async_graphql::Error {
 impl UserFacingError for add_step::Error {
     fn to_user_facing(&self) -> GraphQLError {
         match self {
-            add_step::Error::NotFound => trial_not_found(),
+            add_step::Error::NotFound => not_found("Trial"),
             add_step::Error::Domain(e) => e.to_user_facing(),
             add_step::Error::ReferenceNotFound { entity } => reference_not_found(entity),
             add_step::Error::Conflict { entity, field } => conflict_error(entity, field),
@@ -172,7 +143,7 @@ impl From<add_step::Error> for async_graphql::Error {
 impl UserFacingError for update_step::Error {
     fn to_user_facing(&self) -> GraphQLError {
         match self {
-            update_step::Error::NotFound => trial_not_found(),
+            update_step::Error::NotFound => not_found("Trial"),
             update_step::Error::Domain(e) => e.to_user_facing(),
             update_step::Error::ReferenceNotFound { entity } => reference_not_found(entity),
             update_step::Error::Conflict { entity, field } => conflict_error(entity, field),
@@ -190,7 +161,7 @@ impl From<update_step::Error> for async_graphql::Error {
 impl UserFacingError for add_parameter::Error {
     fn to_user_facing(&self) -> GraphQLError {
         match self {
-            add_parameter::Error::NotFound => trial_not_found(),
+            add_parameter::Error::NotFound => not_found("Trial"),
             add_parameter::Error::Domain(e) => e.to_user_facing(),
             add_parameter::Error::ReferenceNotFound { entity } => reference_not_found(entity),
             add_parameter::Error::Conflict { entity, field } => conflict_error(entity, field),
@@ -208,7 +179,7 @@ impl From<add_parameter::Error> for async_graphql::Error {
 impl UserFacingError for remove_parameter::Error {
     fn to_user_facing(&self) -> GraphQLError {
         match self {
-            remove_parameter::Error::NotFound => trial_not_found(),
+            remove_parameter::Error::NotFound => not_found("Trial"),
             remove_parameter::Error::Domain(e) => e.to_user_facing(),
             remove_parameter::Error::ReferenceNotFound { entity } => reference_not_found(entity),
             remove_parameter::Error::Conflict { entity, field } => conflict_error(entity, field),
@@ -226,7 +197,7 @@ impl From<remove_parameter::Error> for async_graphql::Error {
 impl UserFacingError for update_parameter::Error {
     fn to_user_facing(&self) -> GraphQLError {
         match self {
-            update_parameter::Error::NotFound => trial_not_found(),
+            update_parameter::Error::NotFound => not_found("Trial"),
             update_parameter::Error::Domain(e) => e.to_user_facing(),
             update_parameter::Error::ReferenceNotFound { entity } => reference_not_found(entity),
             update_parameter::Error::Conflict { entity, field } => conflict_error(entity, field),
@@ -244,7 +215,7 @@ impl From<update_parameter::Error> for async_graphql::Error {
 impl UserFacingError for complete_step::Error {
     fn to_user_facing(&self) -> GraphQLError {
         match self {
-            complete_step::Error::NotFound => trial_not_found(),
+            complete_step::Error::NotFound => not_found("Trial"),
             complete_step::Error::Domain(e) => e.to_user_facing(),
             complete_step::Error::ReferenceNotFound { entity } => reference_not_found(entity),
             complete_step::Error::Conflict { entity, field } => conflict_error(entity, field),
@@ -336,10 +307,6 @@ mod tests {
     }
 
     /// 外部キー違反で消えたのが Step なら Step のメッセージを返す
-    ///
-    /// 以前は RepositoryError::NotFound のエンティティ名を捨てて一律
-    /// `trial_not_found()` を返していたため、`parameters_step_id_fkey` 違反でも
-    /// 「指定されたTrialが見つかりません」と誤って案内していた。
     #[test]
     fn test_reference_not_found_for_step_returns_step_message() {
         let error = add_parameter::Error::ReferenceNotFound {
@@ -383,7 +350,7 @@ mod tests {
         );
     }
 
-    /// 集約ルートが見つからない NotFound は従来どおり Trial のメッセージ
+    /// 集約ルートが見つからない NotFound は Trial のメッセージを返す
     #[test]
     fn test_not_found_still_maps_to_trial_message() {
         assert_eq!(
@@ -426,7 +393,7 @@ mod tests {
         );
     }
 
-    /// Infrastructure エラーは従来どおり INTERNAL_ERROR のまま
+    /// Infrastructure エラーは INTERNAL_ERROR を返す
     #[test]
     fn test_infrastructure_still_maps_to_internal_error() {
         assert_eq!(
