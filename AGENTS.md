@@ -263,8 +263,9 @@ CREATE TABLE projects (
     updated_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW()
 );
 
-CREATE INDEX idx_projects_status ON projects(status);
-CREATE UNIQUE INDEX idx_projects_name ON projects(name);
+CREATE INDEX ON projects(status);
+CREATE UNIQUE INDEX ON projects(name);
+-- 名前は明示せず PostgreSQL のデフォルト名（projects_status_idx / projects_name_idx）を使う
 ```
 
 #### SQLx CLI コマンド
@@ -294,19 +295,20 @@ CI（`backend-ci.yml`）の `cargo test` でも同じ検査が走るため、違
 
 `backend/tests/migration_naming.rs` が `backend/migrations/*.sql` を `pg_query`（PostgreSQL 本体のパーサー）で
 解析し、DB スキーマ命名規約（`.claude/rules/backend/repository.md`）への準拠を検査する。DB には接続しない。
-違反は `ファイル名:行:列  理由（期待: 名前）` の形で一覧される。
+違反は `ファイル名:行:列  [ルール] 理由` の形で一覧される。
+
+規約は「**スキーマオブジェクトの名前を一切明示せず、PostgreSQL のデフォルト名を使う**」の一点で、
+検査は次の 3 ルールからなる。
 
 | # | 対象 | ルール |
 |---|------|------|
-| R1 | `CREATE [UNIQUE] INDEX` | 名前必須。`idx_{table}_{columns}` と一致（式インデックスは `idx_{table}_` で始まること） |
-| R2 | 名前を明示した主キー | `{table}_pkey` と一致 |
-| R3 | 名前を明示した一意制約・外部キー | `{table}_{columns}_key` / `{table}_{columns}_fkey` と一致 |
-| R4 | 期待される名前 | 63 バイト超は違反（明示された名前はパーサーが 63 バイトに切り詰めるため、テーブル名・列名から組み立てた名前で判定する） |
-| R5 | 解析できない SQL と `DO` ブロック | 違反 |
-| R6 | `RENAME CONSTRAINT` / `ALTER INDEX ... RENAME TO` | 変更後の名前を R2・R3 / `idx_` 接頭辞で検査 |
-| R7 | `ALTER TABLE ... RENAME TO` / `RENAME COLUMN` | 禁止（制約名に古い名前が残るため） |
+| R1 | 名前の指定 | 禁止。`CREATE INDEX <name>`、種類を問わない `CONSTRAINT <name>`（列定義内・`ALTER TABLE ADD CONSTRAINT` / `ADD COLUMN` を含む）、一意制約・主キーの `USING INDEX`（制約がインデックス名を引き継ぐため） |
+| R2 | 解析できない SQL と `DO` ブロック | 違反（静的に判定できないため） |
+| R3 | `ALTER TABLE ... RENAME TO` / `RENAME COLUMN` / `RENAME CONSTRAINT` / `ALTER INDEX ... RENAME` | 禁止（デフォルト名が古い名前のまま残るため） |
 
-名前を省略した PK・一意制約・FK は PostgreSQL が規約どおりの名前を付けるため検査しない。CHECK / EXCLUDE も対象外。
+デフォルト名は `{table}_pkey` / `{table}_{columns}_key` / `{table}_{column}_fkey` / `{table}_{columns}_idx`。
+63 バイトを超える場合は PostgreSQL が切り詰めるが、それも PostgreSQL のデフォルト名として許容する（検査しない）。
+既存の制約を `DROP CONSTRAINT` するときはデフォルト名で参照してよい。
 
 #### 注意事項
 
