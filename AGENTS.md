@@ -301,7 +301,7 @@ CI（`backend-ci.yml`）の `cargo test` でも同じ検査が走るため、違
 | R1 | `CREATE [UNIQUE] INDEX` | 名前必須。`idx_{table}_{columns}` と一致（式インデックスは `idx_{table}_` で始まること） |
 | R2 | 名前を明示した主キー | `{table}_pkey` と一致 |
 | R3 | 名前を明示した一意制約・外部キー | `{table}_{columns}_key` / `{table}_{columns}_fkey` と一致 |
-| R4 | 明示された名前・期待される名前 | 63 バイト超は違反 |
+| R4 | 期待される名前 | 63 バイト超は違反（明示された名前はパーサーが 63 バイトに切り詰めるため、テーブル名・列名から組み立てた名前で判定する） |
 | R5 | 解析できない SQL と `DO` ブロック | 違反 |
 | R6 | `RENAME CONSTRAINT` / `ALTER INDEX ... RENAME TO` | 変更後の名前を R2・R3 / `idx_` 接頭辞で検査 |
 | R7 | `ALTER TABLE ... RENAME TO` / `RENAME COLUMN` | 禁止（制約名に古い名前が残るため） |

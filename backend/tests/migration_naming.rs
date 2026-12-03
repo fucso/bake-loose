@@ -6,15 +6,7 @@
 //!
 //! 処理は「解析 → 自前の型へ抽出（`Finding`）→ 純粋関数でルール判定」の3段階。
 //!
-//! | # | 対象 | ルール |
-//! |---|------|------|
-//! | R1 | `CREATE [UNIQUE] INDEX` | 名前必須。`idx_{table}_{columns}` と一致（式インデックスは `idx_{table}_` で始まる） |
-//! | R2 | 名前を明示した主キー | `{table}_pkey` と一致 |
-//! | R3 | 名前を明示した一意制約・外部キー | `{table}_{columns}_key` / `{table}_{columns}_fkey` と一致 |
-//! | R4 | 明示された名前・期待される名前 | 63 バイト超は違反 |
-//! | R5 | 解析できない SQL と `DO` ブロック | 違反 |
-//! | R6 | `RENAME CONSTRAINT` / `ALTER INDEX ... RENAME TO` | 変更後の名前を検査 |
-//! | R7 | `ALTER TABLE ... RENAME TO` / `RENAME COLUMN` | 禁止 |
+//! 各ルール（R1〜R7）の内容は `AGENTS.md` 4章「命名規約の静的検査」を参照。
 
 use std::fmt;
 use std::fs;
@@ -346,10 +338,6 @@ fn expected_name(kind: Kind, table: &str, columns: &Columns) -> Option<Expected>
     }
 }
 
-fn too_long(name: &str) -> bool {
-    name.len() > MAX_IDENTIFIER_BYTES
-}
-
 fn check(file: &str, finding: &Finding) -> Option<Violation> {
     let violation = |loc: Loc, reason: String, expected: Option<String>| {
         Some(Violation {
@@ -362,13 +350,7 @@ fn check(file: &str, finding: &Finding) -> Option<Violation> {
     match finding {
         Finding::Forbidden { reason, loc } => violation(*loc, reason.clone(), None),
         Finding::RenamedIndex { new_name, loc } => {
-            if too_long(new_name) {
-                violation(
-                    *loc,
-                    format!("名前 `{new_name}` が 63 バイトを超える"),
-                    None,
-                )
-            } else if !new_name.starts_with(INDEX_PREFIX) {
+            if !new_name.starts_with(INDEX_PREFIX) {
                 violation(
                     *loc,
                     format!("変更後のインデックス名 `{new_name}` が規約外"),
@@ -389,13 +371,7 @@ fn check(file: &str, finding: &Finding) -> Option<Violation> {
                 FOREIGN_KEY_SUFFIX,
             ];
             let table_prefix = format!("{table}_");
-            if too_long(new_name) {
-                violation(
-                    *loc,
-                    format!("名前 `{new_name}` が 63 バイトを超える"),
-                    None,
-                )
-            } else if !new_name.starts_with(&table_prefix)
+            if !new_name.starts_with(&table_prefix)
                 || !suffixes.iter().any(|s| new_name.ends_with(s))
             {
                 violation(
@@ -423,13 +399,8 @@ fn check(file: &str, finding: &Finding) -> Option<Violation> {
                     None,
                 );
             };
-            if let Some(n) = name.as_deref() {
-                if too_long(n) {
-                    return violation(*loc, format!("名前 `{n}` が 63 バイトを超える"), None);
-                }
-            }
             if let Expected::Exact(e) = &expected {
-                if too_long(e) {
+                if e.len() > MAX_IDENTIFIER_BYTES {
                     return violation(
                         *loc,
                         "期待される名前が 63 バイトを超える（PostgreSQL が切り詰める）".to_string(),
@@ -500,7 +471,7 @@ mod tests {
     }
 
     #[test]
-    fn 実際のマイグレーションに違反がない() {
+    fn test_migrations_have_no_violations() {
         let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("migrations");
         let vs = check_migrations_dir(&dir);
         let list = vs
@@ -512,7 +483,7 @@ mod tests {
     }
 
     #[test]
-    fn r1_名前のないインデックスは違反() {
+    fn test_r1_unnamed_index() {
         assert_single(
             "CREATE INDEX ON trials(project_id);",
             Some("idx_trials_project_id"),
@@ -521,7 +492,7 @@ mod tests {
     }
 
     #[test]
-    fn r1_規約外のインデックス名は違反() {
+    fn test_r1_index_name_out_of_convention() {
         assert_single(
             "CREATE UNIQUE INDEX uq_projects_name ON projects(name);",
             Some("idx_projects_name"),
@@ -530,7 +501,7 @@ mod tests {
     }
 
     #[test]
-    fn r1_式インデックスは前方一致のみ求める() {
+    fn test_r1_expression_index_requires_prefix_only() {
         assert!(
             violations("CREATE INDEX idx_projects_lower_name ON projects(lower(name));").is_empty()
         );
@@ -542,7 +513,7 @@ mod tests {
     }
 
     #[test]
-    fn r2_規約外の主キー名は違反() {
+    fn test_r2_primary_key_name_out_of_convention() {
         assert_single(
             "CREATE TABLE tags (id UUID CONSTRAINT pk_tags PRIMARY KEY);",
             Some("tags_pkey"),
@@ -551,7 +522,7 @@ mod tests {
     }
 
     #[test]
-    fn r3_規約外の一意制約名は違反() {
+    fn test_r3_unique_name_out_of_convention() {
         assert_single(
             "ALTER TABLE steps ADD CONSTRAINT uq_steps UNIQUE (trial_id, position);",
             Some("steps_trial_id_position_key"),
@@ -560,7 +531,7 @@ mod tests {
     }
 
     #[test]
-    fn r3_規約外の外部キー名は違反で列は参照する側() {
+    fn test_r3_foreign_key_name_uses_referencing_columns() {
         assert_single(
             "ALTER TABLE trials ADD CONSTRAINT fk FOREIGN KEY (project_id) REFERENCES projects(id);",
             Some("trials_project_id_fkey"),
@@ -569,7 +540,7 @@ mod tests {
     }
 
     #[test]
-    fn r3_列定義の制約も対象列を補って検査する() {
+    fn test_r3_column_constraint_uses_column_name() {
         assert_single(
             "CREATE TABLE notes (step_id UUID CONSTRAINT bad REFERENCES steps(id));",
             Some("notes_step_id_fkey"),
@@ -578,7 +549,7 @@ mod tests {
     }
 
     #[test]
-    fn r3_対象列を特定できない一意制約は違反() {
+    fn test_r3_unique_using_index_is_violation() {
         let vs =
             violations("ALTER TABLE steps ADD CONSTRAINT steps_x_key UNIQUE USING INDEX idx_x;");
         assert_eq!(vs.len(), 1, "{vs:?}");
@@ -586,7 +557,7 @@ mod tests {
     }
 
     #[test]
-    fn r4_63バイトを超える名前は違反() {
+    fn test_r4_index_name_over_63_bytes() {
         let col = "a".repeat(60);
         let sql = format!("CREATE INDEX idx_projects_{col} ON projects({col});");
         // パーサーが明示名を 63 バイトに切り詰めるため、期待される名前の長さで検出する
@@ -594,24 +565,24 @@ mod tests {
     }
 
     #[test]
-    fn r4_期待される名前が63バイトを超える場合も違反() {
+    fn test_r4_constraint_name_over_63_bytes() {
         let col = "c".repeat(60);
         let sql = format!("ALTER TABLE steps ADD UNIQUE ({col});");
         assert_single(&sql, Some(&format!("steps_{col}_key")), "63 バイト");
     }
 
     #[test]
-    fn r5_解析できないsqlは違反() {
+    fn test_r5_unparsable_sql() {
         assert_single("CREATE TABLE (;", None, "解析できない");
     }
 
     #[test]
-    fn r5_doブロックは違反() {
+    fn test_r5_do_block() {
         assert_single("DO $$ BEGIN NULL; END $$;", None, "DO ブロック");
     }
 
     #[test]
-    fn r6_制約のリネーム後の名前を検査する() {
+    fn test_r6_renamed_constraint() {
         assert_single(
             "ALTER TABLE steps RENAME CONSTRAINT steps_trial_id_position_key TO uq_steps;",
             Some("steps_..._pkey / _key / _fkey"),
@@ -624,7 +595,7 @@ mod tests {
     }
 
     #[test]
-    fn r6_インデックスのリネーム後の名前を検査する() {
+    fn test_r6_renamed_index() {
         assert_single(
             "ALTER INDEX idx_projects_name RENAME TO projects_name_idx;",
             Some("idx_..."),
@@ -634,7 +605,7 @@ mod tests {
     }
 
     #[test]
-    fn r7_テーブルのリネームは禁止() {
+    fn test_r7_table_rename_is_forbidden() {
         assert_single(
             "ALTER TABLE steps RENAME TO stages;",
             None,
@@ -643,7 +614,7 @@ mod tests {
     }
 
     #[test]
-    fn r7_カラムのリネームは禁止() {
+    fn test_r7_column_rename_is_forbidden() {
         assert_single(
             "ALTER TABLE steps RENAME COLUMN position TO sort_order;",
             None,
@@ -652,7 +623,7 @@ mod tests {
     }
 
     #[test]
-    fn 規約に従ったsqlは違反にならない() {
+    fn test_conforming_sql_has_no_violations() {
         let sql = "
             CREATE TABLE trials (
                 id UUID PRIMARY KEY,
@@ -681,7 +652,7 @@ mod tests {
     }
 
     #[test]
-    fn 違反の報告にファイル名と行と列と期待される名前が含まれる() {
+    fn test_violation_report_format() {
         let sql = "-- コメント\n\nCREATE INDEX ON trials(project_id);\n";
         let vs = check_sql("20260101000000_x.sql", sql);
         assert_eq!(vs.len(), 1);
