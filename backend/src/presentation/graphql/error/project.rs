@@ -4,6 +4,7 @@ use async_graphql::ErrorExtensions;
 
 use crate::domain::errors::project_error;
 use crate::presentation::graphql::error::common::{conflict_error, GraphQLError, UserFacingError};
+use crate::presentation::graphql::error::factory::validation_error;
 use crate::use_case::project::{create_project, get_project, list_projects};
 
 impl UserFacingError for get_project::Error {
@@ -24,20 +25,13 @@ impl From<get_project::Error> for async_graphql::Error {
     }
 }
 
-/// project ドメインエラーの変換は variant ごとにここで一度だけ定義する
-///
-/// ワイルドカードを置かないことで、variant を追加したときに変換漏れがコンパイルエラーになる。
-/// 各ユースケースエラーの変換は `Domain(e) => e.to_user_facing()` で委譲する。
 impl UserFacingError for project_error::Error {
     fn to_user_facing(&self) -> GraphQLError {
         match self {
-            project_error::Error::EmptyName => {
-                GraphQLError::new("プロジェクト名を入力してください", "VALIDATION_ERROR")
+            project_error::Error::EmptyName => validation_error("プロジェクト名を入力してください"),
+            project_error::Error::NameTooLong { max, .. } => {
+                validation_error(format!("{}文字以内で入力してください", max))
             }
-            project_error::Error::NameTooLong { max, .. } => GraphQLError::new(
-                format!("{}文字以内で入力してください", max),
-                "VALIDATION_ERROR",
-            ),
         }
     }
 }
@@ -85,11 +79,7 @@ impl From<list_projects::Error> for async_graphql::Error {
 mod tests {
     use super::*;
 
-    /// name 以外の一意制約違反は CONFLICT として返す
-    ///
-    /// 以前は Infrastructure に畳まれて INTERNAL_ERROR になっていたが、
-    /// DB が検出した制約違反はサーバー内部の障害ではないため、
-    /// Trial 側と同じくリトライを促す CONFLICT に揃える。
+    /// name 以外の一意制約違反は、リトライを促す CONFLICT として返す
     #[test]
     fn test_conflict_maps_to_conflict_code() {
         let error = create_project::Error::Conflict {
@@ -113,7 +103,7 @@ mod tests {
         );
     }
 
-    /// 名前の重複は従来どおり DUPLICATE_ERROR のまま
+    /// 名前の重複は DUPLICATE_ERROR を返す
     #[test]
     fn test_duplicate_name_still_maps_to_duplicate_error() {
         assert_eq!(
