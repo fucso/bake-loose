@@ -3,7 +3,8 @@
 //! `backend/migrations/*.sql` を `pg_query`（PostgreSQL 本体のパーサー）で静的に解析し、
 //! DB スキーマ命名規約（`.claude/rules/backend/repository.md`「スキーマ命名規約」）、
 //! すなわち「スキーマオブジェクトの名前を一切明示しない」に従っているかを検査する。
-//! DB には接続しない。
+//! マイグレーションの検査自体は DB に接続しない（テストケースの準拠 SQL がデフォルト名を生むかの確認だけ、
+//! `#[sqlx::test]` の使い捨て DB を使う）。
 //!
 //! 各ルール（R1〜R3）の内容は `AGENTS.md` 4章「命名規約の静的検査」を参照。
 
@@ -244,6 +245,102 @@ fn check_migrations_dir(dir: &Path) -> Vec<Violation> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use sqlx::PgPool;
+
+    /// ルールごとのテストケース
+    struct CaseSet {
+        /// 対象のルール
+        rule: Rule,
+        /// 違反が出ない SQL（実 DB に適用できること）
+        conforming: &'static str,
+        /// `conforming` を適用すると PostgreSQL が付けるデフォルト名
+        expect: &'static [&'static str],
+        /// 違反する SQL と、検出されるべきルール
+        cases: &'static [(&'static str, Rule)],
+    }
+
+    const CASE_SETS: &[CaseSet] = &[
+        CaseSet {
+            rule: Rule::ExplicitName,
+            conforming: "
+                CREATE TABLE tags (
+                    id UUID PRIMARY KEY,
+                    project_id UUID NOT NULL REFERENCES projects(id),
+                    a INT NOT NULL CHECK (a > 0),
+                    b INT NOT NULL,
+                    label TEXT NOT NULL,
+                    UNIQUE (a, b)
+                );
+                CREATE INDEX ON tags(project_id);
+                CREATE UNIQUE INDEX ON tags(label);
+                CREATE INDEX ON tags(lower(label));
+                CREATE TABLE tag_links (
+                    id UUID PRIMARY KEY,
+                    a INT NOT NULL,
+                    b INT NOT NULL,
+                    position INT NOT NULL,
+                    UNIQUE (id, position)
+                );
+                ALTER TABLE tag_links ADD FOREIGN KEY (a, b) REFERENCES tags(a, b) ON DELETE RESTRICT;
+                ALTER TABLE tag_links DROP CONSTRAINT tag_links_id_position_key;
+                ALTER TABLE tag_links ADD UNIQUE (id, position) DEFERRABLE INITIALLY IMMEDIATE;
+                ALTER TABLE tag_links ADD COLUMN note TEXT CHECK (note <> '');
+            ",
+            expect: &[
+                "tags_pkey",
+                "tags_project_id_fkey",
+                "tags_a_b_key",
+                "tags_project_id_idx",
+                "tags_label_idx",
+                "tags_lower_idx",
+                "tag_links_pkey",
+                "tag_links_a_b_fkey",
+                "tag_links_id_position_key",
+            ],
+            cases: &[
+                ("CREATE INDEX tags_project_id_idx ON tags(project_id);", Rule::ExplicitName),
+                ("CREATE UNIQUE INDEX idx_tags_label ON tags(label);", Rule::ExplicitName),
+                ("CREATE TABLE t (id UUID CONSTRAINT t_pkey PRIMARY KEY);", Rule::ExplicitName),
+                ("CREATE TABLE t (id UUID, CONSTRAINT t_id_key UNIQUE (id));", Rule::ExplicitName),
+                ("CREATE TABLE t (p UUID CONSTRAINT fk REFERENCES projects(id));", Rule::ExplicitName),
+                ("CREATE TABLE t (n INT CONSTRAINT positive CHECK (n > 0));", Rule::ExplicitName),
+                ("ALTER TABLE tags ADD CONSTRAINT uq UNIQUE (a, b);", Rule::ExplicitName),
+                (
+                    "ALTER TABLE tags ADD CONSTRAINT fk FOREIGN KEY (project_id) REFERENCES projects(id);",
+                    Rule::ExplicitName,
+                ),
+                ("ALTER TABLE tags ADD COLUMN note TEXT CONSTRAINT c CHECK (note <> '');", Rule::ExplicitName),
+                ("ALTER TABLE tags ADD UNIQUE USING INDEX tags_label_idx;", Rule::ExplicitName),
+                ("ALTER TABLE tags ADD PRIMARY KEY USING INDEX tags_label_idx;", Rule::ExplicitName),
+            ],
+        },
+        CaseSet {
+            rule: Rule::Unanalyzable,
+            conforming: "CREATE TABLE tags (id UUID PRIMARY KEY);",
+            expect: &["tags_pkey"],
+            cases: &[
+                ("CREATE TABLE (;", Rule::Unanalyzable),
+                ("DO $$ BEGIN NULL; END $$;", Rule::Unanalyzable),
+            ],
+        },
+        CaseSet {
+            rule: Rule::Rename,
+            conforming: "
+                CREATE TABLE tags (id UUID PRIMARY KEY, label TEXT);
+                ALTER TABLE tags ALTER COLUMN label SET NOT NULL;
+            ",
+            expect: &["tags_pkey"],
+            cases: &[
+                ("ALTER TABLE steps RENAME TO stages;", Rule::Rename),
+                ("ALTER TABLE steps RENAME COLUMN position TO sort_order;", Rule::Rename),
+                (
+                    "ALTER TABLE steps RENAME CONSTRAINT steps_trial_id_position_key TO uq_steps;",
+                    Rule::Rename,
+                ),
+                ("ALTER INDEX projects_name_idx RENAME TO uq_projects;", Rule::Rename),
+            ],
+        },
+    ];
 
     fn rules(sql: &str) -> Vec<Rule> {
         check_sql("test.sql", sql)
@@ -252,10 +349,51 @@ mod tests {
             .collect()
     }
 
-    /// 違反する SQL と、名前を除いた準拠 SQL を対にして検査する
-    fn assert_pair(violating: &str, expected: Rule, conforming: &str) {
-        assert_eq!(rules(violating), vec![expected], "違反: {violating}");
-        assert_eq!(rules(conforming), vec![], "準拠: {conforming}");
+    /// conforming は違反なし、cases はそれぞれ期待したルールの違反になる
+    #[test]
+    fn test_case_sets_detect_expected_rules() {
+        for set in CASE_SETS {
+            assert_eq!(
+                rules(set.conforming),
+                vec![],
+                "{:?} の conforming",
+                set.rule
+            );
+            for (sql, expected) in set.cases {
+                assert_eq!(rules(sql), vec![*expected], "{:?}: {sql}", set.rule);
+            }
+        }
+    }
+
+    /// conforming を使い捨て DB に適用すると、PostgreSQL が expect のデフォルト名を付ける
+    ///
+    /// 「名前を書かなければ規約どおりの名前になる」という規約の前提を、実際の PostgreSQL で確認する。
+    #[sqlx::test(migrations = "./migrations")]
+    async fn test_case_sets_conforming_produce_expected_names(pool: PgPool) {
+        for set in CASE_SETS {
+            let mut tx = pool.begin().await.unwrap();
+            sqlx::raw_sql(set.conforming)
+                .execute(&mut *tx)
+                .await
+                .unwrap_or_else(|e| panic!("{:?} の conforming を適用できない: {e}", set.rule));
+            let names: Vec<String> = sqlx::query_scalar(
+                "SELECT indexname::text FROM pg_indexes WHERE schemaname = 'public'
+                 UNION
+                 SELECT c.conname::text FROM pg_constraint c
+                 JOIN pg_namespace n ON n.oid = c.connamespace WHERE n.nspname = 'public'",
+            )
+            .fetch_all(&mut *tx)
+            .await
+            .unwrap();
+            for name in set.expect {
+                assert!(
+                    names.iter().any(|n| n == name),
+                    "{:?}: {name} が作られていない",
+                    set.rule
+                );
+            }
+            tx.rollback().await.unwrap();
+        }
     }
 
     #[test]
@@ -268,153 +406,6 @@ mod tests {
             .collect::<Vec<_>>()
             .join("\n");
         assert!(vs.is_empty(), "命名規約違反が {} 件:\n{list}", vs.len());
-    }
-
-    #[test]
-    fn test_r1_explicit_index_name() {
-        assert_pair(
-            "CREATE UNIQUE INDEX idx_projects_name ON projects(name);",
-            Rule::ExplicitName,
-            "CREATE UNIQUE INDEX ON projects(name);",
-        );
-        assert_pair(
-            "CREATE INDEX idx_trials_project_id ON trials(project_id);",
-            Rule::ExplicitName,
-            "CREATE INDEX ON trials(project_id);",
-        );
-    }
-
-    /// デフォルト名と同じ名前でも、明示していれば違反
-    #[test]
-    fn test_r1_explicit_name_equal_to_default_is_violation() {
-        assert_pair(
-            "CREATE INDEX trials_project_id_idx ON trials(project_id);",
-            Rule::ExplicitName,
-            "CREATE INDEX ON trials(project_id);",
-        );
-    }
-
-    #[test]
-    fn test_r1_explicit_constraint_name_in_create_table() {
-        assert_pair(
-            "CREATE TABLE tags (id UUID CONSTRAINT tags_pkey PRIMARY KEY);",
-            Rule::ExplicitName,
-            "CREATE TABLE tags (id UUID PRIMARY KEY);",
-        );
-        assert_pair(
-            "CREATE TABLE tags (id UUID, CONSTRAINT tags_id_key UNIQUE (id));",
-            Rule::ExplicitName,
-            "CREATE TABLE tags (id UUID, UNIQUE (id));",
-        );
-        assert_pair(
-            "CREATE TABLE notes (step_id UUID CONSTRAINT bad REFERENCES steps(id));",
-            Rule::ExplicitName,
-            "CREATE TABLE notes (step_id UUID REFERENCES steps(id));",
-        );
-    }
-
-    #[test]
-    fn test_r1_explicit_check_constraint_name() {
-        assert_pair(
-            "CREATE TABLE tags (n INT CONSTRAINT positive CHECK (n > 0));",
-            Rule::ExplicitName,
-            "CREATE TABLE tags (n INT CHECK (n > 0));",
-        );
-    }
-
-    #[test]
-    fn test_r1_add_constraint_with_name() {
-        assert_pair(
-            "ALTER TABLE steps ADD CONSTRAINT uq_steps UNIQUE (trial_id, position);",
-            Rule::ExplicitName,
-            "ALTER TABLE steps ADD UNIQUE (trial_id, position);",
-        );
-        assert_pair(
-            "ALTER TABLE trials ADD CONSTRAINT fk FOREIGN KEY (project_id) REFERENCES projects(id);",
-            Rule::ExplicitName,
-            "ALTER TABLE trials ADD FOREIGN KEY (project_id) REFERENCES projects(id);",
-        );
-    }
-
-    #[test]
-    fn test_r1_add_column_with_named_constraint() {
-        assert_pair(
-            "ALTER TABLE trials ADD COLUMN note TEXT CONSTRAINT note_not_empty CHECK (note <> '');",
-            Rule::ExplicitName,
-            "ALTER TABLE trials ADD COLUMN note TEXT CHECK (note <> '');",
-        );
-    }
-
-    #[test]
-    fn test_r1_using_index_is_violation() {
-        assert_pair(
-            "ALTER TABLE steps ADD UNIQUE USING INDEX steps_x_idx;",
-            Rule::ExplicitName,
-            "ALTER TABLE steps ADD UNIQUE (trial_id, position);",
-        );
-        assert_pair(
-            "ALTER TABLE steps ADD PRIMARY KEY USING INDEX steps_x_idx;",
-            Rule::ExplicitName,
-            "ALTER TABLE steps ADD PRIMARY KEY (id);",
-        );
-    }
-
-    #[test]
-    fn test_r2_unparsable_sql() {
-        assert_pair(
-            "CREATE TABLE (;",
-            Rule::Unanalyzable,
-            "CREATE TABLE tags (id UUID);",
-        );
-    }
-
-    #[test]
-    fn test_r2_do_block() {
-        assert_pair("DO $$ BEGIN NULL; END $$;", Rule::Unanalyzable, "SELECT 1;");
-    }
-
-    #[test]
-    fn test_r3_rename_is_forbidden() {
-        for sql in [
-            "ALTER TABLE steps RENAME TO stages;",
-            "ALTER TABLE steps RENAME COLUMN position TO sort_order;",
-            "ALTER TABLE steps RENAME CONSTRAINT steps_trial_id_position_key TO uq_steps;",
-            "ALTER INDEX projects_name_idx RENAME TO uq_projects;",
-        ] {
-            assert_eq!(rules(sql), vec![Rule::Rename], "{sql}");
-        }
-        // 名前を変えない変更は対象外
-        assert_eq!(
-            rules("ALTER TABLE steps ALTER COLUMN position SET NOT NULL;"),
-            vec![]
-        );
-    }
-
-    #[test]
-    fn test_conforming_sql_has_no_violations() {
-        let sql = "
-            CREATE TABLE trials (
-                id UUID PRIMARY KEY,
-                project_id UUID NOT NULL REFERENCES projects(id),
-                status VARCHAR(20) NOT NULL CHECK (status <> ''),
-                CHECK (id IS NOT NULL)
-            );
-            CREATE TABLE steps (
-                id UUID PRIMARY KEY,
-                trial_id UUID NOT NULL REFERENCES trials(id),
-                position SMALLINT NOT NULL,
-                UNIQUE (trial_id, position)
-            );
-            CREATE UNIQUE INDEX ON steps(trial_id, position);
-            CREATE INDEX ON projects(lower(name));
-            ALTER TABLE steps DROP CONSTRAINT steps_trial_id_position_key;
-            ALTER TABLE steps
-                ADD UNIQUE (trial_id, position) DEFERRABLE INITIALLY IMMEDIATE;
-            ALTER TABLE parameters
-                ADD FOREIGN KEY (step_id, trial_id) REFERENCES steps(id, trial_id) ON DELETE RESTRICT;
-            ALTER TABLE trials ADD COLUMN completed_at TIMESTAMP WITH TIME ZONE;
-        ";
-        assert_eq!(rules(sql), vec![]);
     }
 
     #[test]

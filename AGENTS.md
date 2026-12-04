@@ -294,7 +294,7 @@ CI（`backend-ci.yml`）の `cargo test` でも同じ検査が走るため、違
 #### 命名規約の静的検査
 
 `backend/tests/migration_naming.rs` が `backend/migrations/*.sql` を `pg_query`（PostgreSQL 本体のパーサー）で
-解析し、DB スキーマ命名規約（`.claude/rules/backend/repository.md`）への準拠を検査する。DB には接続しない。
+解析し、DB スキーマ命名規約（`.claude/rules/backend/repository.md`）への準拠を検査する。マイグレーションの検査自体は DB に接続しない（テストケースの準拠 SQL が想定どおりのデフォルト名になるかの確認だけ、`#[sqlx::test]` の使い捨て DB を使う）。
 違反は `ファイル名:行:列  [ルール] 理由` の形で一覧される。
 
 規約は「**スキーマオブジェクトの名前を一切明示せず、PostgreSQL のデフォルト名を使う**」の一点で、
