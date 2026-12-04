@@ -255,8 +255,8 @@ mod tests {
         conforming: &'static str,
         /// `conforming` を適用すると PostgreSQL が付けるデフォルト名
         expect: &'static [&'static str],
-        /// 違反する SQL と、検出されるべきルール
-        cases: &'static [(&'static str, Rule)],
+        /// `rule` の違反になる SQL
+        cases: &'static [&'static str],
     }
 
     const CASE_SETS: &[CaseSet] = &[
@@ -298,20 +298,17 @@ mod tests {
                 "tag_links_id_position_key",
             ],
             cases: &[
-                ("CREATE INDEX tags_project_id_idx ON tags(project_id);", Rule::ExplicitName),
-                ("CREATE UNIQUE INDEX idx_tags_label ON tags(label);", Rule::ExplicitName),
-                ("CREATE TABLE t (id UUID CONSTRAINT t_pkey PRIMARY KEY);", Rule::ExplicitName),
-                ("CREATE TABLE t (id UUID, CONSTRAINT t_id_key UNIQUE (id));", Rule::ExplicitName),
-                ("CREATE TABLE t (p UUID CONSTRAINT fk REFERENCES projects(id));", Rule::ExplicitName),
-                ("CREATE TABLE t (n INT CONSTRAINT positive CHECK (n > 0));", Rule::ExplicitName),
-                ("ALTER TABLE tags ADD CONSTRAINT uq UNIQUE (a, b);", Rule::ExplicitName),
-                (
-                    "ALTER TABLE tags ADD CONSTRAINT fk FOREIGN KEY (project_id) REFERENCES projects(id);",
-                    Rule::ExplicitName,
-                ),
-                ("ALTER TABLE tags ADD COLUMN note TEXT CONSTRAINT c CHECK (note <> '');", Rule::ExplicitName),
-                ("ALTER TABLE tags ADD UNIQUE USING INDEX tags_label_idx;", Rule::ExplicitName),
-                ("ALTER TABLE tags ADD PRIMARY KEY USING INDEX tags_label_idx;", Rule::ExplicitName),
+                "CREATE INDEX tags_project_id_idx ON tags(project_id);",
+                "CREATE UNIQUE INDEX idx_tags_label ON tags(label);",
+                "CREATE TABLE t (id UUID CONSTRAINT t_pkey PRIMARY KEY);",
+                "CREATE TABLE t (id UUID, CONSTRAINT t_id_key UNIQUE (id));",
+                "CREATE TABLE t (p UUID CONSTRAINT fk REFERENCES projects(id));",
+                "CREATE TABLE t (n INT CONSTRAINT positive CHECK (n > 0));",
+                "ALTER TABLE tags ADD CONSTRAINT uq UNIQUE (a, b);",
+                "ALTER TABLE tags ADD CONSTRAINT fk FOREIGN KEY (project_id) REFERENCES projects(id);",
+                "ALTER TABLE tags ADD COLUMN note TEXT CONSTRAINT c CHECK (note <> '');",
+                "ALTER TABLE tags ADD UNIQUE USING INDEX tags_label_idx;",
+                "ALTER TABLE tags ADD PRIMARY KEY USING INDEX tags_label_idx;",
             ],
         },
         CaseSet {
@@ -319,8 +316,8 @@ mod tests {
             conforming: "CREATE TABLE tags (id UUID PRIMARY KEY);",
             expect: &["tags_pkey"],
             cases: &[
-                ("CREATE TABLE (;", Rule::Unanalyzable),
-                ("DO $$ BEGIN NULL; END $$;", Rule::Unanalyzable),
+                "CREATE TABLE (;",
+                "DO $$ BEGIN NULL; END $$;",
             ],
         },
         CaseSet {
@@ -331,13 +328,10 @@ mod tests {
             ",
             expect: &["tags_pkey"],
             cases: &[
-                ("ALTER TABLE steps RENAME TO stages;", Rule::Rename),
-                ("ALTER TABLE steps RENAME COLUMN position TO sort_order;", Rule::Rename),
-                (
-                    "ALTER TABLE steps RENAME CONSTRAINT steps_trial_id_position_key TO uq_steps;",
-                    Rule::Rename,
-                ),
-                ("ALTER INDEX projects_name_idx RENAME TO uq_projects;", Rule::Rename),
+                "ALTER TABLE steps RENAME TO stages;",
+                "ALTER TABLE steps RENAME COLUMN position TO sort_order;",
+                "ALTER TABLE steps RENAME CONSTRAINT steps_trial_id_position_key TO uq_steps;",
+                "ALTER INDEX projects_name_idx RENAME TO uq_projects;",
             ],
         },
     ];
@@ -349,7 +343,7 @@ mod tests {
             .collect()
     }
 
-    /// conforming は違反なし、cases はそれぞれ期待したルールの違反になる
+    /// conforming は違反なし、cases はそれぞれ rule の違反になる
     #[test]
     fn test_case_sets_detect_expected_rules() {
         for set in CASE_SETS {
@@ -359,8 +353,8 @@ mod tests {
                 "{:?} の conforming",
                 set.rule
             );
-            for (sql, expected) in set.cases {
-                assert_eq!(rules(sql), vec![*expected], "{:?}: {sql}", set.rule);
+            for sql in set.cases {
+                assert_eq!(rules(sql), vec![set.rule], "{:?}: {sql}", set.rule);
             }
         }
     }
