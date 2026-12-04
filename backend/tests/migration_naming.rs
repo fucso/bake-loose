@@ -255,8 +255,8 @@ mod tests {
         conforming: &'static str,
         /// `conforming` を適用すると PostgreSQL が付けるデフォルト名
         expect: &'static [&'static str],
-        /// `rule` の違反になる SQL
-        cases: &'static [&'static str],
+        /// `rule` の違反になる SQL と、それが違反である理由
+        cases: &'static [(&'static str, &'static str)],
     }
 
     const CASE_SETS: &[CaseSet] = &[
@@ -298,17 +298,17 @@ mod tests {
                 "tag_links_id_position_key",
             ],
             cases: &[
-                "CREATE INDEX tags_project_id_idx ON tags(project_id);",
-                "CREATE UNIQUE INDEX idx_tags_label ON tags(label);",
-                "CREATE TABLE t (id UUID CONSTRAINT t_pkey PRIMARY KEY);",
-                "CREATE TABLE t (id UUID, CONSTRAINT t_id_key UNIQUE (id));",
-                "CREATE TABLE t (p UUID CONSTRAINT fk REFERENCES projects(id));",
-                "CREATE TABLE t (n INT CONSTRAINT positive CHECK (n > 0));",
-                "ALTER TABLE tags ADD CONSTRAINT uq UNIQUE (a, b);",
-                "ALTER TABLE tags ADD CONSTRAINT fk FOREIGN KEY (project_id) REFERENCES projects(id);",
-                "ALTER TABLE tags ADD COLUMN note TEXT CONSTRAINT c CHECK (note <> '');",
-                "ALTER TABLE tags ADD UNIQUE USING INDEX tags_label_idx;",
-                "ALTER TABLE tags ADD PRIMARY KEY USING INDEX tags_label_idx;",
+                ("CREATE INDEX tags_project_id_idx ON tags(project_id);", "デフォルト名と同じ名前でも、名前を書くこと自体を禁止する"),
+                ("CREATE UNIQUE INDEX idx_tags_label ON tags(label);", "名前を書けるとデフォルト名（tags_label_idx）以外の名前が入り込む"),
+                ("CREATE TABLE t (id UUID CONSTRAINT t_pkey PRIMARY KEY);", "列定義の中で主キー名を指定している"),
+                ("CREATE TABLE t (id UUID, CONSTRAINT t_id_key UNIQUE (id));", "テーブル制約として一意制約名を指定している"),
+                ("CREATE TABLE t (p UUID CONSTRAINT fk REFERENCES projects(id));", "外部キー名が {table}_{column}_fkey でないと map_sqlx_error が向きを判定できない"),
+                ("CREATE TABLE t (n INT CONSTRAINT positive CHECK (n > 0));", "CHECK 制約も種類を問わず名前の指定を禁止する"),
+                ("ALTER TABLE tags ADD CONSTRAINT uq UNIQUE (a, b);", "ALTER TABLE で一意制約名を指定している"),
+                ("ALTER TABLE tags ADD CONSTRAINT fk FOREIGN KEY (project_id) REFERENCES projects(id);", "ALTER TABLE で外部キー名を指定している"),
+                ("ALTER TABLE tags ADD COLUMN note TEXT CONSTRAINT c CHECK (note <> '');", "列の追加時に制約名を指定している"),
+                ("ALTER TABLE tags ADD UNIQUE USING INDEX tags_label_idx;", "制約がインデックス名（_idx）を引き継ぎ、一意制約のデフォルト名（_key）にならない"),
+                ("ALTER TABLE tags ADD PRIMARY KEY USING INDEX tags_label_idx;", "制約がインデックス名（_idx）を引き継ぎ、主キーのデフォルト名（_pkey）にならない"),
             ],
         },
         CaseSet {
@@ -316,8 +316,8 @@ mod tests {
             conforming: "CREATE TABLE tags (id UUID PRIMARY KEY);",
             expect: &["tags_pkey"],
             cases: &[
-                "CREATE TABLE (;",
-                "DO $$ BEGIN NULL; END $$;",
+                ("CREATE TABLE (;", "解析できない SQL は検査できないため通さない"),
+                ("DO $$ BEGIN NULL; END $$;", "本体が文字列で、実行時に組み立てた SQL も実行できるため静的に判定できない"),
             ],
         },
         CaseSet {
@@ -328,10 +328,10 @@ mod tests {
             ",
             expect: &["tags_pkey"],
             cases: &[
-                "ALTER TABLE steps RENAME TO stages;",
-                "ALTER TABLE steps RENAME COLUMN position TO sort_order;",
-                "ALTER TABLE steps RENAME CONSTRAINT steps_trial_id_position_key TO uq_steps;",
-                "ALTER INDEX projects_name_idx RENAME TO uq_projects;",
+                ("ALTER TABLE steps RENAME TO stages;", "テーブル名を変えても steps_pkey などの名前は付け直されず、古いテーブル名が残る"),
+                ("ALTER TABLE steps RENAME COLUMN position TO sort_order;", "列名を変えても steps_trial_id_position_key は古い列名のまま残る"),
+                ("ALTER TABLE steps RENAME CONSTRAINT steps_trial_id_position_key TO uq_steps;", "制約名をデフォルト名以外に変えてしまう"),
+                ("ALTER INDEX projects_name_idx RENAME TO uq_projects;", "インデックス名をデフォルト名以外に変えてしまう"),
             ],
         },
     ];
@@ -353,8 +353,8 @@ mod tests {
                 "{:?} の conforming",
                 set.rule
             );
-            for sql in set.cases {
-                assert_eq!(rules(sql), vec![set.rule], "{:?}: {sql}", set.rule);
+            for (sql, why) in set.cases {
+                assert_eq!(rules(sql), vec![set.rule], "{:?}（{why}）: {sql}", set.rule);
             }
         }
     }
