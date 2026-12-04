@@ -263,8 +263,9 @@ CREATE TABLE projects (
     updated_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW()
 );
 
-CREATE INDEX idx_projects_status ON projects(status);
-CREATE UNIQUE INDEX idx_projects_name ON projects(name);
+CREATE INDEX ON projects(status);
+CREATE UNIQUE INDEX ON projects(name);
+-- 名前は明示せず PostgreSQL のデフォルト名（projects_status_idx / projects_name_idx）を使う
 ```
 
 #### SQLx CLI コマンド
@@ -279,6 +280,35 @@ sqlx migrate run
 # マイグレーション状態確認
 sqlx migrate info
 ```
+
+#### マイグレーションの作成フロー
+
+1. マイグレーション SQL を作成する
+2. `docker compose exec backend bash -c "cargo test"` を実行し、命名検査（`backend/tests/migration_naming.rs`）を含むテストが pass することを確認する
+3. `docker compose exec backend bash -c "sqlx migrate run"` で開発用 DB に適用する
+
+違反したマイグレーションを開発用 DB に適用してしまった場合は、未マージのマイグレーションであれば SQL を修正し、
+`docker compose exec backend bash -c "sqlx database reset -y"` で開発用 DB を作り直す。
+CI（`backend-ci.yml`）の `cargo test` でも同じ検査が走るため、違反はマージ前に止まる。
+
+#### 命名規約の静的検査
+
+`backend/tests/migration_naming.rs` が `backend/migrations/*.sql` を `pg_query`（PostgreSQL 本体のパーサー）で
+解析し、DB スキーマ命名規約（`.claude/rules/backend/repository.md`）への準拠を検査する。マイグレーションの検査自体は DB に接続しない（テストケースの準拠 SQL が想定どおりのデフォルト名になるかの確認だけ、`#[sqlx::test]` の使い捨て DB を使う）。
+違反は `ファイル名:行:列  [ルール] 理由` の形で一覧される。
+
+規約は「**スキーマオブジェクトの名前を一切明示せず、PostgreSQL のデフォルト名を使う**」の一点で、
+検査は次の 3 ルールからなる。
+
+| # | 対象 | ルール |
+|---|------|------|
+| R1 | 名前の指定 | 禁止。`CREATE INDEX <name>`、種類を問わない `CONSTRAINT <name>`（列定義内・`ALTER TABLE ADD CONSTRAINT` / `ADD COLUMN` を含む）、一意制約・主キーの `USING INDEX`（制約がインデックス名を引き継ぐため） |
+| R2 | 解析できない SQL と `DO` ブロック | 違反（静的に判定できないため） |
+| R3 | `ALTER TABLE ... RENAME TO` / `RENAME COLUMN` / `RENAME CONSTRAINT` / `ALTER INDEX ... RENAME` | 禁止（デフォルト名が古い名前のまま残るため） |
+
+デフォルト名は `{table}_pkey` / `{table}_{columns}_key` / `{table}_{column}_fkey` / `{table}_{columns}_idx`。
+63 バイトを超える場合は PostgreSQL が切り詰めるが、それも PostgreSQL のデフォルト名として許容する（検査しない）。
+既存の制約を `DROP CONSTRAINT` するときはデフォルト名で参照してよい。
 
 #### 注意事項
 

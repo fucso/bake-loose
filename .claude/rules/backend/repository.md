@@ -162,23 +162,31 @@ impl ProjectRepository for PgProjectRepository {
 
 ## スキーマ命名規約
 
-DB のスキーマ名はプロジェクトのルールとして以下に統一する。PostgreSQL がデフォルトで付与する名前は
-リネームせずそのまま使い、明示的に付与するのはインデックスのみとする。
+DB のスキーマ名はプロジェクトのルールとして以下に統一する。**名前は一切明示せず**、
+PostgreSQL がデフォルトで付与する名前をそのまま使う（`CREATE INDEX` にも `CONSTRAINT` にも名前を書かない）。
 
 | 対象 | 命名 | 備考 |
 |------|------|------|
 | テーブル名 | 複数形の snake_case | `projects` / `trials` / `steps` / `parameters` |
 | エンティティ名（Rust） | テーブル名の単数形 | `project` / `trial` / `step` / `parameter` |
-| 主キー | `{table}_pkey` | PostgreSQL のデフォルト。リネームしない |
-| 一意制約 | `{table}_{columns}_key` | PostgreSQL のデフォルト。リネームしない |
-| 外部キー | `{table}_{column}_fkey` | PostgreSQL のデフォルト。リネームしない。`{table}` は常に **参照する側** |
-| インデックス | `idx_{table}_{columns}` | `CREATE INDEX` で明示的に付与する |
+| 主キー | `{table}_pkey` | PostgreSQL のデフォルト。明示しない・リネームしない |
+| 一意制約 | `{table}_{columns}_key` | PostgreSQL のデフォルト。明示しない・リネームしない |
+| 外部キー | `{table}_{column}_fkey` | PostgreSQL のデフォルト。明示しない・リネームしない。`{table}` は常に **参照する側** |
+| インデックス | `{table}_{columns}_idx` | PostgreSQL のデフォルト。明示しない・リネームしない |
 
-**一意インデックス**は `CREATE UNIQUE INDEX` で一意性を表現する。`uq_` / `unique_` のような
-接頭辞や `_unique` / `_idx` のような接尾辞は使用しない。
+**一意インデックス**は `CREATE UNIQUE INDEX ON t(col)` で一意性を表現する（名前では表現しない）。
+一意制約・主キーに `USING INDEX` を使うと制約がインデックス名を引き継ぐため使用しない。
 
 制約名の `{table}_` 接頭辞から外部キーの向きを判定するため、**既存テーブル名の複数形で始まる
 テーブル名**（例: `steps` が存在する状態での `steps_archive`）は作らない。
+
+### 検証
+
+この命名規約は `backend/tests/migration_naming.rs` が `backend/migrations/*.sql` を静的に解析して
+`cargo test` で検証する（ルール R1〜R3 は `AGENTS.md` 4章を参照）。
+
+**リネーム（`ALTER TABLE ... RENAME TO` / `RENAME COLUMN` / `RENAME CONSTRAINT` / `ALTER INDEX ... RENAME`）は禁止**（R3）。
+PostgreSQL はテーブル名・カラム名を変更してもデフォルト名を付け直さず、古い名前が残って規約から外れるため。
 
 ### Rust 側の定義
 
@@ -220,5 +228,5 @@ let mut tx = self.pool.begin().await?;
 - [ ] UPSERT（ON CONFLICT）で冪等性確保
 - [ ] sqlx エラーは `map_sqlx_error` で変換する（`RepositoryError::Internal` に畳まない）
 - [ ] テーブル名は複数形の snake_case、エンティティ名はその単数形
-- [ ] 主キー・一意制約・外部キーは PostgreSQL のデフォルト名をリネームしない
-- [ ] インデックスは `idx_{table}_{columns}` で明示的に命名し、一意性は `CREATE UNIQUE INDEX` で表現する
+- [ ] インデックス・制約の名前を明示しない（PostgreSQL のデフォルト名を使い、リネームしない）
+- [ ] 一意性は `CREATE UNIQUE INDEX ON t(col)` で表現する
