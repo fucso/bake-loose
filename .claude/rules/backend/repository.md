@@ -195,13 +195,13 @@ scope の分岐は「そのレイヤーを扱うかどうか」を決める呼�
 // ❌ Step を扱う関数が、Step を扱わない scope の分岐まで抱えている
 async fn fetch_steps_by_trial_ids(&self, ids: &[Uuid], scope: TrialScope) -> ... {
     match scope {
-        TrialScope::TrialOnly => Ok(HashMap::new()),  // この関数の責務外
+        TrialScope::Trial => Ok(HashMap::new()),  // この関数の責務外
         // ...
     }
 }
 
 // ✅ 呼び出し側で弾き、ヘルパーは自分が扱うレイヤーだけを見る
-let steps_by_trial = if scope < TrialScope::WithSteps {
+let steps_by_trial = if scope < TrialScope::Step {
     HashMap::new()
 } else {
     self.fetch_steps_by_trial_ids(&trial_ids, scope).await?
@@ -220,7 +220,7 @@ let steps_by_trial = if scope < TrialScope::WithSteps {
 
 書き込みユースケースは find した集約を加工してそのまま呼び出し元へ返すため、
 **書き込みに必要なレイヤーだけで find すると、戻り値から下位レイヤーが黙って消える**。
-たとえば `updateTrial` が `TrialOnly` で find した Trial をそのまま返すと、
+たとえば `updateTrial` が `Trial` で find した Trial をそのまま返すと、
 `updateTrial { steps { id } }` は DB に Step があっても常に `steps: []` を返す。
 
 そのため write ユースケースは戻り値に必要なレイヤーを `return_scope` として受け取り、
@@ -230,16 +230,16 @@ DB へ書き戻されることはない。
 
 ```rust
 // ❌ 書き込み範囲だけで find すると戻り値から Step/Parameter が消える
-let trial = repo.find_by_id(&trial_id, TrialScope::TrialOnly).await?;
+let trial = repo.find_by_id(&trial_id, TrialScope::Trial).await?;
 // ...
 Ok(updated)
 
 // ✅ 戻り値に必要なレイヤーまで find し、save は書き込み範囲のまま
 let trial = repo
-    .find_by_id(&trial_id, read_scope_for_write(TrialScope::TrialOnly, return_scope))
+    .find_by_id(&trial_id, read_scope_for_write(TrialScope::Trial, return_scope))
     .await?;
 // ...
-save_trial(uow, &updated, TrialScope::TrialOnly).await?;
+save_trial(uow, &updated, TrialScope::Trial).await?;
 Ok(updated)
 ```
 
@@ -265,9 +265,15 @@ Ok(updated)
 find より深い scope で save すると、find していない（＝集約上は空の）レイヤーが
 「削除された」と解釈され、洗い替えの差分削除で DB 上の実データが消える。
 
-`read_scope_for_write(write_scope, return_scope)` が常に `write_scope` 以上を返し、
-save は `write_scope` のまま行うため、現在の実装ではこの不変条件は構造的に満たされている。
-scope の組み立てを変更する際はこの関係を崩さないこと。
+この不変条件は **型でも実行時チェックでも強制されていない**。`Trial` は自分がどの scope で
+読まれたかを持たないため、`save` は渡された scope が find 時より深くても検知できない
+（`Trial` で find した集約を `Parameter` で save すると、エラーなしで Step/Parameter が消える）。
+
+現在は、各ユースケースが find には `read_scope_for_write(write_scope, return_scope)`
+（常に `write_scope` 以上）を、save には `write_scope` を **同じ値から別々に指定する**ことで
+満たしているにすぎない。scope の組み立てを変更する際はこの関係を崩さないこと。
+型で強制するには、find の戻り値に読み込み scope を持たせ、save がそこから scope を
+決める形（`ScopedTrial { trial, scope }` など）への変更が必要になる。
 
 **保証の範囲（同時書き込みは対象外）**
 
@@ -275,7 +281,7 @@ scope の組み立てを変更する際はこの関係を崩さないこと。
 use case は find をトランザクション開始（`uow.begin()`）の前に行い、行ロックもバージョン
 チェックも持たないため、find と save の間に別リクエストが commit した変更は防げない。
 
-- `WithSteps` 以上の save: find 後に別リクエストが追加した Step が洗い替えの差分削除で
+- `Step` 以上の save: find 後に別リクエストが追加した Step が洗い替えの差分削除で
   消える（その Step の Parameter も cascade で消える）
 - 全 scope の save: Trial 本体の upsert が `status` 等を find 時点の値で上書きする
 

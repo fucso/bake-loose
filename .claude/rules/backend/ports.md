@@ -56,17 +56,21 @@ scope enum を同じファイルに定義し、`find_by_id` / `find_all_by_*` / 
 // src/ports/trial_repository.rs
 
 /// find/save が処理対象とする Trial 集約のレイヤー深さ
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum TrialScope {
     /// Trial本体のみ（Step/Parameterは含まない）
-    TrialOnly,
+    Trial,
     /// Trial + Step（Parameterは含まない）
-    WithSteps,
+    Step,
     /// Trial + Step + Parameter（従来の全量取得・全量保存と同等）
-    #[default]
-    Full,
+    Parameter,
 }
 ```
+
+バリアント名は集約の階層名（到達する depth）をそのまま使う。階層が増えても
+「何と何を含むか」を表す熟語（`WithSteps` など）の命名コストが発生しない。
+`Default` は実装しない。save に最深の scope を暗黙に渡すと全レイヤーを洗い替えるため、
+find/save とも呼び出し側が scope を明示する。
 
 ## エラー型
 

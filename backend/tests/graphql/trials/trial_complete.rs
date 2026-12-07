@@ -8,7 +8,7 @@ use crate::graphql::schema::{execute_graphql, execute_graphql_with_errors};
 const TRIAL_ID: &str = "33333333-3333-3333-3333-333333333333";
 const COMPLETED_TRIAL_ID: &str = "66666666-6666-6666-6666-666666666666";
 
-/// `updateTrial` と同様、書き込み範囲（`TrialOnly`）だけで find すると
+/// `updateTrial` と同様、書き込み範囲（`Trial`）だけで find すると
 /// `steps` が空配列で返る退行の回帰テスト
 #[sqlx::test(
     migrations = "./migrations",

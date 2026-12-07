@@ -10,7 +10,7 @@ const COMPLETED_TRIAL_ID: &str = "66666666-6666-6666-6666-666666666666";
 
 /// mutation の戻り値でも、選択された Step/Parameter が DB の実データで返ることを検証する
 ///
-/// 書き込みに必要な範囲（`TrialOnly`）だけで find すると、DB に Step があっても
+/// 書き込みに必要な範囲（`Trial`）だけで find すると、DB に Step があっても
 /// `steps: []` が返る退行が起きるため、その回帰テストとして固定する。
 #[sqlx::test(
     migrations = "./migrations",

@@ -50,10 +50,10 @@ impl TrialRepository for PgTrialRepository {
             return Ok(None);
         };
 
-        let steps = if scope < TrialScope::WithSteps {
+        let steps = if scope < TrialScope::Step {
             Vec::new()
         } else {
-            self.fetch_steps_by_trial_ids(&[trial_row.id], scope)
+            self.fetch_steps_by_trial_ids(&[trial_row.id], scope == TrialScope::Parameter)
                 .await?
                 .remove(&trial_row.id)
                 .unwrap_or_default()
@@ -79,11 +79,12 @@ impl TrialRepository for PgTrialRepository {
             .await
             .map_err(|e| map_sqlx_error(e, "trial"))?;
 
-        let mut steps_by_trial = if scope < TrialScope::WithSteps {
+        let mut steps_by_trial = if scope < TrialScope::Step {
             HashMap::new()
         } else {
             let trial_ids: Vec<Uuid> = trial_rows.iter().map(|row| row.id).collect();
-            self.fetch_steps_by_trial_ids(&trial_ids, scope).await?
+            self.fetch_steps_by_trial_ids(&trial_ids, scope == TrialScope::Parameter)
+                .await?
         };
 
         trial_rows
@@ -122,7 +123,7 @@ impl TrialRepository for PgTrialRepository {
             .await
             .map_err(|e| map_sqlx_error(e, "trial"))?;
 
-        if scope < TrialScope::WithSteps {
+        if scope < TrialScope::Step {
             return Ok(());
         }
 
@@ -163,7 +164,7 @@ impl TrialRepository for PgTrialRepository {
                 .await
                 .map_err(|e| map_sqlx_error(e, "step"))?;
 
-            if scope < TrialScope::Full {
+            if scope < TrialScope::Parameter {
                 continue;
             }
 
@@ -208,31 +209,23 @@ impl TrialRepository for PgTrialRepository {
 impl PgTrialRepository {
     /// 指定した Trial ID 群に紐づく Step を取得する
     ///
-    /// Parameter を併せて取得するのは `Full` のときのみ。
-    /// Step を取得しない scope での呼び出しは呼び出し側で弾くこと。
+    /// `include_parameters` が `true` のときだけ Parameter を併せて取得する。
+    /// scope からの判定（Step を取得するか、Parameter まで取得するか）は呼び出し側で行う。
     ///
     /// Step・Parameter をそれぞれ一括取得してから Rust 側で組み立てることで、
     /// Trial 件数・Step 件数に対する N+1 クエリを避ける。
     async fn fetch_steps_by_trial_ids(
         &self,
         trial_ids: &[Uuid],
-        scope: TrialScope,
+        include_parameters: bool,
     ) -> Result<HashMap<Uuid, Vec<Step>>, RepositoryError> {
-        // 呼び出し側での scope 判定漏れを検知する。
-        // `TrialOnly` で到達すると steps テーブルへ SELECT が飛び、
-        // 「scope が満たさないレイヤーにクエリを発行しない」という不変条件が壊れる
-        debug_assert!(
-            scope >= TrialScope::WithSteps,
-            "fetch_steps_by_trial_ids must not be called with a scope that excludes steps: {scope:?}"
-        );
-
         let step_rows = self.fetch_step_rows(trial_ids).await?;
 
-        let mut parameters_by_step = if scope < TrialScope::Full {
-            HashMap::new()
-        } else {
+        let mut parameters_by_step = if include_parameters {
             let step_ids: Vec<Uuid> = step_rows.iter().map(|row| row.id).collect();
             self.fetch_parameters_by_step_ids(&step_ids).await?
+        } else {
+            HashMap::new()
         };
 
         let mut steps_by_trial: HashMap<Uuid, Vec<Step>> = HashMap::new();
@@ -333,7 +326,9 @@ mod tests {
     async fn test_find_by_id_returns_none_when_not_exists(pool: PgPool) {
         let repo = PgTrialRepository::new(PgExecutor::from_pool(pool));
 
-        let result = repo.find_by_id(&TrialId::new(), TrialScope::Full).await;
+        let result = repo
+            .find_by_id(&TrialId::new(), TrialScope::Parameter)
+            .await;
 
         assert!(result.is_ok());
         assert!(result.unwrap().is_none());
@@ -360,11 +355,11 @@ mod tests {
         ));
         trial.add_step(step);
 
-        let result = repo.save(&trial, TrialScope::Full).await;
+        let result = repo.save(&trial, TrialScope::Parameter).await;
         assert!(result.is_ok());
 
         let found = repo
-            .find_by_id(trial.id(), TrialScope::Full)
+            .find_by_id(trial.id(), TrialScope::Parameter)
             .await
             .unwrap()
             .unwrap();
@@ -392,14 +387,14 @@ mod tests {
         insert_test_project(&pool, project_id.0).await;
 
         let mut trial = Trial::new(project_id, Some("更新前".to_string()), None);
-        repo.save(&trial, TrialScope::Full).await.unwrap();
+        repo.save(&trial, TrialScope::Parameter).await.unwrap();
 
         trial.set_name(Some("更新後".to_string()));
         trial.complete(None);
-        repo.save(&trial, TrialScope::Full).await.unwrap();
+        repo.save(&trial, TrialScope::Parameter).await.unwrap();
 
         let found = repo
-            .find_by_id(trial.id(), TrialScope::Full)
+            .find_by_id(trial.id(), TrialScope::Parameter)
             .await
             .unwrap()
             .unwrap();
@@ -430,12 +425,14 @@ mod tests {
         let trial2 = Trial::new(project_id.clone(), Some("試行2".to_string()), None);
         let other_trial = Trial::new(other_project_id, Some("別プロジェクト".to_string()), None);
 
-        repo.save(&trial1, TrialScope::Full).await.unwrap();
-        repo.save(&trial2, TrialScope::Full).await.unwrap();
-        repo.save(&other_trial, TrialScope::Full).await.unwrap();
+        repo.save(&trial1, TrialScope::Parameter).await.unwrap();
+        repo.save(&trial2, TrialScope::Parameter).await.unwrap();
+        repo.save(&other_trial, TrialScope::Parameter)
+            .await
+            .unwrap();
 
         let result = repo
-            .find_all_by_project(&project_id, TrialScope::Full)
+            .find_all_by_project(&project_id, TrialScope::Parameter)
             .await;
         assert!(result.is_ok());
         let trials = result.unwrap();
@@ -454,20 +451,20 @@ mod tests {
         let step = Step::new(trial.id().clone(), "こね".to_string(), 0, None);
         let step_id = step.id().clone();
         trial.add_step(step);
-        repo.save(&trial, TrialScope::Full).await.unwrap();
+        repo.save(&trial, TrialScope::Parameter).await.unwrap();
 
         let found = repo
-            .find_by_id(trial.id(), TrialScope::Full)
+            .find_by_id(trial.id(), TrialScope::Parameter)
             .await
             .unwrap()
             .unwrap();
         assert_eq!(found.steps().len(), 1);
 
         trial.steps_mut().retain(|s| s.id() != &step_id);
-        repo.save(&trial, TrialScope::Full).await.unwrap();
+        repo.save(&trial, TrialScope::Parameter).await.unwrap();
 
         let found_after = repo
-            .find_by_id(trial.id(), TrialScope::Full)
+            .find_by_id(trial.id(), TrialScope::Parameter)
             .await
             .unwrap()
             .unwrap();
@@ -493,10 +490,10 @@ mod tests {
         step.add_parameter(parameter);
         let step_id = step.id().clone();
         trial.add_step(step);
-        repo.save(&trial, TrialScope::Full).await.unwrap();
+        repo.save(&trial, TrialScope::Parameter).await.unwrap();
 
         let found = repo
-            .find_by_id(trial.id(), TrialScope::Full)
+            .find_by_id(trial.id(), TrialScope::Parameter)
             .await
             .unwrap()
             .unwrap();
@@ -508,17 +505,17 @@ mod tests {
             .find(|s| s.id() == &step_id)
             .unwrap();
         step_mut.remove_parameter(&parameter_id);
-        repo.save(&trial, TrialScope::Full).await.unwrap();
+        repo.save(&trial, TrialScope::Parameter).await.unwrap();
 
         let found_after = repo
-            .find_by_id(trial.id(), TrialScope::Full)
+            .find_by_id(trial.id(), TrialScope::Parameter)
             .await
             .unwrap()
             .unwrap();
         assert!(found_after.steps()[0].parameters().is_empty());
     }
 
-    /// Trial+Step+Parameter を Full で投入したうえで `TrialOnly` で find すると
+    /// Trial+Step+Parameter を Parameter scope で投入したうえで `Trial` で find すると
     /// steps テーブル・parameters テーブルへのアクセスが発生せず、
     /// 返される Trial の steps が常に空になることを確認する
     /// （空になっている＝取得していないことの間接的な証跡）。
@@ -538,10 +535,10 @@ mod tests {
             },
         ));
         trial.add_step(step);
-        repo.save(&trial, TrialScope::Full).await.unwrap();
+        repo.save(&trial, TrialScope::Parameter).await.unwrap();
 
         let found = repo
-            .find_by_id(trial.id(), TrialScope::TrialOnly)
+            .find_by_id(trial.id(), TrialScope::Trial)
             .await
             .unwrap()
             .unwrap();
@@ -550,7 +547,7 @@ mod tests {
         assert!(found.steps().is_empty());
     }
 
-    /// `WithSteps` で find すると Step は取得されるが、既存の Parameter があっても
+    /// `Step` で find すると Step は取得されるが、既存の Parameter があっても
     /// 各 Step の parameters は空で返ることを確認する（Parameter を取得していない証跡）。
     #[sqlx::test(migrations = "./migrations")]
     async fn test_find_by_id_with_with_steps_scope_fetches_steps_without_parameters(pool: PgPool) {
@@ -568,10 +565,10 @@ mod tests {
             },
         ));
         trial.add_step(step);
-        repo.save(&trial, TrialScope::Full).await.unwrap();
+        repo.save(&trial, TrialScope::Parameter).await.unwrap();
 
         let found = repo
-            .find_by_id(trial.id(), TrialScope::WithSteps)
+            .find_by_id(trial.id(), TrialScope::Step)
             .await
             .unwrap()
             .unwrap();
@@ -581,7 +578,7 @@ mod tests {
         assert!(found.steps()[0].parameters().is_empty());
     }
 
-    /// find_all_by_project も TrialOnly では steps を取得しない
+    /// find_all_by_project も Trial では steps を取得しない
     #[sqlx::test(migrations = "./migrations")]
     async fn test_find_all_by_project_with_trial_only_scope_does_not_fetch_steps(pool: PgPool) {
         let repo = PgTrialRepository::new(PgExecutor::from_pool(pool.clone()));
@@ -591,10 +588,10 @@ mod tests {
 
         let mut trial = Trial::new(project_id.clone(), None, None);
         trial.add_step(Step::new(trial.id().clone(), "こね".to_string(), 0, None));
-        repo.save(&trial, TrialScope::Full).await.unwrap();
+        repo.save(&trial, TrialScope::Parameter).await.unwrap();
 
         let trials = repo
-            .find_all_by_project(&project_id, TrialScope::TrialOnly)
+            .find_all_by_project(&project_id, TrialScope::Trial)
             .await
             .unwrap();
 
@@ -603,7 +600,7 @@ mod tests {
     }
 
     /// `test_save_removes_steps_not_in_aggregate` と対になる非破壊ケース。
-    /// `TrialOnly` で取得した（steps が空の）Trial の name だけ変更して `TrialOnly` で
+    /// `Trial` で取得した（steps が空の）Trial の name だけ変更して `Trial` で
     /// save しても、既存の Step/Parameter が削除されないことを確認する。
     #[sqlx::test(migrations = "./migrations")]
     async fn test_save_with_trial_only_scope_preserves_existing_steps_and_parameters(pool: PgPool) {
@@ -621,23 +618,23 @@ mod tests {
             },
         ));
         trial.add_step(step);
-        repo.save(&trial, TrialScope::Full).await.unwrap();
+        repo.save(&trial, TrialScope::Parameter).await.unwrap();
 
-        // update_trial ユースケース同様、TrialOnly で find した（steps が空の）Trial を編集する
+        // update_trial ユースケース同様、Trial で find した（steps が空の）Trial を編集する
         let mut trial_only_view = repo
-            .find_by_id(trial.id(), TrialScope::TrialOnly)
+            .find_by_id(trial.id(), TrialScope::Trial)
             .await
             .unwrap()
             .unwrap();
         assert!(trial_only_view.steps().is_empty());
         trial_only_view.set_name(Some("更新後".to_string()));
 
-        repo.save(&trial_only_view, TrialScope::TrialOnly)
+        repo.save(&trial_only_view, TrialScope::Trial)
             .await
             .unwrap();
 
         let found = repo
-            .find_by_id(trial.id(), TrialScope::Full)
+            .find_by_id(trial.id(), TrialScope::Parameter)
             .await
             .unwrap()
             .unwrap();
@@ -646,8 +643,8 @@ mod tests {
         assert_eq!(found.steps()[0].parameters().len(), 1);
     }
 
-    /// `WithSteps` で取得した（parameters が空の）Trial の Step 名だけ変更して
-    /// `WithSteps` で save しても、既存の Parameter が削除されないことを確認する。
+    /// `Step` で取得した（parameters が空の）Trial の Step 名だけ変更して
+    /// `Step` で save しても、既存の Parameter が削除されないことを確認する。
     #[sqlx::test(migrations = "./migrations")]
     async fn test_save_with_with_steps_scope_preserves_existing_parameters(pool: PgPool) {
         let repo = PgTrialRepository::new(PgExecutor::from_pool(pool.clone()));
@@ -665,11 +662,11 @@ mod tests {
             },
         ));
         trial.add_step(step);
-        repo.save(&trial, TrialScope::Full).await.unwrap();
+        repo.save(&trial, TrialScope::Parameter).await.unwrap();
 
-        // update_step ユースケース同様、WithSteps で find した（parameters が空の）Trial を編集する
+        // update_step ユースケース同様、Step で find した（parameters が空の）Trial を編集する
         let mut with_steps_view = repo
-            .find_by_id(trial.id(), TrialScope::WithSteps)
+            .find_by_id(trial.id(), TrialScope::Step)
             .await
             .unwrap()
             .unwrap();
@@ -681,12 +678,10 @@ mod tests {
             .unwrap()
             .set_name("発酵".to_string());
 
-        repo.save(&with_steps_view, TrialScope::WithSteps)
-            .await
-            .unwrap();
+        repo.save(&with_steps_view, TrialScope::Step).await.unwrap();
 
         let found = repo
-            .find_by_id(trial.id(), TrialScope::Full)
+            .find_by_id(trial.id(), TrialScope::Parameter)
             .await
             .unwrap()
             .unwrap();
@@ -700,7 +695,7 @@ mod tests {
         );
     }
 
-    /// 未保存の Trial を `WithSteps` で save すると Step は INSERT されるが
+    /// 未保存の Trial を `Step` で save すると Step は INSERT されるが
     /// Parameter は INSERT されないことを確認する。
     ///
     /// モック側の `test_save_with_with_steps_scope_does_not_insert_parameters_for_new_trial`
@@ -726,10 +721,10 @@ mod tests {
         ));
         trial.add_step(step);
 
-        repo.save(&trial, TrialScope::WithSteps).await.unwrap();
+        repo.save(&trial, TrialScope::Step).await.unwrap();
 
         let found = repo
-            .find_by_id(trial.id(), TrialScope::Full)
+            .find_by_id(trial.id(), TrialScope::Parameter)
             .await
             .unwrap()
             .unwrap();
@@ -745,8 +740,8 @@ mod tests {
         assert_eq!(parameter_count, 0);
     }
 
-    /// `test_save_removes_steps_not_in_aggregate` の `WithSteps` 版。
-    /// aggregate から取り除いた Step は `WithSteps` でも Step 本体と、
+    /// `test_save_removes_steps_not_in_aggregate` の `Step` 版。
+    /// aggregate から取り除いた Step は `Step` でも Step 本体と、
     /// 外部キーの ON DELETE CASCADE によりその Parameter ごと削除される。
     /// 残した Step の Parameter は scope 外のため保持される。
     #[sqlx::test(migrations = "./migrations")]
@@ -780,11 +775,11 @@ mod tests {
         removed_step.add_parameter(removed_parameter);
         trial.add_step(removed_step);
 
-        repo.save(&trial, TrialScope::Full).await.unwrap();
+        repo.save(&trial, TrialScope::Parameter).await.unwrap();
 
-        // delete_step ユースケース同様、WithSteps で find した（parameters が空の）Trial から Step を取り除く
+        // delete_step ユースケース同様、Step で find した（parameters が空の）Trial から Step を取り除く
         let mut with_steps_view = repo
-            .find_by_id(trial.id(), TrialScope::WithSteps)
+            .find_by_id(trial.id(), TrialScope::Step)
             .await
             .unwrap()
             .unwrap();
@@ -797,12 +792,10 @@ mod tests {
             .steps_mut()
             .retain(|s| s.id() != &removed_step_id);
 
-        repo.save(&with_steps_view, TrialScope::WithSteps)
-            .await
-            .unwrap();
+        repo.save(&with_steps_view, TrialScope::Step).await.unwrap();
 
         let found = repo
-            .find_by_id(trial.id(), TrialScope::Full)
+            .find_by_id(trial.id(), TrialScope::Parameter)
             .await
             .unwrap()
             .unwrap();
@@ -825,5 +818,117 @@ mod tests {
                 .await
                 .unwrap();
         assert_eq!(removed_parameter_count, 0);
+    }
+
+    /// テーブルを別名に退避し、そのテーブルへのアクセスを必ず失敗させる
+    ///
+    /// 「触れていない」ことを結果の空・不変ではなく、アクセスしたら SQL エラーになる
+    /// ことで直接証明するために使う。
+    async fn hide_table(pool: &PgPool, table: &str) {
+        sqlx::query(&format!("ALTER TABLE {table} RENAME TO {table}_hidden"))
+            .execute(pool)
+            .await
+            .expect("Failed to hide table");
+    }
+
+    async fn restore_table(pool: &PgPool, table: &str) {
+        sqlx::query(&format!("ALTER TABLE {table}_hidden RENAME TO {table}"))
+            .execute(pool)
+            .await
+            .expect("Failed to restore table");
+    }
+
+    /// Trial+Step+Parameter を持つ Trial を `Parameter` で保存して返す
+    async fn seed_full_trial(repo: &PgTrialRepository, pool: &PgPool) -> Trial {
+        let project_id = ProjectId::new();
+        insert_test_project(pool, project_id.0).await;
+
+        let mut trial = Trial::new(project_id, Some("更新前".to_string()), None);
+        let mut step = Step::new(trial.id().clone(), "こね".to_string(), 0, None);
+        step.add_parameter(Parameter::new(
+            step.id().clone(),
+            ParameterContent::Text {
+                value: "打ち粉を追加".to_string(),
+            },
+        ));
+        trial.add_step(step);
+        repo.save(&trial, TrialScope::Parameter).await.unwrap();
+        trial
+    }
+
+    /// `Step` の find / save は parameters テーブルにアクセスしないことを、
+    /// テーブルを退避しても成功することで直接証明する。
+    #[sqlx::test(migrations = "./migrations")]
+    async fn test_step_scope_find_and_save_do_not_access_parameters_table(pool: PgPool) {
+        let repo = PgTrialRepository::new(PgExecutor::from_pool(pool.clone()));
+        let trial = seed_full_trial(&repo, &pool).await;
+        let step_id = trial.steps()[0].id().clone();
+
+        hide_table(&pool, "parameters").await;
+
+        let mut view = repo
+            .find_by_id(trial.id(), TrialScope::Step)
+            .await
+            .expect("Step の find は parameters テーブルにアクセスしてはならない")
+            .unwrap();
+        view.steps_mut()
+            .iter_mut()
+            .find(|s| s.id() == &step_id)
+            .unwrap()
+            .set_name("発酵".to_string());
+        repo.save(&view, TrialScope::Step)
+            .await
+            .expect("Step の save は parameters テーブルにアクセスしてはならない");
+
+        let listed = repo
+            .find_all_by_project(trial.project_id(), TrialScope::Step)
+            .await
+            .expect("Step の find_all_by_project は parameters テーブルにアクセスしてはならない");
+        assert_eq!(listed[0].steps()[0].name(), "発酵");
+
+        restore_table(&pool, "parameters").await;
+        let found = repo
+            .find_by_id(trial.id(), TrialScope::Parameter)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(found.steps()[0].parameters().len(), 1);
+    }
+
+    /// `Trial` の find / save は steps / parameters テーブルにアクセスしないことを、
+    /// テーブルを退避しても成功することで直接証明する。
+    #[sqlx::test(migrations = "./migrations")]
+    async fn test_trial_scope_find_and_save_do_not_access_steps_or_parameters_tables(pool: PgPool) {
+        let repo = PgTrialRepository::new(PgExecutor::from_pool(pool.clone()));
+        let trial = seed_full_trial(&repo, &pool).await;
+
+        hide_table(&pool, "steps").await;
+        hide_table(&pool, "parameters").await;
+
+        let mut view = repo
+            .find_by_id(trial.id(), TrialScope::Trial)
+            .await
+            .expect("Trial の find は steps / parameters テーブルにアクセスしてはならない")
+            .unwrap();
+        view.set_name(Some("更新後".to_string()));
+        repo.save(&view, TrialScope::Trial)
+            .await
+            .expect("Trial の save は steps / parameters テーブルにアクセスしてはならない");
+
+        let listed = repo
+            .find_all_by_project(trial.project_id(), TrialScope::Trial)
+            .await
+            .expect("Trial の find_all_by_project は steps / parameters テーブルにアクセスしてはならない");
+        assert_eq!(listed[0].name(), Some("更新後"));
+
+        restore_table(&pool, "steps").await;
+        restore_table(&pool, "parameters").await;
+        let found = repo
+            .find_by_id(trial.id(), TrialScope::Parameter)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(found.steps().len(), 1);
+        assert_eq!(found.steps()[0].parameters().len(), 1);
     }
 }

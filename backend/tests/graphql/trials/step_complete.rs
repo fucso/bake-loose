@@ -9,7 +9,7 @@ use crate::graphql::trials::helpers::{add_step, TRIAL_ID};
 /// steps.sql の未完了 Step（Parameter を2件持つ）
 const IN_PROGRESS_STEP_ID: &str = "88888888-8888-8888-8888-888888888888";
 
-/// `updateStep` と同様、書き込み範囲（`WithSteps`）だけで find すると
+/// `updateStep` と同様、書き込み範囲（`Step`）だけで find すると
 /// `parameters` が空配列で返る退行の回帰テスト
 #[sqlx::test(
     migrations = "./migrations",

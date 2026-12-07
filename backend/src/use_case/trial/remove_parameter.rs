@@ -43,12 +43,12 @@ pub struct Input {
 
 pub async fn execute<U: UnitOfWork>(uow: &mut U, input: Input) -> Result<Trial, Error> {
     // 1. Trial取得
-    // Parameter を操作するため Full が必要
+    // Parameter を操作するため Parameter が必要
     // （他 Step の Parameter が未取得だと save の差分削除で消失する）
     let trial_id = TrialId(input.trial_id);
     let trial = match uow
         .trial_repository()
-        .find_by_id(&trial_id, TrialScope::Full)
+        .find_by_id(&trial_id, TrialScope::Parameter)
         .await
     {
         Ok(Some(trial)) => trial,
@@ -72,7 +72,7 @@ pub async fn execute<U: UnitOfWork>(uow: &mut U, input: Input) -> Result<Trial, 
         .map_err(|e| Error::Infrastructure(format!("{:?}", e)))?;
 
     // 4. 永続化（失敗時のロールバックはヘルパー側で行う）
-    save_trial(uow, &trial, TrialScope::Full).await?;
+    save_trial(uow, &trial, TrialScope::Parameter).await?;
 
     // 5. コミット
     uow.commit()
@@ -113,7 +113,7 @@ mod tests {
 
         let mut uow = MockUnitOfWork::default();
         uow.trial_repository()
-            .save(&trial, TrialScope::Full)
+            .save(&trial, TrialScope::Parameter)
             .await
             .unwrap();
 
@@ -132,7 +132,7 @@ mod tests {
 
         let saved = uow
             .trial_repository()
-            .find_by_id(&trial_id, TrialScope::Full)
+            .find_by_id(&trial_id, TrialScope::Parameter)
             .await
             .unwrap()
             .unwrap();
@@ -162,7 +162,7 @@ mod tests {
 
         let mut uow = MockUnitOfWork::default();
         uow.trial_repository()
-            .save(&trial, TrialScope::Full)
+            .save(&trial, TrialScope::Parameter)
             .await
             .unwrap();
 
@@ -187,7 +187,7 @@ mod tests {
 
         let mut uow = MockUnitOfWork::default();
         uow.trial_repository()
-            .save(&trial, TrialScope::Full)
+            .save(&trial, TrialScope::Parameter)
             .await
             .unwrap();
         // テストデータ投入後に永続化だけを失敗させる

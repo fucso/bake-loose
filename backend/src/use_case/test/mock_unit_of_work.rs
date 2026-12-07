@@ -20,15 +20,15 @@ use crate::ports::{ProjectSort, ProjectSortColumn, RepositoryError, SortDirectio
 /// - save（新規挿入）: INSERT していないレイヤーは保存されない
 fn truncate_to_scope(mut trial: Trial, scope: TrialScope) -> Trial {
     match scope {
-        TrialScope::TrialOnly => {
+        TrialScope::Trial => {
             trial.steps_mut().clear();
         }
-        TrialScope::WithSteps => {
+        TrialScope::Step => {
             for step in trial.steps_mut() {
                 step.parameters_mut().clear();
             }
         }
-        TrialScope::Full => {}
+        TrialScope::Parameter => {}
     }
     trial
 }
@@ -42,13 +42,13 @@ fn truncate_to_scope(mut trial: Trial, scope: TrialScope) -> Trial {
 /// scope が触れないレイヤーは既存の内容をそのまま引き継ぐ。
 fn merge_with_scope(existing: Trial, incoming: Trial, scope: TrialScope) -> Trial {
     match scope {
-        TrialScope::TrialOnly => {
+        TrialScope::Trial => {
             // Trial本体のみ差し替え。Step/Parameterは既存のものをそのまま保持する
             let mut merged = incoming;
             *merged.steps_mut() = existing.steps().to_vec();
             merged
         }
-        TrialScope::WithSteps => {
+        TrialScope::Step => {
             // Trial+Stepを差し替える。各StepのParameterは既存のものをそのまま保持する
             // （新規追加されたStepは既存側に存在しないため空のまま）
             let mut merged = incoming;
@@ -61,7 +61,7 @@ fn merge_with_scope(existing: Trial, incoming: Trial, scope: TrialScope) -> Tria
             }
             merged
         }
-        TrialScope::Full => incoming,
+        TrialScope::Parameter => incoming,
     }
 }
 
@@ -417,7 +417,7 @@ mod tests {
 
         // pool 相当のリポジトリなので commit 後も利用できる
         assert!(read_repo
-            .find_by_id(&TrialId(Uuid::new_v4()), TrialScope::Full)
+            .find_by_id(&TrialId(Uuid::new_v4()), TrialScope::Parameter)
             .await
             .unwrap()
             .is_none());
@@ -500,13 +500,13 @@ mod tests {
             let mut uow = MockUnitOfWork::default();
             let (trial, _) = trial_with_step_and_parameter();
             uow.trial_repository()
-                .save(&trial, TrialScope::Full)
+                .save(&trial, TrialScope::Parameter)
                 .await
                 .unwrap();
 
             let found = uow
                 .trial_repository()
-                .find_by_id(trial.id(), TrialScope::TrialOnly)
+                .find_by_id(trial.id(), TrialScope::Trial)
                 .await
                 .unwrap()
                 .unwrap();
@@ -519,13 +519,13 @@ mod tests {
             let mut uow = MockUnitOfWork::default();
             let (trial, _) = trial_with_step_and_parameter();
             uow.trial_repository()
-                .save(&trial, TrialScope::Full)
+                .save(&trial, TrialScope::Parameter)
                 .await
                 .unwrap();
 
             let found = uow
                 .trial_repository()
-                .find_by_id(trial.id(), TrialScope::WithSteps)
+                .find_by_id(trial.id(), TrialScope::Step)
                 .await
                 .unwrap()
                 .unwrap();
@@ -539,26 +539,26 @@ mod tests {
             let mut uow = MockUnitOfWork::default();
             let (trial, step_id) = trial_with_step_and_parameter();
             uow.trial_repository()
-                .save(&trial, TrialScope::Full)
+                .save(&trial, TrialScope::Parameter)
                 .await
                 .unwrap();
 
-            // TrialOnly で取得した（steps が空の）Trial の name だけ変更して save する
+            // Trial で取得した（steps が空の）Trial の name だけ変更して save する
             let mut trial_only_view = uow
                 .trial_repository()
-                .find_by_id(trial.id(), TrialScope::TrialOnly)
+                .find_by_id(trial.id(), TrialScope::Trial)
                 .await
                 .unwrap()
                 .unwrap();
             trial_only_view.set_name(Some("新しい名前".to_string()));
             uow.trial_repository()
-                .save(&trial_only_view, TrialScope::TrialOnly)
+                .save(&trial_only_view, TrialScope::Trial)
                 .await
                 .unwrap();
 
             let found = uow
                 .trial_repository()
-                .find_by_id(trial.id(), TrialScope::Full)
+                .find_by_id(trial.id(), TrialScope::Parameter)
                 .await
                 .unwrap()
                 .unwrap();
@@ -573,14 +573,14 @@ mod tests {
             let mut uow = MockUnitOfWork::default();
             let (trial, step_id) = trial_with_step_and_parameter();
             uow.trial_repository()
-                .save(&trial, TrialScope::Full)
+                .save(&trial, TrialScope::Parameter)
                 .await
                 .unwrap();
 
-            // WithSteps で取得した（parameters が空の）Trial の Step 名だけ変更して save する
+            // Step で取得した（parameters が空の）Trial の Step 名だけ変更して save する
             let mut with_steps_view = uow
                 .trial_repository()
-                .find_by_id(trial.id(), TrialScope::WithSteps)
+                .find_by_id(trial.id(), TrialScope::Step)
                 .await
                 .unwrap()
                 .unwrap();
@@ -591,13 +591,13 @@ mod tests {
                 .unwrap()
                 .set_name("発酵".to_string());
             uow.trial_repository()
-                .save(&with_steps_view, TrialScope::WithSteps)
+                .save(&with_steps_view, TrialScope::Step)
                 .await
                 .unwrap();
 
             let found = uow
                 .trial_repository()
-                .find_by_id(trial.id(), TrialScope::Full)
+                .find_by_id(trial.id(), TrialScope::Parameter)
                 .await
                 .unwrap()
                 .unwrap();
@@ -605,7 +605,7 @@ mod tests {
             assert_eq!(found.steps()[0].parameters().len(), 1);
         }
 
-        /// 未保存の Trial を `TrialOnly` で save しても Step は保存されない
+        /// 未保存の Trial を `Trial` で save しても Step は保存されない
         /// （`PgTrialRepository` が steps を INSERT しないことに対応）
         #[tokio::test]
         async fn test_save_with_trial_only_scope_does_not_insert_steps_for_new_trial() {
@@ -613,13 +613,13 @@ mod tests {
             let (trial, _) = trial_with_step_and_parameter();
 
             uow.trial_repository()
-                .save(&trial, TrialScope::TrialOnly)
+                .save(&trial, TrialScope::Trial)
                 .await
                 .unwrap();
 
             let found = uow
                 .trial_repository()
-                .find_by_id(trial.id(), TrialScope::Full)
+                .find_by_id(trial.id(), TrialScope::Parameter)
                 .await
                 .unwrap()
                 .unwrap();
@@ -627,7 +627,7 @@ mod tests {
             assert!(found.steps().is_empty());
         }
 
-        /// 未保存の Trial を `WithSteps` で save すると Step は保存されるが
+        /// 未保存の Trial を `Step` で save すると Step は保存されるが
         /// Parameter は保存されない（`PgTrialRepository` が parameters を INSERT しないことに対応）
         #[tokio::test]
         async fn test_save_with_with_steps_scope_does_not_insert_parameters_for_new_trial() {
@@ -635,13 +635,13 @@ mod tests {
             let (trial, step_id) = trial_with_step_and_parameter();
 
             uow.trial_repository()
-                .save(&trial, TrialScope::WithSteps)
+                .save(&trial, TrialScope::Step)
                 .await
                 .unwrap();
 
             let found = uow
                 .trial_repository()
-                .find_by_id(trial.id(), TrialScope::Full)
+                .find_by_id(trial.id(), TrialScope::Parameter)
                 .await
                 .unwrap()
                 .unwrap();

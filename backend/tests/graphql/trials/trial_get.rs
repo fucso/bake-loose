@@ -100,7 +100,7 @@ async fn test_returns_trial_without_steps_when_steps_not_requested(pool: PgPool)
 async fn test_returns_trial_with_steps_but_without_parameters_when_parameters_not_requested(
     pool: PgPool,
 ) {
-    // parameters を選択せず steps のみを問い合わせた場合（WithSteps スコープ）でも、
+    // parameters を選択せず steps のみを問い合わせた場合（Step スコープ）でも、
     // steps が欠落せずに返ることを検証する。
     // parameters テーブルへ SELECT が飛んでいないこと自体は GraphQL レスポンスからは
     // 観測できないため、その検証は repository 層の
@@ -154,7 +154,7 @@ async fn test_returns_trial_with_steps_but_without_parameters_when_parameters_no
     )
 )]
 async fn test_returns_parameters_when_selected_via_fragment(pool: PgPool) {
-    // 名前付きフラグメント経由で parameters を選択した場合でも scope が Full と判定され、
+    // 名前付きフラグメント経由で parameters を選択した場合でも scope が Parameter と判定され、
     // parameters が空配列に縮退しないことを検証する。
     // urql / Apollo の codegen はフラグメントを展開せずそのまま送るため、
     // インラインで直接選択するケースと同等に扱えている必要がある

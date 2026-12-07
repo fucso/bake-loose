@@ -132,7 +132,7 @@ async fn test_returns_trials_with_steps_but_without_parameters_when_parameters_n
     pool: PgPool,
 ) {
     // Parameter が存在していても、steps 配下で問い合わせていない parameters は
-    // 返らないことを検証する（WithSteps スコープ）
+    // 返らないことを検証する（Step スコープ）
     let data = execute_graphql(
         pool,
         r#"{

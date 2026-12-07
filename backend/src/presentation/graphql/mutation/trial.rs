@@ -12,7 +12,7 @@ use crate::domain::models::trial::Trial as DomainTrial;
 use crate::presentation::graphql::common::parse_uuid;
 use crate::presentation::graphql::context::ContextExt;
 use crate::presentation::graphql::error::{GraphQLError, UserFacingError};
-use crate::presentation::graphql::scope::{
+use crate::presentation::graphql::scope::trial::{
     step_scope_from_look_ahead, trial_scope_from_look_ahead,
 };
 use crate::presentation::graphql::types::trial::{

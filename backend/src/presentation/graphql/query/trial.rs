@@ -7,7 +7,7 @@ use async_graphql::{Context, ErrorExtensions, Object, Result, ID};
 use crate::presentation::graphql::common::parse_uuid;
 use crate::presentation::graphql::context::ContextExt;
 use crate::presentation::graphql::error::UserFacingError;
-use crate::presentation::graphql::scope::trial_scope_from_look_ahead;
+use crate::presentation::graphql::scope::trial::trial_scope_from_look_ahead;
 use crate::presentation::graphql::types::trial::Trial;
 use crate::use_case::trial::{get_trial, list_trials_by_project};
 

@@ -11,7 +11,7 @@ const IN_PROGRESS_STEP_ID: &str = "88888888-8888-8888-8888-888888888888";
 
 /// mutation の戻り値でも、選択された Parameter が DB の実データで返ることを検証する
 ///
-/// 書き込みに必要な範囲（`WithSteps`）だけで find すると、DB に Parameter があっても
+/// 書き込みに必要な範囲（`Step`）だけで find すると、DB に Parameter があっても
 /// `parameters: []` が返る退行が起きるため、その回帰テストとして固定する。
 #[sqlx::test(
     migrations = "./migrations",

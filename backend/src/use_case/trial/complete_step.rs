@@ -47,14 +47,14 @@ pub async fn execute<U: UnitOfWork>(
     return_scope: TrialScope,
 ) -> Result<Trial, Error> {
     // 1. Trial取得
-    // 書き込むのは Step の completed_at のみ（WithSteps）だが、戻り値として
+    // 書き込むのは Step の completed_at のみ（Step）だが、戻り値として
     // 要求されたレイヤーは併せて取得する
     let trial_id = TrialId(input.trial_id);
     let trial = match uow
         .trial_repository()
         .find_by_id(
             &trial_id,
-            read_scope_for_write(TrialScope::WithSteps, return_scope),
+            read_scope_for_write(TrialScope::Step, return_scope),
         )
         .await
     {
@@ -76,9 +76,9 @@ pub async fn execute<U: UnitOfWork>(
         .map_err(|e| Error::Infrastructure(format!("{:?}", e)))?;
 
     // 4. 永続化（失敗時のロールバックはヘルパー側で行う）
-    // WithSteps: Parameterには一切アクセスしないため、戻り値のために Parameter まで
+    // Step: Parameterには一切アクセスしないため、戻り値のために Parameter まで
     // 取得していても既存 Parameter は消失せず、書き戻されることもない
-    save_trial(uow, &trial, TrialScope::WithSteps).await?;
+    save_trial(uow, &trial, TrialScope::Step).await?;
 
     // 5. コミット
     uow.commit()
@@ -101,7 +101,7 @@ mod tests {
         let step_id = step.id().clone();
         trial.add_step(step);
         uow.trial_repository()
-            .save(&trial, TrialScope::Full)
+            .save(&trial, TrialScope::Parameter)
             .await
             .unwrap();
         (trial, step_id)
@@ -118,7 +118,7 @@ mod tests {
             completed_at: None,
         };
 
-        let result = execute(&mut uow, input, TrialScope::WithSteps).await;
+        let result = execute(&mut uow, input, TrialScope::Step).await;
 
         assert!(result.is_ok());
         let updated_trial = result.unwrap();
@@ -131,7 +131,7 @@ mod tests {
 
         let saved_trial = uow
             .trial_repository()
-            .find_by_id(trial.id(), TrialScope::Full)
+            .find_by_id(trial.id(), TrialScope::Parameter)
             .await
             .unwrap()
             .unwrap();
@@ -143,7 +143,7 @@ mod tests {
         assert!(saved_step.is_completed());
     }
 
-    /// WithSteps で find/save しても、完了対象 Step に紐づく既存の Parameter が
+    /// Step で find/save しても、完了対象 Step に紐づく既存の Parameter が
     /// 消えないことを確認する回帰テスト
     #[tokio::test]
     async fn test_execute_with_with_steps_scope_does_not_lose_existing_parameters() {
@@ -163,7 +163,7 @@ mod tests {
                 },
             ));
         uow.trial_repository()
-            .save(&trial, TrialScope::Full)
+            .save(&trial, TrialScope::Parameter)
             .await
             .unwrap();
 
@@ -173,12 +173,12 @@ mod tests {
             completed_at: None,
         };
 
-        let result = execute(&mut uow, input, TrialScope::WithSteps).await;
+        let result = execute(&mut uow, input, TrialScope::Step).await;
         assert!(result.is_ok());
 
         let saved_trial = uow
             .trial_repository()
-            .find_by_id(trial.id(), TrialScope::Full)
+            .find_by_id(trial.id(), TrialScope::Parameter)
             .await
             .unwrap()
             .unwrap();
@@ -191,7 +191,7 @@ mod tests {
         assert_eq!(saved_step.parameters().len(), 1);
     }
 
-    /// 戻り値として Parameter が要求された場合、書き込み自体は WithSteps のまま
+    /// 戻り値として Parameter が要求された場合、書き込み自体は Step のまま
     /// 戻り値には Parameter が含まれることを確認する回帰テスト
     #[tokio::test]
     async fn test_execute_returns_requested_layers_when_return_scope_is_full() {
@@ -211,7 +211,7 @@ mod tests {
                 },
             ));
         uow.trial_repository()
-            .save(&trial, TrialScope::Full)
+            .save(&trial, TrialScope::Parameter)
             .await
             .unwrap();
 
@@ -221,7 +221,9 @@ mod tests {
             completed_at: None,
         };
 
-        let updated = execute(&mut uow, input, TrialScope::Full).await.unwrap();
+        let updated = execute(&mut uow, input, TrialScope::Parameter)
+            .await
+            .unwrap();
 
         let step = updated.steps().iter().find(|s| s.id() == &step_id).unwrap();
         assert!(step.is_completed());
@@ -237,7 +239,7 @@ mod tests {
             completed_at: None,
         };
 
-        let result = execute(&mut uow, input, TrialScope::WithSteps).await;
+        let result = execute(&mut uow, input, TrialScope::Step).await;
 
         assert_eq!(result.unwrap_err(), Error::NotFound);
     }
@@ -253,7 +255,7 @@ mod tests {
             completed_at: None,
         };
 
-        let result = execute(&mut uow, input, TrialScope::WithSteps).await;
+        let result = execute(&mut uow, input, TrialScope::Step).await;
 
         assert_eq!(
             result.unwrap_err(),
@@ -271,16 +273,14 @@ mod tests {
             step_id: step_id.0,
             completed_at: None,
         };
-        execute(&mut uow, input, TrialScope::WithSteps)
-            .await
-            .unwrap();
+        execute(&mut uow, input, TrialScope::Step).await.unwrap();
 
         let input = Input {
             trial_id: trial.id().0,
             step_id: step_id.0,
             completed_at: None,
         };
-        let result = execute(&mut uow, input, TrialScope::WithSteps).await;
+        let result = execute(&mut uow, input, TrialScope::Step).await;
 
         assert_eq!(
             result.unwrap_err(),
@@ -294,7 +294,7 @@ mod tests {
         let (mut trial, step_id) = seed_trial_with_step(&mut uow).await;
         trial.complete(None);
         uow.trial_repository()
-            .save(&trial, TrialScope::Full)
+            .save(&trial, TrialScope::Parameter)
             .await
             .unwrap();
 
@@ -304,7 +304,7 @@ mod tests {
             completed_at: None,
         };
 
-        let result = execute(&mut uow, input, TrialScope::WithSteps).await;
+        let result = execute(&mut uow, input, TrialScope::Step).await;
 
         assert_eq!(
             result.unwrap_err(),
@@ -325,7 +325,7 @@ mod tests {
             completed_at: None,
         };
 
-        let result = execute(&mut uow, input, TrialScope::WithSteps).await;
+        let result = execute(&mut uow, input, TrialScope::Step).await;
 
         assert!(matches!(result, Err(Error::Infrastructure(_))));
         assert_eq!(uow.rollback_count(), 1);

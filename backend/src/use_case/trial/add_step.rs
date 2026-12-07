@@ -43,14 +43,14 @@ impl From<RepositoryError> for Error {
 pub async fn execute<U: UnitOfWork>(uow: &mut U, input: Input) -> Result<Trial, Error> {
     // 1. Trial取得
     // 新しい Step の position は既存 Step 数から採番するため Step 一覧は必要だが、
-    // Parameter は不要（WithSteps）。
+    // Parameter は不要（Step）。
     // presentation 層が戻り値として返すのは追加直後の Step（Parameter は元から空）のため
     // return_scope は受け取らない。既存の集約を返すユースケースでは return_scope が必須
     // （.claude/rules/backend/repository.md「write ユースケースの戻り値スコープ」参照）
     let trial_id = TrialId(input.trial_id);
     let trial = match uow
         .trial_repository()
-        .find_by_id(&trial_id, TrialScope::WithSteps)
+        .find_by_id(&trial_id, TrialScope::Step)
         .await
     {
         Ok(Some(trial)) => trial,
@@ -71,8 +71,8 @@ pub async fn execute<U: UnitOfWork>(uow: &mut U, input: Input) -> Result<Trial, 
         .map_err(|e| Error::Infrastructure(format!("{:?}", e)))?;
 
     // 4. 永続化（失敗時のロールバックはヘルパー側で行う）
-    // WithSteps: Parameterには一切アクセスしないため既存Parameterは消失しない
-    save_trial(uow, &trial, TrialScope::WithSteps).await?;
+    // Step: Parameterには一切アクセスしないため既存Parameterは消失しない
+    save_trial(uow, &trial, TrialScope::Step).await?;
 
     // 5. コミット
     uow.commit()
@@ -104,7 +104,7 @@ mod tests {
         let trial = Trial::new(ProjectId::new(), None, None);
         let trial_id = trial.id().clone();
         uow.trial_repository()
-            .save(&trial, TrialScope::Full)
+            .save(&trial, TrialScope::Parameter)
             .await
             .unwrap();
 
@@ -117,14 +117,14 @@ mod tests {
 
         let saved = uow
             .trial_repository()
-            .find_by_id(&trial_id, TrialScope::Full)
+            .find_by_id(&trial_id, TrialScope::Parameter)
             .await
             .unwrap()
             .unwrap();
         assert_eq!(saved.steps().len(), 1);
     }
 
-    /// WithSteps で find/save しても、既存 Step に紐づく Parameter が
+    /// Step で find/save しても、既存 Step に紐づく Parameter が
     /// 消えないことを確認する回帰テスト
     #[tokio::test]
     async fn test_execute_with_with_steps_scope_does_not_lose_existing_parameters() {
@@ -144,7 +144,7 @@ mod tests {
         trial.add_step(existing_step);
         let trial_id = trial.id().clone();
         uow.trial_repository()
-            .save(&trial, TrialScope::Full)
+            .save(&trial, TrialScope::Parameter)
             .await
             .unwrap();
 
@@ -153,7 +153,7 @@ mod tests {
 
         let saved = uow
             .trial_repository()
-            .find_by_id(&trial_id, TrialScope::Full)
+            .find_by_id(&trial_id, TrialScope::Parameter)
             .await
             .unwrap()
             .unwrap();
@@ -183,7 +183,7 @@ mod tests {
         trial.complete(None);
         let trial_id = trial.id().clone();
         uow.trial_repository()
-            .save(&trial, TrialScope::Full)
+            .save(&trial, TrialScope::Parameter)
             .await
             .unwrap();
 
@@ -203,7 +203,7 @@ mod tests {
         let trial = Trial::new(ProjectId::new(), None, None);
         let trial_id = trial.id().clone();
         uow.trial_repository()
-            .save(&trial, TrialScope::Full)
+            .save(&trial, TrialScope::Parameter)
             .await
             .unwrap();
         // テストデータ投入後に永続化だけを一意制約違反で失敗させる
@@ -237,7 +237,7 @@ mod tests {
         let trial = Trial::new(ProjectId::new(), None, None);
         let trial_id = trial.id().clone();
         uow.trial_repository()
-            .save(&trial, TrialScope::Full)
+            .save(&trial, TrialScope::Parameter)
             .await
             .unwrap();
         // テストデータ投入後に永続化だけを失敗させる
@@ -261,7 +261,7 @@ mod tests {
         let trial = Trial::new(ProjectId::new(), None, None);
         let trial_id = trial.id().clone();
         uow.trial_repository()
-            .save(&trial, TrialScope::Full)
+            .save(&trial, TrialScope::Parameter)
             .await
             .unwrap();
 

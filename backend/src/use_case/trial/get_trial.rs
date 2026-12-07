@@ -39,15 +39,15 @@ mod tests {
         let target_id = target.id().clone();
 
         uow.trial_repository()
-            .save(&other, TrialScope::Full)
+            .save(&other, TrialScope::Parameter)
             .await
             .unwrap();
         uow.trial_repository()
-            .save(&target, TrialScope::Full)
+            .save(&target, TrialScope::Parameter)
             .await
             .unwrap();
 
-        let result = execute(&mut uow, target_id.0, TrialScope::Full).await;
+        let result = execute(&mut uow, target_id.0, TrialScope::Parameter).await;
 
         assert!(result.is_ok());
         let found = result.unwrap().unwrap();
@@ -58,7 +58,7 @@ mod tests {
     #[tokio::test]
     async fn test_get_trial_not_found() {
         let mut uow = MockUnitOfWork::default();
-        let result = execute(&mut uow, Uuid::new_v4(), TrialScope::Full).await;
+        let result = execute(&mut uow, Uuid::new_v4(), TrialScope::Parameter).await;
 
         assert!(result.is_ok());
         assert!(result.unwrap().is_none());

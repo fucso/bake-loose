@@ -41,19 +41,19 @@ mod tests {
         let other_trial = Trial::new(other_project_id.clone(), Some("Other".to_string()), None);
 
         uow.trial_repository()
-            .save(&trial1, TrialScope::Full)
+            .save(&trial1, TrialScope::Parameter)
             .await
             .unwrap();
         uow.trial_repository()
-            .save(&trial2, TrialScope::Full)
+            .save(&trial2, TrialScope::Parameter)
             .await
             .unwrap();
         uow.trial_repository()
-            .save(&other_trial, TrialScope::Full)
+            .save(&other_trial, TrialScope::Parameter)
             .await
             .unwrap();
 
-        let result = execute(&mut uow, project_id.0, TrialScope::Full).await;
+        let result = execute(&mut uow, project_id.0, TrialScope::Parameter).await;
 
         assert!(result.is_ok());
         let trials = result.unwrap();
@@ -64,7 +64,7 @@ mod tests {
     #[tokio::test]
     async fn test_list_trials_by_project_empty() {
         let mut uow = MockUnitOfWork::default();
-        let result = execute(&mut uow, Uuid::new_v4(), TrialScope::Full).await;
+        let result = execute(&mut uow, Uuid::new_v4(), TrialScope::Parameter).await;
 
         assert!(result.is_ok());
         assert!(result.unwrap().is_empty());

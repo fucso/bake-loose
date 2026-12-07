@@ -6,18 +6,17 @@ use crate::ports::error::RepositoryError;
 
 /// find/save が処理対象とする Trial 集約のレイヤー深さ
 ///
-/// 段階的な depth の順序を持つ（`TrialOnly` < `WithSteps` < `Full`）。
-/// scope 未指定に相当する呼び出しは `Full` を使うことで、既存の全レイヤー
-/// 取得・全レイヤー保存の振る舞いと後方互換になる。
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Default)]
+/// 段階的な depth の順序を持つ（`Trial` < `Step` < `Parameter`）。
+/// `Default` は実装しない。save に `Parameter` を暗黙に渡すと全 Step/Parameter を
+/// 洗い替えるため、find/save とも呼び出し側が scope を必ず明示する。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum TrialScope {
     /// Trial本体のみ（Step/Parameterは含まない）
-    TrialOnly,
+    Trial,
     /// Trial + Step（Parameterは含まない）
-    WithSteps,
+    Step,
     /// Trial + Step + Parameter（従来の全量取得・全量保存と同等）
-    #[default]
-    Full,
+    Parameter,
 }
 
 #[async_trait::async_trait]
@@ -44,13 +43,8 @@ mod tests {
 
     #[test]
     fn test_trial_scope_orders_by_depth() {
-        assert!(TrialScope::TrialOnly < TrialScope::WithSteps);
-        assert!(TrialScope::WithSteps < TrialScope::Full);
-        assert!(TrialScope::TrialOnly < TrialScope::Full);
-    }
-
-    #[test]
-    fn test_trial_scope_default_is_full() {
-        assert_eq!(TrialScope::default(), TrialScope::Full);
+        assert!(TrialScope::Trial < TrialScope::Step);
+        assert!(TrialScope::Step < TrialScope::Parameter);
+        assert!(TrialScope::Trial < TrialScope::Parameter);
     }
 }

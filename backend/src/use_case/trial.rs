@@ -68,24 +68,24 @@ mod tests {
     #[test]
     fn test_read_scope_for_write_expands_to_return_scope() {
         assert_eq!(
-            read_scope_for_write(TrialScope::TrialOnly, TrialScope::Full),
-            TrialScope::Full
+            read_scope_for_write(TrialScope::Trial, TrialScope::Parameter),
+            TrialScope::Parameter
         );
         assert_eq!(
-            read_scope_for_write(TrialScope::WithSteps, TrialScope::Full),
-            TrialScope::Full
+            read_scope_for_write(TrialScope::Step, TrialScope::Parameter),
+            TrialScope::Parameter
         );
     }
 
     #[test]
     fn test_read_scope_for_write_keeps_write_scope_when_return_scope_is_shallower() {
         assert_eq!(
-            read_scope_for_write(TrialScope::WithSteps, TrialScope::TrialOnly),
-            TrialScope::WithSteps
+            read_scope_for_write(TrialScope::Step, TrialScope::Trial),
+            TrialScope::Step
         );
         assert_eq!(
-            read_scope_for_write(TrialScope::TrialOnly, TrialScope::TrialOnly),
-            TrialScope::TrialOnly
+            read_scope_for_write(TrialScope::Trial, TrialScope::Trial),
+            TrialScope::Trial
         );
     }
 }

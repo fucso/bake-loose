@@ -48,14 +48,14 @@ pub async fn execute<U: UnitOfWork>(
     return_scope: TrialScope,
 ) -> Result<Trial, Error> {
     // 1. Trial を取得
-    // 書き込むのは status/completed_at のみ（TrialOnly）だが、戻り値として
+    // 書き込むのは status/completed_at のみ（Trial）だが、戻り値として
     // 要求されたレイヤーは併せて取得する
     let trial_id = TrialId(input.trial_id);
     let trial = match uow
         .trial_repository()
         .find_by_id(
             &trial_id,
-            read_scope_for_write(TrialScope::TrialOnly, return_scope),
+            read_scope_for_write(TrialScope::Trial, return_scope),
         )
         .await
     {
@@ -76,8 +76,8 @@ pub async fn execute<U: UnitOfWork>(
         .map_err(|e| Error::Infrastructure(format!("{:?}", e)))?;
 
     // 4. 永続化（失敗時のロールバックはヘルパー側で行う）
-    // TrialOnly: 戻り値のために下位レイヤーまで取得していても DB へは書き戻さない
-    save_trial(uow, &completed, TrialScope::TrialOnly).await?;
+    // Trial: 戻り値のために下位レイヤーまで取得していても DB へは書き戻さない
+    save_trial(uow, &completed, TrialScope::Trial).await?;
 
     // 5. コミット
     uow.commit()
@@ -104,7 +104,7 @@ mod tests {
         let trial = in_progress_trial();
         let trial_id = trial.id().clone();
         uow.trial_repository()
-            .save(&trial, TrialScope::Full)
+            .save(&trial, TrialScope::Parameter)
             .await
             .unwrap();
 
@@ -113,7 +113,7 @@ mod tests {
             completed_at: None,
         };
 
-        let result = execute(&mut uow, input, TrialScope::TrialOnly).await;
+        let result = execute(&mut uow, input, TrialScope::Trial).await;
 
         assert!(result.is_ok());
         let completed = result.unwrap();
@@ -122,14 +122,14 @@ mod tests {
 
         let saved = uow
             .trial_repository()
-            .find_by_id(&trial_id, TrialScope::Full)
+            .find_by_id(&trial_id, TrialScope::Parameter)
             .await
             .unwrap()
             .unwrap();
         assert_eq!(saved.status(), &TrialStatus::Completed);
     }
 
-    /// 戻り値として Step/Parameter が要求された場合、書き込み自体は TrialOnly のまま
+    /// 戻り値として Step/Parameter が要求された場合、書き込み自体は Trial のまま
     /// 戻り値には下位レイヤーが含まれることを確認する回帰テスト
     #[tokio::test]
     async fn test_execute_returns_requested_layers_when_return_scope_is_full() {
@@ -148,7 +148,7 @@ mod tests {
         trial.add_step(step);
         let trial_id = trial.id().clone();
         uow.trial_repository()
-            .save(&trial, TrialScope::Full)
+            .save(&trial, TrialScope::Parameter)
             .await
             .unwrap();
 
@@ -157,7 +157,9 @@ mod tests {
             completed_at: None,
         };
 
-        let completed = execute(&mut uow, input, TrialScope::Full).await.unwrap();
+        let completed = execute(&mut uow, input, TrialScope::Parameter)
+            .await
+            .unwrap();
 
         assert_eq!(completed.status(), &TrialStatus::Completed);
         assert_eq!(completed.steps().len(), 1);
@@ -170,7 +172,7 @@ mod tests {
         let trial = in_progress_trial();
         let trial_id = trial.id().clone();
         uow.trial_repository()
-            .save(&trial, TrialScope::Full)
+            .save(&trial, TrialScope::Parameter)
             .await
             .unwrap();
 
@@ -180,7 +182,7 @@ mod tests {
             completed_at: Some(completed_at),
         };
 
-        let result = execute(&mut uow, input, TrialScope::TrialOnly).await;
+        let result = execute(&mut uow, input, TrialScope::Trial).await;
 
         assert!(result.is_ok());
         let completed = result.unwrap();
@@ -198,7 +200,7 @@ mod tests {
             completed_at: None,
         };
 
-        let result = execute(&mut uow, input, TrialScope::TrialOnly).await;
+        let result = execute(&mut uow, input, TrialScope::Trial).await;
 
         assert_eq!(result.unwrap_err(), Error::NotFound);
     }
@@ -210,7 +212,7 @@ mod tests {
         trial.complete(None);
         let trial_id = trial.id().clone();
         uow.trial_repository()
-            .save(&trial, TrialScope::Full)
+            .save(&trial, TrialScope::Parameter)
             .await
             .unwrap();
 
@@ -219,7 +221,7 @@ mod tests {
             completed_at: None,
         };
 
-        let result = execute(&mut uow, input, TrialScope::TrialOnly).await;
+        let result = execute(&mut uow, input, TrialScope::Trial).await;
 
         assert_eq!(
             result.unwrap_err(),
@@ -233,7 +235,7 @@ mod tests {
         let trial = in_progress_trial();
         let trial_id = trial.id().clone();
         uow.trial_repository()
-            .save(&trial, TrialScope::Full)
+            .save(&trial, TrialScope::Parameter)
             .await
             .unwrap();
         // テストデータ投入後に永続化だけを失敗させる
@@ -244,7 +246,7 @@ mod tests {
             completed_at: None,
         };
 
-        let result = execute(&mut uow, input, TrialScope::TrialOnly).await;
+        let result = execute(&mut uow, input, TrialScope::Trial).await;
 
         assert!(matches!(result, Err(Error::Infrastructure(_))));
         assert_eq!(uow.rollback_count(), 1);
