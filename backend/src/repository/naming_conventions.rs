@@ -2,7 +2,7 @@
 //!
 //! 本モジュールは「一般的によく使われる名前」ではなく、
 //! **このプロジェクトが定めたスキーマ命名規約** を Rust 側の定数・ヘルパーとして表現する。
-//! `backend/migrations/` の SQL はこの規約に従って記述すること。
+//! `backend/migrations/` の SQL では **名前は一切明示せず PostgreSQL のデフォルト名を使う**。
 //!
 //! 規約の本文は `.claude/rules/backend/repository.md` の「スキーマ命名規約」を参照。
 //!
@@ -15,17 +15,14 @@
 //! - 外部キー: `{table}_{column}_fkey`（PostgreSQL のデフォルト名をそのまま使う。
 //!   `{table}` は常に **参照する側** のテーブル）
 //! - 外部キーのカラム名: `{参照先テーブルの単数形}_id`
-//! - インデックス: `idx_{table}_{columns}` を明示的に付与する。
-//!   一意性は `CREATE UNIQUE INDEX` で表現し、`uq_` / `unique_` のような接頭辞では表現しない。
+//! - インデックス: `{table}_{columns}_idx`（PostgreSQL のデフォルト名をそのまま使う）。
+//!   一意性は `CREATE UNIQUE INDEX` で表現し、名前では表現しない。
 //!
 //! `map_sqlx_error` はこの規約を前提に制約名からエンティティ名・フィールド名を復元する。
 //! 規約から外れた名前を付けてもコンパイルは通るため、エラー分類だけが静かに劣化する点に注意。
 
-/// インデックス名の接頭辞
-///
-/// 一意性は `CREATE UNIQUE INDEX` で表現するため、
-/// 一意インデックス専用の接頭辞（`uq_` / `unique_` など）は用いない。
-pub(crate) const INDEX_PREFIX: &str = "idx_";
+/// インデックス名の接尾辞（PostgreSQL のデフォルト）
+pub(crate) const INDEX_SUFFIX: &str = "_idx";
 
 /// 主キー制約名の接尾辞（PostgreSQL のデフォルト）
 pub(crate) const PRIMARY_KEY_SUFFIX: &str = "_pkey";
@@ -68,11 +65,11 @@ pub(crate) fn strip_table_prefix<'a>(name: &'a str, entity: &str) -> &'a str {
     strip_table_prefix_opt(name, entity).unwrap_or(name)
 }
 
-/// インデックス名の接頭辞（`idx_`）を取り除く
+/// インデックス名の接尾辞（`_idx`）を取り除く
 ///
 /// 一致しない場合は元の文字列をそのまま返す。
-pub(crate) fn strip_index_prefix(name: &str) -> &str {
-    name.strip_prefix(INDEX_PREFIX).unwrap_or(name)
+pub(crate) fn strip_index_suffix(name: &str) -> &str {
+    name.strip_suffix(INDEX_SUFFIX).unwrap_or(name)
 }
 
 /// 一意制約名の接尾辞（`_key`）を取り除く
@@ -126,9 +123,9 @@ mod tests {
     }
 
     #[test]
-    fn test_strip_index_prefix_removes_index_prefix() {
-        assert_eq!(strip_index_prefix("idx_projects_name"), "projects_name");
-        assert_eq!(strip_index_prefix("projects_pkey"), "projects_pkey");
+    fn test_strip_index_suffix_removes_index_suffix() {
+        assert_eq!(strip_index_suffix("projects_name_idx"), "projects_name");
+        assert_eq!(strip_index_suffix("projects_pkey"), "projects_pkey");
     }
 
     #[test]
@@ -138,8 +135,8 @@ mod tests {
             "steps_trial_id_position"
         );
         assert_eq!(
-            strip_unique_suffix("idx_projects_name"),
-            "idx_projects_name"
+            strip_unique_suffix("projects_name_idx"),
+            "projects_name_idx"
         );
     }
 
@@ -164,15 +161,15 @@ mod tests {
         let field = strip_unique_suffix("steps_trial_id_position_key");
         assert_eq!(strip_table_prefix(field, "step"), "trial_id_position");
 
-        // 一意インデックス: idx_{table}_{columns}
-        let field = strip_index_prefix("idx_projects_name");
-        assert_eq!(strip_table_prefix(field, "project"), "name");
+        // 一意インデックス: {table}_{columns}_idx
+        let field = strip_table_prefix("projects_name_idx", "project");
+        assert_eq!(strip_index_suffix(field), "name");
 
-        // 非一意インデックス: idx_{table}_{columns}
-        let field = strip_index_prefix("idx_trials_project_id");
-        assert_eq!(strip_table_prefix(field, "trial"), "project_id");
-        let field = strip_index_prefix("idx_parameters_step_id");
-        assert_eq!(strip_table_prefix(field, "parameter"), "step_id");
+        // 非一意インデックス: {table}_{columns}_idx
+        let field = strip_table_prefix("trials_project_id_idx", "trial");
+        assert_eq!(strip_index_suffix(field), "project_id");
+        let field = strip_table_prefix("parameters_step_id_idx", "parameter");
+        assert_eq!(strip_index_suffix(field), "step_id");
 
         // 外部キー: {table}_{column}_fkey（{table} は参照する側、
         // {column} は {参照先テーブルの単数形}_id）
