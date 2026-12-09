@@ -68,8 +68,14 @@ fn conflict_field(constraint: Option<&str>, entity: &str) -> String {
     }
 
     let field = strip_table_prefix(constraint, entity);
-    let field = strip_unique_suffix(field);
-    let field = strip_index_suffix(field);
+    // 一意制約（`_key`）と一意インデックス（`_idx`）の接尾辞は、どちらか一方だけを取り除く。
+    // 続けて取り除くと `sort_idx` のように `_idx` で終わる列名まで削ってしまう
+    let without_unique = strip_unique_suffix(field);
+    let field = if without_unique.len() < field.len() {
+        without_unique
+    } else {
+        strip_index_suffix(field)
+    };
 
     if field.is_empty() {
         constraint.to_string()
@@ -210,6 +216,23 @@ mod tests {
                 field: "name".to_string(),
             }
         );
+    }
+
+    /// 列名が `_idx` で終わる場合も、接尾辞は 1 つだけ取り除く
+    #[test]
+    fn test_unique_violation_keeps_column_name_ending_with_idx() {
+        for constraint in ["widgets_sort_idx_key", "widgets_sort_idx_idx"] {
+            let error = db_error(UNIQUE_VIOLATION, Some(constraint));
+
+            assert_eq!(
+                map_sqlx_error(error, "widget"),
+                RepositoryError::Conflict {
+                    entity: "widget".to_string(),
+                    field: "sort_idx".to_string(),
+                },
+                "{constraint}"
+            );
+        }
     }
 
     #[test]
