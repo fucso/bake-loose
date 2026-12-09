@@ -6,16 +6,18 @@
 //! マイグレーションの検査自体は DB に接続しない（テストケースの準拠 SQL がデフォルト名を生むかの確認だけ、
 //! `#[sqlx::test]` の使い捨て DB を使う）。
 //!
-//! 各ルール（R1〜R3）の内容は `AGENTS.md` 4章「命名規約の静的検査」を参照。
+//! 各ルール（R1〜R4）の内容は `AGENTS.md` 4章「命名規約の静的検査」を参照。
 
 use std::fmt;
 use std::fs;
 use std::path::Path;
 
-use pg_query::protobuf::{AlterTableType, ConstrType, Constraint, ObjectType};
+use pg_query::protobuf::{
+    AlterTableType, ColumnDef, ConstrType, Constraint, CreateStmt, ObjectType, Token,
+};
 use pg_query::NodeEnum;
 
-/// 文の位置（1 始まり）
+/// 違反の位置（1 始まり）
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct Loc {
     line: usize,
@@ -27,9 +29,11 @@ struct Loc {
 enum Rule {
     /// R1: 名前の指定禁止
     ExplicitName,
-    /// R2: 解析できない SQL・DO ブロック
+    /// R2: 名前を引き継ぐ構文の禁止
+    InheritedName,
+    /// R3: 静的に判定できない SQL の禁止
     Unanalyzable,
-    /// R3: リネーム禁止
+    /// R4: リネーム禁止
     Rename,
 }
 
@@ -37,8 +41,9 @@ impl Rule {
     fn id(self) -> &'static str {
         match self {
             Rule::ExplicitName => "R1",
-            Rule::Unanalyzable => "R2",
-            Rule::Rename => "R3",
+            Rule::InheritedName => "R2",
+            Rule::Unanalyzable => "R3",
+            Rule::Rename => "R4",
         }
     }
 }
@@ -70,9 +75,9 @@ impl fmt::Display for Violation {
 // 抽出（SQL → 違反の候補）
 // ---------------------------------------------------------------------------
 
-/// 文の先頭（空白・コメントを除いた最初の文字）の位置を行・列にする
-fn locate(sql: &str, stmt_location: i32) -> Loc {
-    let start = usize::try_from(stmt_location).unwrap_or(0).min(sql.len());
+/// バイト位置から、空白・コメントを読み飛ばした最初の文字の行・列を求める
+fn locate(sql: &str, location: i32) -> Loc {
+    let start = usize::try_from(location).unwrap_or(0).min(sql.len());
     let mut rest = &sql[start..];
     let mut offset = start;
     loop {
@@ -100,8 +105,34 @@ fn locate(sql: &str, stmt_location: i32) -> Loc {
 /// ルール・理由・位置の組（ファイル名を付ける前の違反）
 type Hit = (Rule, String, Loc);
 
-/// 制約 1 つを検査する。種類（PK / UNIQUE / FK / CHECK など）を問わず名前の指定を禁止する
-fn check_constraint(k: &Constraint, loc: Loc, out: &mut Vec<Hit>) {
+/// 1 文を検査するときの文脈
+struct Stmt<'a> {
+    sql: &'a str,
+    /// 文の先頭のバイト位置
+    location: i32,
+}
+
+impl Stmt<'_> {
+    /// ノードの位置。位置情報を持たないノード（-1）は文の先頭にする
+    fn at(&self, location: i32) -> Loc {
+        locate(
+            self.sql,
+            if location >= 0 {
+                location
+            } else {
+                self.location
+            },
+        )
+    }
+
+    fn start(&self) -> Loc {
+        self.at(-1)
+    }
+}
+
+/// 制約 1 つを検査する。種類（PK / UNIQUE / FK / CHECK など）を問わない
+fn check_constraint(stmt: &Stmt, k: &Constraint, out: &mut Vec<Hit>) {
+    let loc = stmt.at(k.location);
     if !k.conname.is_empty() {
         out.push((
             Rule::ExplicitName,
@@ -115,9 +146,9 @@ fn check_constraint(k: &Constraint, loc: Loc, out: &mut Vec<Hit>) {
         )
     {
         out.push((
-            Rule::ExplicitName,
+            Rule::InheritedName,
             format!(
-                "USING INDEX {} で制約名を指定している（制約がインデックス名を引き継ぐ）",
+                "USING INDEX {} で制約がインデックス名を引き継ぐ",
                 k.indexname
             ),
             loc,
@@ -125,22 +156,55 @@ fn check_constraint(k: &Constraint, loc: Loc, out: &mut Vec<Hit>) {
     }
 }
 
-fn check_column_def(cd: &pg_query::protobuf::ColumnDef, loc: Loc, out: &mut Vec<Hit>) {
+fn check_column_def(stmt: &Stmt, cd: &ColumnDef, out: &mut Vec<Hit>) {
     for c in &cd.constraints {
         if let Some(NodeEnum::Constraint(k)) = &c.node {
-            check_constraint(k, loc, out);
+            check_constraint(stmt, k, out);
         }
     }
 }
 
-fn statement_hits(node: &NodeEnum, loc: Loc, out: &mut Vec<Hit>) {
+/// `CREATE TABLE`（`CREATE FOREIGN TABLE` の本体を含む）を検査する
+fn check_create_table(stmt: &Stmt, c: &CreateStmt, out: &mut Vec<Hit>) {
+    if c.partbound.is_some() {
+        out.push((
+            Rule::InheritedName,
+            "PARTITION OF はパーティションが親テーブルの制約名を引き継ぐ".into(),
+            stmt.start(),
+        ));
+    } else if !c.inh_relations.is_empty() {
+        out.push((
+            Rule::InheritedName,
+            "INHERITS は子テーブルが親テーブルの CHECK 制約名を引き継ぐ".into(),
+            stmt.start(),
+        ));
+    }
+    for elt in &c.table_elts {
+        match &elt.node {
+            Some(NodeEnum::ColumnDef(cd)) => check_column_def(stmt, cd, out),
+            Some(NodeEnum::Constraint(k)) => check_constraint(stmt, k, out),
+            Some(NodeEnum::TableLikeClause(_)) => out.push((
+                Rule::InheritedName,
+                "LIKE はコピー元テーブルの CHECK 制約名を引き継ぐ".into(),
+                stmt.start(),
+            )),
+            _ => {}
+        }
+    }
+}
+
+fn statement_hits(stmt: &Stmt, node: &NodeEnum, out: &mut Vec<Hit>) {
     match node {
-        NodeEnum::CreateStmt(c) => {
-            for elt in &c.table_elts {
-                match &elt.node {
-                    Some(NodeEnum::ColumnDef(cd)) => check_column_def(cd, loc, out),
-                    Some(NodeEnum::Constraint(k)) => check_constraint(k, loc, out),
-                    _ => {}
+        NodeEnum::CreateStmt(c) => check_create_table(stmt, c, out),
+        NodeEnum::CreateForeignTableStmt(f) => {
+            if let Some(c) = &f.base_stmt {
+                check_create_table(stmt, c, out);
+            }
+        }
+        NodeEnum::CreateSchemaStmt(s) => {
+            for elt in &s.schema_elts {
+                if let Some(node) = &elt.node {
+                    statement_hits(stmt, node, out);
                 }
             }
         }
@@ -152,37 +216,92 @@ fn statement_hits(node: &NodeEnum, loc: Loc, out: &mut Vec<Hit>) {
                 let def = cmd.def.as_ref().and_then(|d| d.node.as_ref());
                 match (cmd.subtype(), def) {
                     (AlterTableType::AtAddConstraint, Some(NodeEnum::Constraint(k))) => {
-                        check_constraint(k, loc, out);
+                        check_constraint(stmt, k, out);
                     }
                     (AlterTableType::AtAddColumn, Some(NodeEnum::ColumnDef(cd))) => {
-                        check_column_def(cd, loc, out);
+                        check_column_def(stmt, cd, out);
                     }
+                    (AlterTableType::AtAddInherit, _) => out.push((
+                        Rule::InheritedName,
+                        "INHERIT は親テーブルの CHECK 制約名に依存する".into(),
+                        stmt.start(),
+                    )),
+                    (AlterTableType::AtAttachPartition, _) => out.push((
+                        Rule::InheritedName,
+                        "ATTACH PARTITION はパーティションが親テーブルの制約名を引き継ぐ".into(),
+                        stmt.start(),
+                    )),
                     _ => {}
                 }
+            }
+        }
+        NodeEnum::CreateDomainStmt(d) => {
+            for c in &d.constraints {
+                if let Some(NodeEnum::Constraint(k)) = &c.node {
+                    check_constraint(stmt, k, out);
+                }
+            }
+        }
+        NodeEnum::AlterDomainStmt(d) => {
+            if let Some(NodeEnum::Constraint(k)) = d.def.as_ref().and_then(|n| n.node.as_ref()) {
+                check_constraint(stmt, k, out);
             }
         }
         NodeEnum::IndexStmt(i) if !i.idxname.is_empty() => out.push((
             Rule::ExplicitName,
             format!("CREATE INDEX {} で名前を指定している", i.idxname),
-            loc,
+            stmt.start(),
         )),
         NodeEnum::RenameStmt(r) => {
             let target = match r.rename_type() {
                 ObjectType::ObjectTable => "テーブル名",
                 ObjectType::ObjectColumn => "カラム名",
                 ObjectType::ObjectTabconstraint => "制約名",
+                ObjectType::ObjectDomconstraint => "ドメインの制約名",
                 ObjectType::ObjectIndex => "インデックス名",
                 _ => return,
             };
-            out.push((Rule::Rename, format!("{target}の変更は禁止"), loc));
+            out.push((Rule::Rename, format!("{target}の変更は禁止"), stmt.start()));
         }
         NodeEnum::DoStmt(_) => out.push((
             Rule::Unanalyzable,
-            "DO ブロックは静的に判定できないため禁止".into(),
-            loc,
+            "DO ブロックは本体が文字列のため静的に判定できない".into(),
+            stmt.start(),
+        )),
+        NodeEnum::CreateFunctionStmt(f) => out.push((
+            Rule::Unanalyzable,
+            format!(
+                "{} は本体が文字列のため静的に判定できない（現状不要なため禁止。AGENTS.md 4章を参照）",
+                if f.is_procedure { "CREATE PROCEDURE" } else { "CREATE FUNCTION" }
+            ),
+            stmt.start(),
         )),
         _ => {}
     }
+}
+
+/// 解析エラーになった文の先頭の位置を探す
+///
+/// pg_query のエラーは位置を持たないため、字句解析で `;` ごとに文を区切って 1 文ずつ解析し、
+/// 最初に失敗した文の先頭を返す。字句解析自体に失敗した場合はファイルの先頭にする。
+fn locate_parse_error(sql: &str) -> Loc {
+    let Ok(scanned) = pg_query::scan(sql) else {
+        return Loc { line: 1, col: 1 };
+    };
+    let mut start = 0;
+    let ends = scanned
+        .tokens
+        .iter()
+        .filter(|t| t.token == Token::Ascii59 as i32)
+        .map(|t| t.end as usize)
+        .chain(std::iter::once(sql.len()));
+    for end in ends {
+        if pg_query::parse(&sql[start..end], pg_query::ParserOptions::default()).is_err() {
+            return locate(sql, start as i32);
+        }
+        start = end;
+    }
+    Loc { line: 1, col: 1 }
 }
 
 /// SQL 全体から違反の候補を抽出する。解析エラーも違反にする。
@@ -193,14 +312,18 @@ fn extract(sql: &str) -> Vec<Hit> {
             return vec![(
                 Rule::Unanalyzable,
                 format!("SQL を解析できない: {e}"),
-                Loc { line: 1, col: 1 },
+                locate_parse_error(sql),
             )]
         }
     };
     let mut out = Vec::new();
     for raw in &parsed.protobuf.stmts {
         if let Some(node) = raw.stmt.as_ref().and_then(|s| s.node.as_ref()) {
-            statement_hits(node, locate(sql, raw.stmt_location), &mut out);
+            let stmt = Stmt {
+                sql,
+                location: raw.stmt_location,
+            };
+            statement_hits(&stmt, node, &mut out);
         }
     }
     out
@@ -285,6 +408,8 @@ mod tests {
                 ALTER TABLE tag_links DROP CONSTRAINT tag_links_id_position_key;
                 ALTER TABLE tag_links ADD UNIQUE (id, position) DEFERRABLE INITIALLY IMMEDIATE;
                 ALTER TABLE tag_links ADD COLUMN note TEXT CHECK (note <> '');
+                CREATE SCHEMA app CREATE TABLE t (id INT PRIMARY KEY) CREATE INDEX ON t(id);
+                CREATE DOMAIN posint AS INT CHECK (VALUE > 0);
             ",
             expect: &[
                 "tags_pkey",
@@ -296,6 +421,9 @@ mod tests {
                 "tag_links_pkey",
                 "tag_links_a_b_fkey",
                 "tag_links_id_position_key",
+                "t_pkey",
+                "t_id_idx",
+                "posint_check",
             ],
             cases: &[
                 ("CREATE INDEX tags_project_id_idx ON tags(project_id);", "デフォルト名と同じ名前でも、名前を書くこと自体を禁止する"),
@@ -307,6 +435,27 @@ mod tests {
                 ("ALTER TABLE tags ADD CONSTRAINT uq UNIQUE (a, b);", "ALTER TABLE で一意制約名を指定している"),
                 ("ALTER TABLE tags ADD CONSTRAINT fk FOREIGN KEY (project_id) REFERENCES projects(id);", "ALTER TABLE で外部キー名を指定している"),
                 ("ALTER TABLE tags ADD COLUMN note TEXT CONSTRAINT c CHECK (note <> '');", "列の追加時に制約名を指定している"),
+                ("CREATE SCHEMA app CREATE TABLE t (id INT CONSTRAINT my_pk PRIMARY KEY);", "CREATE SCHEMA の中のテーブル定義でも主キー名を指定している"),
+                ("CREATE SCHEMA app CREATE TABLE t (id INT) CREATE INDEX my_idx ON t(id);", "CREATE SCHEMA の中でもインデックス名を指定している"),
+                ("CREATE DOMAIN posint AS INT CONSTRAINT positive CHECK (VALUE > 0);", "ドメインの制約名を指定している"),
+                ("ALTER DOMAIN posint ADD CONSTRAINT positive CHECK (VALUE > 0);", "ALTER DOMAIN でドメインの制約名を指定している"),
+                ("CREATE FOREIGN TABLE ft (id INT CONSTRAINT c CHECK (id > 0)) SERVER s;", "外部テーブルの制約名を指定している"),
+            ],
+        },
+        CaseSet {
+            rule: Rule::InheritedName,
+            conforming: "
+                CREATE TABLE tags (id UUID PRIMARY KEY, a INT CHECK (a > 0), label TEXT);
+                CREATE TABLE labels (id UUID PRIMARY KEY, a INT CHECK (a > 0), label TEXT);
+                ALTER TABLE labels ADD UNIQUE (label);
+            ",
+            expect: &["tags_a_check", "labels_pkey", "labels_a_check", "labels_label_key"],
+            cases: &[
+                ("CREATE TABLE labels (LIKE tags INCLUDING ALL);", "labels に CHECK 制約 tags_a_check が付き、labels_ で始まらない"),
+                ("CREATE TABLE marks () INHERITS (tags);", "marks に親の CHECK 制約名 tags_a_check が付く"),
+                ("ALTER TABLE marks INHERIT tags;", "子テーブルに親と同じ名前の CHECK 制約（tags_a_check）が必要になり、子に親の名前が入り込む"),
+                ("CREATE TABLE p1 PARTITION OF p FOR VALUES FROM (1) TO (10);", "p1 に親の制約名（p_a_check / p_r_fkey）が付き、map_sqlx_error が外部キーの向きを判定できない"),
+                ("ALTER TABLE p ATTACH PARTITION p1 FOR VALUES FROM (1) TO (10);", "p1 に親の外部キー名 p_r_fkey が複製される（親に CHECK 制約があれば同名の制約も p1 に必要になる）"),
                 ("ALTER TABLE tags ADD UNIQUE USING INDEX tags_label_idx;", "制約がインデックス名（_idx）を引き継ぎ、一意制約のデフォルト名（_key）にならない"),
                 ("ALTER TABLE tags ADD PRIMARY KEY USING INDEX tags_label_idx;", "制約がインデックス名（_idx）を引き継ぎ、主キーのデフォルト名（_pkey）にならない"),
             ],
@@ -318,6 +467,9 @@ mod tests {
             cases: &[
                 ("CREATE TABLE (;", "解析できない SQL は検査できないため通さない"),
                 ("DO $$ BEGIN NULL; END $$;", "本体が文字列で、実行時に組み立てた SQL も実行できるため静的に判定できない"),
+                ("CREATE FUNCTION f() RETURNS void LANGUAGE plpgsql AS $$ BEGIN EXECUTE 'CREATE INDEX idx_x ON tags(id)'; END $$;", "本体が文字列で、SELECT f() で呼ぶと名前付きのインデックスを作れる"),
+                ("CREATE OR REPLACE FUNCTION f() RETURNS void LANGUAGE sql AS $$ SELECT 1 $$;", "LANGUAGE sql でも本体は文字列のため検査できない"),
+                ("CREATE PROCEDURE p() LANGUAGE sql AS $$ CREATE INDEX idx_x ON tags(id) $$;", "本体が文字列で、CALL p() で呼ぶと名前付きのインデックスを作れる"),
             ],
         },
         CaseSet {
@@ -332,6 +484,7 @@ mod tests {
                 ("ALTER TABLE steps RENAME COLUMN position TO sort_order;", "列名を変えても steps_trial_id_position_key は古い列名のまま残る"),
                 ("ALTER TABLE steps RENAME CONSTRAINT steps_trial_id_position_key TO uq_steps;", "制約名をデフォルト名以外に変えてしまう"),
                 ("ALTER INDEX projects_name_idx RENAME TO uq_projects;", "インデックス名をデフォルト名以外に変えてしまう"),
+                ("ALTER DOMAIN posint RENAME CONSTRAINT posint_check TO positive;", "ドメインの制約名をデフォルト名以外に変えてしまう"),
             ],
         },
     ];
@@ -371,10 +524,12 @@ mod tests {
                 .await
                 .unwrap_or_else(|e| panic!("{:?} の conforming を適用できない: {e}", set.rule));
             let names: Vec<String> = sqlx::query_scalar(
-                "SELECT indexname::text FROM pg_indexes WHERE schemaname = 'public'
+                "SELECT indexname::text FROM pg_indexes
+                 WHERE schemaname NOT IN ('pg_catalog', 'information_schema')
                  UNION
                  SELECT c.conname::text FROM pg_constraint c
-                 JOIN pg_namespace n ON n.oid = c.connamespace WHERE n.nspname = 'public'",
+                 JOIN pg_namespace n ON n.oid = c.connamespace
+                 WHERE n.nspname NOT IN ('pg_catalog', 'information_schema')",
             )
             .fetch_all(&mut *tx)
             .await
@@ -400,6 +555,46 @@ mod tests {
             .collect::<Vec<_>>()
             .join("\n");
         assert!(vs.is_empty(), "命名規約違反が {} 件:\n{list}", vs.len());
+    }
+
+    /// 違反の位置と、その SQL での期待する「行:列」
+    const LOCATION_CASES: &[(&str, &str)] = &[
+        // 制約の名前の指定は、その制約の位置
+        (
+            "CREATE TABLE a (\n  id INT,\n  CONSTRAINT named UNIQUE (id)\n);",
+            "3:3",
+        ),
+        (
+            "CREATE TABLE a (\n  id INT CONSTRAINT pk PRIMARY KEY\n);",
+            "2:10",
+        ),
+        (
+            "ALTER TABLE t\n  ADD COLUMN n INT,\n  ADD CONSTRAINT c CHECK (n > 0);",
+            "3:7",
+        ),
+        // 位置情報を持たない文は、コメントを読み飛ばした文の先頭
+        ("-- コメント\n\nCREATE INDEX idx_x ON t(id);", "3:1"),
+        // 解析エラーは、最初に失敗した文の先頭
+        (
+            "SELECT 1;\n\n-- コメント\nCREATE TABLE (;\nSELECT 2;",
+            "4:1",
+        ),
+        (
+            "SELECT ';';\nDO $$ BEGIN NULL; END $$;\nCREATE TABL x ();",
+            "3:1",
+        ),
+    ];
+
+    #[test]
+    fn test_violation_locations() {
+        for (sql, expected) in LOCATION_CASES {
+            let vs = check_sql("test.sql", sql);
+            let locs: Vec<String> = vs
+                .iter()
+                .map(|v| format!("{}:{}", v.loc.line, v.loc.col))
+                .collect();
+            assert_eq!(locs, vec![expected.to_string()], "{sql}");
+        }
     }
 
     #[test]

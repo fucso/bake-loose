@@ -289,6 +289,7 @@ sqlx migrate info
 
 違反したマイグレーションを開発用 DB に適用してしまった場合は、未マージのマイグレーションであれば SQL を修正し、
 `docker compose exec backend bash -c "sqlx database reset -y"` で開発用 DB を作り直す。
+reset は DB を削除して全マイグレーションを流し直すため、**開発用 DB のデータはすべて消える**。
 CI（`backend-ci.yml`）の `cargo test` でも同じ検査が走るため、違反はマージ前に止まる。
 
 #### 命名規約の静的検査
@@ -298,13 +299,21 @@ CI（`backend-ci.yml`）の `cargo test` でも同じ検査が走るため、違
 違反は `ファイル名:行:列  [ルール] 理由` の形で一覧される。
 
 規約は「**スキーマオブジェクトの名前を一切明示せず、PostgreSQL のデフォルト名を使う**」の一点で、
-検査は次の 3 ルールからなる。
+検査は次の 4 ルールからなる。
 
 | # | 対象 | ルール |
 |---|------|------|
-| R1 | 名前の指定 | 禁止。`CREATE INDEX <name>`、種類を問わない `CONSTRAINT <name>`（列定義内・`ALTER TABLE ADD CONSTRAINT` / `ADD COLUMN` を含む）、一意制約・主キーの `USING INDEX`（制約がインデックス名を引き継ぐため） |
-| R2 | 解析できない SQL と `DO` ブロック | 違反（静的に判定できないため） |
-| R3 | `ALTER TABLE ... RENAME TO` / `RENAME COLUMN` / `RENAME CONSTRAINT` / `ALTER INDEX ... RENAME` | 禁止（デフォルト名が古い名前のまま残るため） |
+| R1 | 名前の指定 | 禁止。`CREATE INDEX <name>`、種類を問わない `CONSTRAINT <name>`（列定義内・`ALTER TABLE ADD CONSTRAINT` / `ADD COLUMN`・`CREATE SCHEMA` の中の要素・`CREATE DOMAIN` / `ALTER DOMAIN ADD`・`CREATE FOREIGN TABLE` を含む） |
+| R2 | 名前を引き継ぐ構文 | 禁止。一意制約・主キーの `USING INDEX`（制約がインデックス名を引き継ぐ）、`LIKE`・`INHERITS` / `ALTER TABLE ... INHERIT`（子テーブルに親の CHECK 制約名が付く）、`PARTITION OF` / `ATTACH PARTITION`（パーティションに親の制約名が付く） |
+| R3 | 静的に判定できない SQL | 違反。解析できない SQL、`DO` ブロック、`CREATE FUNCTION` / `CREATE PROCEDURE`（本体が文字列で、実行すると検査を通らない DDL を流せるため） |
+| R4 | `ALTER TABLE ... RENAME TO` / `RENAME COLUMN` / `RENAME CONSTRAINT` / `ALTER DOMAIN ... RENAME CONSTRAINT` / `ALTER INDEX ... RENAME` | 禁止（デフォルト名が古い名前のまま残るため） |
+
+違反の位置は、制約の名前の指定ならその制約、解析エラーなら最初に失敗した文の先頭、それ以外は文の先頭を指す。
+
+**関数・プロシージャ（R3）について**: プロジェクトとして関数・プロシージャを使わない方針ではない。
+本体を静的に検査する手段がなく、現状は必要なものもないため禁止している。
+トリガー関数など必要になった場合は、検査を緩めて解放してよい（例: 定義は許可し、マイグレーション内での `CALL` や
+定義した関数の呼び出しだけを禁止する。pg_query の `parse_plpgsql` はトリガー関数の解析に失敗するため、本体の解析には頼れない）。
 
 デフォルト名は `{table}_pkey` / `{table}_{columns}_key` / `{table}_{column}_fkey` / `{table}_{columns}_idx`。
 63 バイトを超える場合は PostgreSQL が切り詰めるが、それも PostgreSQL のデフォルト名として許容する（検査しない）。
@@ -313,6 +322,10 @@ CI（`backend-ci.yml`）の `cargo test` でも同じ検査が走るため、違
 #### 注意事項
 
 - マイグレーションファイルは一度適用したら変更しない
+  - 例外: 本番リリース前の開発段階のため、Issue #93 で既存マイグレーションから明示名を外した。
+    それ以前に main のマイグレーションを適用した開発用 DB は `sqlx migrate run` がチェックサム不一致
+    （`migration ... was previously applied but has been modified`）で止まるため、
+    `docker compose exec backend bash -c "sqlx database reset -y"` で作り直す（開発用 DB のデータは消える）
 - 変更が必要な場合は新しいマイグレーションファイルを作成する
 - 本番環境に適用する前に必ずローカルでテストする
 

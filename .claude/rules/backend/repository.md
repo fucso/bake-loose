@@ -175,7 +175,8 @@ PostgreSQL がデフォルトで付与する名前をそのまま使う（`CREAT
 | インデックス | `{table}_{columns}_idx` | PostgreSQL のデフォルト。明示しない・リネームしない |
 
 **一意インデックス**は `CREATE UNIQUE INDEX ON t(col)` で一意性を表現する（名前では表現しない）。
-一意制約・主キーに `USING INDEX` を使うと制約がインデックス名を引き継ぐため使用しない。
+一意制約・主キーの `USING INDEX`、`LIKE`・`INHERITS`、`PARTITION OF` / `ATTACH PARTITION` は、
+制約がインデックス名や親テーブルの制約名を引き継ぎデフォルト名にならないため使用しない。
 
 制約名の `{table}_` 接頭辞から外部キーの向きを判定するため、**既存テーブル名の複数形で始まる
 テーブル名**（例: `steps` が存在する状態での `steps_archive`）は作らない。
@@ -183,9 +184,9 @@ PostgreSQL がデフォルトで付与する名前をそのまま使う（`CREAT
 ### 検証
 
 この命名規約は `backend/tests/migration_naming.rs` が `backend/migrations/*.sql` を静的に解析して
-`cargo test` で検証する（ルール R1〜R3 は `AGENTS.md` 4章を参照）。
+`cargo test` で検証する（ルール R1〜R4 は `AGENTS.md` 4章を参照）。
 
-**リネーム（`ALTER TABLE ... RENAME TO` / `RENAME COLUMN` / `RENAME CONSTRAINT` / `ALTER INDEX ... RENAME`）は禁止**（R3）。
+**リネーム（`ALTER TABLE ... RENAME TO` / `RENAME COLUMN` / `RENAME CONSTRAINT` / `ALTER DOMAIN ... RENAME CONSTRAINT` / `ALTER INDEX ... RENAME`）は禁止**（R4）。
 PostgreSQL はテーブル名・カラム名を変更してもデフォルト名を付け直さず、古い名前が残って規約から外れるため。
 
 ### Rust 側の定義
