@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+# シナリオ（$RUNNER/screencast.spec.ts）を実行し、スクショと録画 GIF を出力ディレクトリにまとめる。
+# 使い方: record.sh <pr-number>
+source "$(dirname "$0")/lib.sh"
+init_state "${1:-}"
+[[ -f "$RUNNER/screencast.spec.ts" ]] || die "シナリオがありません。先に prepare.sh を実行してください"
+
+SHA="$(head_sha)"
+OUT="$STATE/out/$(date -u +%Y%m%dT%H%M%SZ)-${SHA:0:7}"
+mkdir -p "$OUT"
+rm -rf "$RUNNER/test-results"
+
+log "シナリオを実行（出力: $OUT）"
+(cd "$RUNNER" && SCREENCAST_OUT="$OUT" BASE_URL="http://localhost:$FRONTEND_PORT" \
+  GRAPHQL_URL="http://localhost:$BACKEND_PORT/graphql" \
+  npx --no-install playwright test --reporter=list --trace off) \
+  || die "シナリオが失敗しました。$RUNNER/test-results の error-context.md と動画を確認してください"
+
+[[ -s "$OUT/shots.jsonl" ]] || die "スクショが 1 枚もありません。シナリオで shot() を呼んでください"
+
+mapfile -t videos < <(find "$RUNNER/test-results" -name '*.webm' | sort)
+(( ${#videos[@]} == 1 )) || die "録画は 1 本の想定ですが ${#videos[@]} 本あります。テストを 1 つにまとめてください"
+cp "${videos[0]}" "$OUT/demo.webm"
+ffmpeg -loglevel error -y -i "$OUT/demo.webm" \
+  -vf "fps=12,scale=390:-1:flags=lanczos,split[a][b];[a]palettegen[p];[b][p]paletteuse" "$OUT/demo.gif"
+
+size=$(stat -c %s "$OUT/demo.gif")
+(( size < 10 * 1024 * 1024 )) || log "警告: GIF が ${size} bytes あります。シナリオの待ち時間を短くしてください"
+
+echo "$OUT" > "$STATE/latest"
+ls -1 "$OUT"
+echo "$OUT"
