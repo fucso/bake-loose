@@ -24,7 +24,7 @@ describe('TrialCard', () => {
     renderCard(baseTrial)
 
     expect(screen.getByText('加水率70%')).toBeInTheDocument()
-    expect(screen.getByText('進行中')).toBeInTheDocument()
+    expect(screen.getByText('記録中')).toBeInTheDocument()
   })
 
   it('name未設定の場合はフォールバックラベルを表示する', () => {

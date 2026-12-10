@@ -18,7 +18,7 @@ type Trial = {
 const UNNAMED_TRIAL_LABEL = "名称未設定の試行"
 
 const STATUS_LABELS: Record<TrialStatus, string> = {
-  IN_PROGRESS: "進行中",
+  IN_PROGRESS: "記録中",
   COMPLETED: "完了",
 }
 
