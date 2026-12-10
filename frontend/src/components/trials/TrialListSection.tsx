@@ -1,4 +1,4 @@
-import { useState } from "react"
+import { useMemo, useState } from "react"
 import { useQuery } from "urql"
 
 import { CreateTrialSheet } from "@/components/trials/CreateTrialSheet"
@@ -43,12 +43,15 @@ type TrialListSectionProps = {
  */
 const TrialListSection = ({ projectId }: TrialListSectionProps) => {
   const [isCreateSheetOpen, setIsCreateSheetOpen] = useState(false)
+  // 0件のときは結果から Trial 型を読み取れないため明示し、Trial の作成で一覧が自動再取得されるようにする
+  const context = useMemo(() => ({ additionalTypenames: ["Trial"] }), [])
   const [{ data, fetching, error }, reexecuteQuery] = useQuery<
     TrialsQueryData,
     TrialsQueryVariables
   >({
     query: TRIALS_QUERY,
     variables: { projectId },
+    context,
   })
 
   const refetchTrials = () => {
@@ -57,7 +60,10 @@ const TrialListSection = ({ projectId }: TrialListSectionProps) => {
 
   const handleCreated = () => {
     setIsCreateSheetOpen(false)
-    refetchTrials()
+    // 取得に失敗した一覧は cacheExchange の再取得対象にならないため、自分で取り直す
+    if (!data) {
+      refetchTrials()
+    }
   }
 
   const openCreateSheet = () => {
@@ -74,20 +80,20 @@ const TrialListSection = ({ projectId }: TrialListSectionProps) => {
       </div>
 
       <div className="mt-4">
-        {fetching && <LoadingSpinner message="読み込み中..." />}
+        {fetching && !trials && <LoadingSpinner message="読み込み中..." />}
 
-        {!fetching && error && (
+        {!fetching && !trials && error && (
           <ErrorState message="試行の取得に失敗しました" onRetry={refetchTrials} />
         )}
 
-        {!fetching && !error && trials && trials.length === 0 && (
+        {trials && trials.length === 0 && (
           <EmptyState
             message="まだ試行がありません"
             action={<Button onClick={openCreateSheet}>{CREATE_FIRST_TRIAL_LABEL}</Button>}
           />
         )}
 
-        {!fetching && !error && trials && trials.length > 0 && (
+        {trials && trials.length > 0 && (
           <ul className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {trials.map((trial) => (
               <li key={trial.id}>

@@ -1,12 +1,43 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
-import { Provider } from 'urql'
+import { cacheExchange, Client, Provider } from 'urql'
+import { pipe, tap } from 'wonka'
 import { describe, expect, it } from 'vitest'
 
-import { createMockClient, MockGraphQLError } from '../../../test/mocks/urql'
+import {
+  createMockClient,
+  createMockExchange,
+  MockGraphQLError,
+  type MockQueryResponses,
+} from '../../../test/mocks/urql'
 import { TrialListSection } from './TrialListSection'
 
-const renderSection = (client: ReturnType<typeof createMockClient>) => {
+/**
+ * アプリと同じ cacheExchange を挟み、ネットワークに届いた操作名を記録する Client を生成する。
+ * 呼び出しごとに `responses` を読み直すため、テスト中にレスポンスを差し替えられる。
+ */
+const createCachingClient = (responses: MockQueryResponses, sent: string[]) => {
+  const mockExchange = createMockExchange(responses)
+  return new Client({
+    url: 'http://mock.test/graphql',
+    exchanges: [
+      cacheExchange,
+      (input) => (ops$) =>
+        mockExchange(input)(
+          pipe(
+            ops$,
+            tap((operation) => {
+              if (operation.kind !== 'teardown') {
+                sent.push(operation.kind)
+              }
+            }),
+          ),
+        ),
+    ],
+  })
+}
+
+const renderSection = (client: Client) => {
   return render(
     <Provider value={client}>
       <MemoryRouter>
@@ -111,5 +142,88 @@ describe('TrialListSection', () => {
       expect(screen.queryByLabelText('試行名（任意）')).not.toBeInTheDocument()
     })
     expect(screen.getByText('加水率70%')).toBeInTheDocument()
+  })
+
+  it('作成に成功すると既存の一覧を表示したまま一度だけ再取得し、新しいTrialを反映する', async () => {
+    const sent: string[] = []
+    const responses: MockQueryResponses = {
+      TrialsByProject: {
+        trialsByProject: [
+          {
+            __typename: 'Trial',
+            id: 'trial-1',
+            name: '加水率70%',
+            status: 'IN_PROGRESS',
+            completedAt: null,
+          },
+        ],
+      },
+      CreateTrial: { createTrial: { __typename: 'Trial', id: 'trial-2' } },
+    }
+    renderSection(createCachingClient(responses, sent))
+
+    await waitFor(() => {
+      expect(screen.getByText('加水率70%')).toBeInTheDocument()
+    })
+    responses.TrialsByProject = {
+      trialsByProject: [
+        ...(responses.TrialsByProject as { trialsByProject: unknown[] }).trialsByProject,
+        { __typename: 'Trial', id: 'trial-2', name: '加水率72%', status: 'IN_PROGRESS', completedAt: null },
+      ],
+    }
+
+    fireEvent.click(screen.getByRole('button', { name: '+ 新しい試行' }))
+    fireEvent.click(await screen.findByRole('button', { name: '作成' }))
+
+    expect(await screen.findByText('加水率72%')).toBeInTheDocument()
+    expect(screen.queryByText('読み込み中...')).not.toBeInTheDocument()
+    expect(sent.filter((kind) => kind === 'query')).toHaveLength(2)
+  })
+
+  it('Trialが0件の状態から作成しても一覧に反映される', async () => {
+    const sent: string[] = []
+    const responses: MockQueryResponses = {
+      TrialsByProject: { trialsByProject: [] },
+      CreateTrial: { createTrial: { __typename: 'Trial', id: 'trial-1' } },
+    }
+    renderSection(createCachingClient(responses, sent))
+
+    await waitFor(() => {
+      expect(screen.getByText('まだ試行がありません')).toBeInTheDocument()
+    })
+    responses.TrialsByProject = {
+      trialsByProject: [
+        { __typename: 'Trial', id: 'trial-1', name: '加水率70%', status: 'IN_PROGRESS', completedAt: null },
+      ],
+    }
+
+    fireEvent.click(screen.getByRole('button', { name: '最初の試行を記録する' }))
+    fireEvent.click(await screen.findByRole('button', { name: '作成' }))
+
+    expect(await screen.findByText('加水率70%')).toBeInTheDocument()
+  })
+
+  it('一覧の取得に失敗した状態から作成すると一覧を取り直す', async () => {
+    const sent: string[] = []
+    const responses: MockQueryResponses = {
+      TrialsByProject: new MockGraphQLError('network error'),
+      CreateTrial: { createTrial: { __typename: 'Trial', id: 'trial-1' } },
+    }
+    renderSection(createCachingClient(responses, sent))
+
+    await waitFor(() => {
+      expect(screen.getByText('試行の取得に失敗しました')).toBeInTheDocument()
+    })
+    responses.TrialsByProject = {
+      trialsByProject: [
+        { __typename: 'Trial', id: 'trial-1', name: '加水率70%', status: 'IN_PROGRESS', completedAt: null },
+      ],
+    }
+
+    fireEvent.click(screen.getByRole('button', { name: '+ 新しい試行' }))
+    fireEvent.click(await screen.findByRole('button', { name: '作成' }))
+
+    expect(await screen.findByText('加水率70%')).toBeInTheDocument()
+    expect(screen.queryByText('試行の取得に失敗しました')).not.toBeInTheDocument()
   })
 })
