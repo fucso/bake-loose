@@ -28,6 +28,9 @@ const CREATE_TRIAL_MUTATION = `
   }
 `
 
+/** 試行名の最大文字数（backend の trial_name_validator と同じ上限） */
+const MAX_TRIAL_NAME_LENGTH = 100
+
 /** 作成の失敗理由が GraphQL エラーとして得られなかった場合に表示する汎用メッセージ */
 const FALLBACK_ERROR_MESSAGE = "試行の作成に失敗しました"
 
@@ -128,6 +131,7 @@ const CreateTrialSheet = ({
             <input
               autoFocus
               value={name}
+              maxLength={MAX_TRIAL_NAME_LENGTH}
               onChange={(event) => setName(event.target.value)}
               disabled={fetching}
               className="rounded-md border border-input bg-background px-3 py-1.5 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-50"
@@ -143,7 +147,11 @@ const CreateTrialSheet = ({
               className="resize-none rounded-md border border-input bg-background px-3 py-1.5 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-50"
             />
           </label>
-          {errorMessage && <p className="text-sm text-destructive">{errorMessage}</p>}
+          {errorMessage && (
+            <p role="alert" className="text-sm text-destructive">
+              {errorMessage}
+            </p>
+          )}
           <div className="mt-2 flex justify-end gap-2">
             <DialogClose
               type="button"

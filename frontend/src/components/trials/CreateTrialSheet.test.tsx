@@ -155,9 +155,9 @@ describe('CreateTrialSheet', () => {
 
     fireEvent.click(screen.getByRole('button', { name: '作成' }))
 
-    expect(
-      await screen.findByText('指定されたプロジェクトが見つかりません'),
-    ).toBeInTheDocument()
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      '指定されたプロジェクトが見つかりません',
+    )
     expect(onCreated).not.toHaveBeenCalled()
   })
 
@@ -216,6 +216,12 @@ describe('CreateTrialSheet', () => {
     expect(
       screen.queryByText('指定されたプロジェクトが見つかりません'),
     ).not.toBeInTheDocument()
+  })
+
+  it('試行名はバックエンドの上限である100文字までしか入力できない', () => {
+    renderSheet(createMockClient(CREATE_TRIAL_SUCCESS))
+
+    expect(screen.getByLabelText('試行名（任意）')).toHaveAttribute('maxLength', '100')
   })
 
   it('キャンセルボタンでonOpenChangeがfalseで呼ばれる', () => {
