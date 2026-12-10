@@ -42,7 +42,6 @@ type TrialCardProps = {
  * 本コンポーネントはリンクの提供までを担う。
  */
 const TrialCard = ({ trial, projectId, className }: TrialCardProps) => {
-  const completedAt = trial.completedAt ? formatDateTime(trial.completedAt) : null
 
   return (
     <Link
@@ -66,7 +65,9 @@ const TrialCard = ({ trial, projectId, className }: TrialCardProps) => {
           {STATUS_LABELS[trial.status]}
         </span>
       </div>
-      {completedAt && <span className="text-xs text-muted-foreground">完了 {completedAt}</span>}
+      {trial.completedAt && (
+        <span className="text-xs text-muted-foreground">完了 {formatDateTime(trial.completedAt)}</span>
+      )}
     </Link>
   )
 }

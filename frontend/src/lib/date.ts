@@ -18,12 +18,12 @@ const DATE_TIME_FORMATTER = new Intl.DateTimeFormat("ja-JP", {
  * ISO 8601 日時文字列を `2026/03/01 09:30` 形式（JST）に整形する。
  *
  * @param value ISO 8601 形式の日時文字列
- * @returns 整形済みの文字列。パースできない値の場合は `null`
+ * @returns 整形済みの文字列。パースできない値の場合は情報を失わないよう元の文字列
  */
-export const formatDateTime = (value: string): string | null => {
+export const formatDateTime = (value: string): string => {
   const date = new Date(value)
   if (Number.isNaN(date.getTime())) {
-    return null
+    return value
   }
   return DATE_TIME_FORMATTER.format(date)
 }

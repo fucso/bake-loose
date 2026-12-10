@@ -11,7 +11,7 @@ describe('formatDateTime', () => {
     expect(formatDateTime('2026-03-01T00:30:00Z')).toBe('2026/03/01 09:30')
   })
 
-  it('パースできない文字列の場合はnullを返す', () => {
-    expect(formatDateTime('not-a-date')).toBeNull()
+  it('パースできない文字列の場合は元の文字列を返す', () => {
+    expect(formatDateTime('not-a-date')).toBe('not-a-date')
   })
 })
