@@ -14,7 +14,7 @@
 - テストは 1 つだけ書く。録画は 1 テストにつき 1 本できる。
 - 撮影は `shot(page, "01-xxx", "キャプション")` で行う。キャプションは PR に表示されるので日本語で短く書く。
 - 要素は画面に見える文言で探す（`getByRole`、`getByLabel`、`getByText`）。同じ文言が複数あると strict mode で失敗するので、`getByRole("dialog")` などで範囲を絞る。
-- 前提データは `gql(request, ...)` で backend に直接投入する。DB は `start-app.sh` のたびに作り直されるので、名前の一意制約は気にしなくてよい。
+- 前提データは `gql(request, ...)` で backend に直接投入する。`record.sh` が実行のたびに全テーブルを空にするので、名前の一意制約は気にしなくてよい。
 - 文字入力は `pressSequentially(..., { delay: 60 })`、画面の切り替わりの後は `pause(page)` を入れる。録画を見る人が追えるようにするため。
 - import は `./helpers.ts` と拡張子まで書く（ランナーは ES モジュール）。`__dirname` は使えないので、必要なら `import.meta.dirname` を使う。
 

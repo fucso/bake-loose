@@ -4,7 +4,7 @@ import { expect, test } from "@playwright/test"
 import { gql, pause, shot } from "./helpers.ts"
 
 test("screencast", async ({ page, request }) => {
-  // 前提データ: DB は start-app.sh が毎回作り直すので、名前の重複は気にしなくてよい
+  // 前提データ: record.sh が実行のたびに DB を空にするので、名前の重複は気にしなくてよい
   const { createProject } = await gql<{ createProject: { id: string } }>(
     request,
     `mutation($input: CreateProjectInput!) { createProject(input: $input) { id } }`,

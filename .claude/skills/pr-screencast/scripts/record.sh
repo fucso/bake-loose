@@ -10,6 +10,13 @@ OUT="$STATE/out/$(date -u +%Y%m%dT%H%M%SZ)-${SHA:0:7}"
 mkdir -p "$OUT"
 rm -rf "$RUNNER/test-results"
 
+# 撮り直しのたびに前回の撮影データを消し、シナリオが毎回同じ前提から始まるようにする
+log "DB の全テーブルを空にする"
+psql -q -v ON_ERROR_STOP=1 "$DATABASE_URL" -c "DO \$\$ DECLARE t text; BEGIN
+  SELECT string_agg(format('%I.%I', schemaname, tablename), ', ') INTO t FROM pg_tables WHERE schemaname = 'public';
+  IF t IS NOT NULL THEN EXECUTE 'TRUNCATE ' || t || ' RESTART IDENTITY CASCADE'; END IF;
+END \$\$"
+
 log "シナリオを実行（出力: $OUT）"
 (cd "$RUNNER" && SCREENCAST_OUT="$OUT" BASE_URL="http://localhost:$FRONTEND_PORT" \
   GRAPHQL_URL="http://localhost:$BACKEND_PORT/graphql" \
