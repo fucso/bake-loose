@@ -51,7 +51,7 @@ async fn test_add_step_returns_error_when_trial_completed(pool: PgPool) {
 
     assert_eq!(response.errors.len(), 1);
     let error = &response.errors[0];
-    assert_eq!(error.message, "完了済みのTrialにはStepを追加できません");
+    assert_eq!(error.message, "Trialは既に完了しています");
     assert_eq!(
         error.extensions.as_ref().unwrap().get("code"),
         Some(&async_graphql::Value::from("VALIDATION_ERROR"))

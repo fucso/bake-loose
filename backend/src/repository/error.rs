@@ -10,7 +10,7 @@
 
 use crate::ports::error::RepositoryError;
 use crate::repository::naming_conventions::{
-    strip_index_prefix, strip_table_prefix, strip_table_prefix_opt, strip_unique_suffix,
+    strip_index_suffix, strip_table_prefix, strip_table_prefix_opt, strip_unique_suffix,
     FOREIGN_KEY_COLUMN_SUFFIX, FOREIGN_KEY_SUFFIX, PRIMARY_KEY_SUFFIX,
 };
 
@@ -53,7 +53,7 @@ pub fn map_sqlx_error(error: sqlx::Error, entity: &str) -> RepositoryError {
 /// 一意制約名から違反したフィールド名を導く
 ///
 /// 例: `steps_trial_id_position_key` (entity: step) -> `trial_id_position`
-///     `idx_projects_name` (entity: project) -> `name`
+///     `projects_name_idx` (entity: project) -> `name`
 ///     `projects_pkey` -> `id`
 ///
 /// 既知のパターンに当てはまらない場合は制約名をそのまま返す。
@@ -67,9 +67,15 @@ fn conflict_field(constraint: Option<&str>, entity: &str) -> String {
         return "id".to_string();
     }
 
-    let field = strip_index_prefix(constraint);
-    let field = strip_table_prefix(field, entity);
-    let field = strip_unique_suffix(field);
+    let field = strip_table_prefix(constraint, entity);
+    // 一意制約（`_key`）と一意インデックス（`_idx`）の接尾辞は、どちらか一方だけを取り除く。
+    // 続けて取り除くと `sort_idx` のように `_idx` で終わる列名まで削ってしまう
+    let without_unique = strip_unique_suffix(field);
+    let field = if without_unique.len() < field.len() {
+        without_unique
+    } else {
+        strip_index_suffix(field)
+    };
 
     if field.is_empty() {
         constraint.to_string()
@@ -201,7 +207,7 @@ mod tests {
 
     #[test]
     fn test_unique_violation_on_unique_index_maps_to_conflict() {
-        let error = db_error(UNIQUE_VIOLATION, Some("idx_projects_name"));
+        let error = db_error(UNIQUE_VIOLATION, Some("projects_name_idx"));
 
         assert_eq!(
             map_sqlx_error(error, "project"),
@@ -210,6 +216,23 @@ mod tests {
                 field: "name".to_string(),
             }
         );
+    }
+
+    /// 列名が `_idx` で終わる場合も、接尾辞は 1 つだけ取り除く
+    #[test]
+    fn test_unique_violation_keeps_column_name_ending_with_idx() {
+        for constraint in ["widgets_sort_idx_key", "widgets_sort_idx_idx"] {
+            let error = db_error(UNIQUE_VIOLATION, Some(constraint));
+
+            assert_eq!(
+                map_sqlx_error(error, "widget"),
+                RepositoryError::Conflict {
+                    entity: "widget".to_string(),
+                    field: "sort_idx".to_string(),
+                },
+                "{constraint}"
+            );
+        }
     }
 
     #[test]
