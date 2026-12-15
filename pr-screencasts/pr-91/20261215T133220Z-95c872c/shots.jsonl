@@ -1,0 +1,6 @@
+{"file":"01-empty.png","caption":"工程 0 件（追加操作あり）"}
+{"file":"02-add.png","caption":"工程を追加するモーダル"}
+{"file":"03-timeline.png","caption":"2 件追加した直後（未完了の工程に操作）"}
+{"file":"04-complete.png","caption":"1 件目を完了（次の工程が記録中に）"}
+{"file":"05-edit.png","caption":"工程を編集するモーダル"}
+{"file":"06-edited.png","caption":"編集後のタイムライン"}
