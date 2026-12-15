@@ -24,7 +24,7 @@ if [[ "$(node -p "try{require('$RUNNER/node_modules/@playwright/test/package.jso
   printf '{ "name": "pr-screencast-runner", "private": true, "type": "module" }\n' > "$RUNNER/package.json"
   npm install --silent --no-audit --no-fund --prefix "$RUNNER" "@playwright/test@$PW_VERSION" >&2
 fi
-cp "$SKILL_DIR/templates/playwright.config.ts" "$SKILL_DIR/templates/helpers.ts" "$RUNNER/"
+cp "$SKILL_DIR/templates/playwright.config.ts" "$SKILL_DIR/templates/helpers.ts" "$SKILL_DIR/templates/seed.ts" "$RUNNER/"
 if [[ ! -f "$RUNNER/screencast.spec.ts" ]]; then
   cp "$SKILL_DIR/templates/screencast.spec.ts" "$RUNNER/"
 fi

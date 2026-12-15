@@ -10,7 +10,11 @@ export default defineConfig({
   outputDir: "test-results",
   timeout: 120_000,
   workers: 1,
+  // 要素が見つからないときに全体の時間切れ（120 秒）まで待たず、すぐ失敗させる
+  expect: { timeout: 10_000 },
   use: {
+    actionTimeout: 10_000,
+    navigationTimeout: 30_000,
     baseURL: process.env.BASE_URL,
     viewport,
     deviceScaleFactor: 2,

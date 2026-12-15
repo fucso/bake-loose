@@ -1,18 +1,15 @@
 // PR ごとに書き換えるシナリオ。PR #86（Trial 一覧と作成シート）を撮った例を雛形にしている。
 // テストは 1 つだけにする（録画が 1 本になるように）。
 import { expect, test } from "@playwright/test"
-import { gql, pause, shot } from "./helpers.ts"
+import { pause, shot } from "./helpers.ts"
+import { createProject } from "./seed.ts"
 
 test("screencast", async ({ page, request }) => {
   // 前提データ: record.sh が実行のたびに DB を空にするので、名前の重複は気にしなくてよい
-  const { createProject } = await gql<{ createProject: { id: string } }>(
-    request,
-    `mutation($input: CreateProjectInput!) { createProject(input: $input) { id } }`,
-    { input: { name: "ナポリピッツァ" } },
-  )
+  const projectId = await createProject(request, "ナポリピッツァ")
 
   // 1. 変更前の状態
-  await page.goto(`/projects/${createProject.id}`)
+  await page.goto(`/projects/${projectId}`)
   await expect(page.getByRole("button", { name: "最初の試行を記録する" })).toBeVisible()
   await pause(page, 800)
   await shot(page, "01-empty", "初期状態（0 件）")

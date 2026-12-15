@@ -28,8 +28,11 @@ else
   git -C "$REPO_ROOT" worktree add -q --orphan -b "$TMP_BRANCH" "$WT"
 fi
 
+# 公開するのはシナリオで撮ったスクショと録画だけ（確認用の contact-sheet.png などは含めない）
+mapfile -t FILES < <(jq -r .file "$OUT/shots.jsonl")
+FILES+=(demo.gif)
 mkdir -p "$WT/$DEST"
-cp "$OUT"/*.png "$OUT/demo.gif" "$OUT/shots.jsonl" "$WT/$DEST/"
+for f in "${FILES[@]}" shots.jsonl; do cp "$OUT/$f" "$WT/$DEST/"; done
 git -C "$WT" add "$DEST"
 git -C "$WT" commit -q -m "pr-screencast: PR #$PR $(basename "$OUT")"
 
@@ -42,8 +45,8 @@ for attempt in 1 2 3; do
 done
 
 BASE="https://raw.githubusercontent.com/$REPO/$ASSETS_BRANCH/$DEST"
-for f in "$OUT"/*.png "$OUT/demo.gif"; do
-  url="$BASE/$(basename "$f")"
+for f in "${FILES[@]}"; do
+  url="$BASE/$f"
   for _ in $(seq 10); do curl -sfo /dev/null "$url" && continue 2; sleep 3; done
   die "$url を取得できません"
 done

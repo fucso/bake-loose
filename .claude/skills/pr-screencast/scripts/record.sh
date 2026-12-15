@@ -31,9 +31,23 @@ cp "${videos[0]}" "$OUT/demo.webm"
 ffmpeg -loglevel error -y -i "$OUT/demo.webm" \
   -vf "fps=12,scale=390:-1:flags=lanczos,split[a][b];[a]palettegen[p];[b][p]paletteuse" "$OUT/demo.gif"
 
+# 手順 6 の確認用に、スクショを撮影順に横 1 列に並べた一覧画像を作る（公開はしない）
+mapfile -t shots < <(jq -r .file "$OUT/shots.jsonl")
+inputs=(); filters=""; labels=""
+for i in "${!shots[@]}"; do
+  inputs+=(-i "$OUT/${shots[$i]}")
+  filters+="[$i]scale=300:-1[v$i];"; labels+="[v$i]"
+done
+if (( ${#shots[@]} == 1 )); then
+  ffmpeg -loglevel error -y "${inputs[@]}" -vf "scale=300:-1" "$OUT/contact-sheet.png"
+else
+  ffmpeg -loglevel error -y "${inputs[@]}" -filter_complex "${filters}${labels}hstack=${#shots[@]}" "$OUT/contact-sheet.png"
+fi
+
 size=$(stat -c %s "$OUT/demo.gif")
 (( size < 10 * 1024 * 1024 )) || log "警告: GIF が ${size} bytes あります。シナリオの待ち時間を短くしてください"
 
 echo "$OUT" > "$STATE/latest"
 ls -1 "$OUT"
+echo "確認用の一覧画像: $OUT/contact-sheet.png" >&2
 echo "$OUT"
