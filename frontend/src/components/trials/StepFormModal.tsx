@@ -2,14 +2,12 @@ import { useState, type FormEvent } from "react"
 
 import { Button, buttonVariants } from "@/components/ui/button"
 import { Dialog, DialogClose, DialogPopup, DialogTitle } from "@/components/ui/dialog"
+import { Input } from "@/components/ui/input"
 import { fromDateTimeLocalValue, toDateTimeLocalValue } from "@/lib/datetime"
 import { cn } from "@/lib/utils"
 
 /** バックエンドの工程名の上限（step_name_validator.rs）。入力し切ってから送信で弾かれないよう入力段階で抑える */
 const STEP_NAME_MAX_LENGTH = 100
-
-const inputClassName =
-  "rounded-md border border-input bg-background px-3 py-1.5 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-50"
 
 /** 工程の入力値。`startedAt` は JST オフセット付き ISO 8601 文字列、未設定は null */
 type StepFormValues = {
@@ -106,24 +104,22 @@ const StepFormModal = ({
         <form onSubmit={handleSubmit} className="mt-4 flex flex-col gap-3">
           <label className="flex flex-col gap-1 text-sm">
             <span>工程名</span>
-            <input
+            <Input
               autoFocus
               value={name}
               maxLength={STEP_NAME_MAX_LENGTH}
               onChange={(event) => setName(event.target.value)}
               disabled={submitting}
-              className={inputClassName}
             />
           </label>
 
           <label className="flex flex-col gap-1 text-sm">
             <span>開始日時</span>
-            <input
+            <Input
               type="datetime-local"
               value={startedAt}
               onChange={(event) => setStartedAt(event.target.value)}
               disabled={submitting}
-              className={inputClassName}
             />
           </label>
           {/* ラベルの読み上げに補足文が混ざらないよう、注記は label の外に置く */}

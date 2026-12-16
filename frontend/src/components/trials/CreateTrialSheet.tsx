@@ -2,7 +2,9 @@ import { useState, type FormEvent } from "react"
 import { useMutation } from "urql"
 
 import { Button, buttonVariants } from "@/components/ui/button"
-import { Dialog, DialogClose, DialogPopup, DialogTitle } from "@/components/ui/dialog"
+import { Dialog, DialogClose, DialogSheetPopup, DialogTitle } from "@/components/ui/dialog"
+import { Input } from "@/components/ui/input"
+import { inputClassName } from "@/components/ui/input-class"
 import { toUserFacingErrorMessage } from "@/lib/graphql-error"
 import { cn } from "@/lib/utils"
 
@@ -34,18 +36,6 @@ const MAX_TRIAL_NAME_LENGTH = 100
 
 /** 作成の失敗理由が GraphQL エラーとして得られなかった場合に表示する汎用メッセージ */
 const FALLBACK_ERROR_MESSAGE = "試行の作成に失敗しました"
-
-/**
- * 画面下部からせり上がるボトムシートとして表示するための DialogPopup 上書きクラス。
- *
- * 調理中の片手操作を想定し、モーダル中央配置ではなく親指の届く下端に寄せる。
- * iOS のホームインジケーターに被らないよう下部の safe-area 分を追加で確保する。
- */
-const BOTTOM_SHEET_CLASSES = cn(
-  "top-auto bottom-0 w-full max-w-md translate-y-0 rounded-t-2xl rounded-b-none",
-  "pb-[calc(1.5rem+env(safe-area-inset-bottom))]",
-  "transition-transform duration-200 data-[ending-style]:translate-y-full data-[starting-style]:translate-y-full"
-)
 
 type CreateTrialSheetProps = {
   /** 作成する Trial が属するプロジェクトID */
@@ -121,18 +111,18 @@ const CreateTrialSheet = ({
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogPopup className={BOTTOM_SHEET_CLASSES}>
+      {/* 調理中の片手操作を想定し、親指の届く画面下端から開くシートにする */}
+      <DialogSheetPopup>
         <DialogTitle>新しい試行</DialogTitle>
-        <form onSubmit={handleSubmit} className="mt-4 flex flex-col gap-3">
+        <form onSubmit={handleSubmit} className="flex flex-col gap-3">
           <label className="flex flex-col gap-1 text-sm">
             <span>試行名（任意）</span>
-            <input
+            <Input
               autoFocus
               value={name}
               maxLength={MAX_TRIAL_NAME_LENGTH}
               onChange={(event) => setName(event.target.value)}
               disabled={fetching}
-              className="rounded-md border border-input bg-background px-3 py-1.5 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-50"
             />
           </label>
           <label className="flex flex-col gap-1 text-sm">
@@ -142,7 +132,7 @@ const CreateTrialSheet = ({
               value={memo}
               onChange={(event) => setMemo(event.target.value)}
               disabled={fetching}
-              className="resize-none rounded-md border border-input bg-background px-3 py-1.5 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-50"
+              className={cn(inputClassName, "resize-none")}
             />
           </label>
           {errorMessage && (
@@ -163,7 +153,7 @@ const CreateTrialSheet = ({
             </Button>
           </div>
         </form>
-      </DialogPopup>
+      </DialogSheetPopup>
     </Dialog>
   )
 }

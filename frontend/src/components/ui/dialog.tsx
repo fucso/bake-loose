@@ -47,6 +47,9 @@ const DialogPopup = ({
  *
  * モバイルで片手操作する入力フォーム向けに、親指の届く下端に寄せて表示する。
  * 入力項目が増えても画面を覆い尽くさないよう高さを制限し、内側でスクロールさせる。
+ * iOS のホームインジケーターに被らないよう、下部には safe-area 分の余白を追加で確保する。
+ *
+ * ボトムシートはこの1種類に限る。`DialogPopup` をクラス上書きでシートにしない。
  */
 const DialogSheetPopup = ({
   className,
@@ -59,7 +62,7 @@ const DialogSheetPopup = ({
       <DialogPrimitive.Popup
         data-slot="dialog-sheet-popup"
         className={cn(
-          "fixed inset-x-0 bottom-0 z-50 mx-auto flex max-h-[85dvh] w-full max-w-md flex-col gap-4 overflow-y-auto rounded-t-xl border border-border bg-popover p-4 text-popover-foreground shadow-lg outline-none transition-transform data-[ending-style]:translate-y-full data-[starting-style]:translate-y-full",
+          "fixed inset-x-0 bottom-0 z-50 mx-auto flex max-h-[85dvh] w-full max-w-md flex-col gap-4 overflow-y-auto rounded-t-xl border border-border bg-popover p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] text-popover-foreground shadow-lg outline-none transition-transform data-[ending-style]:translate-y-full data-[starting-style]:translate-y-full",
           className
         )}
         {...props}

@@ -3,7 +3,8 @@ import { useMutation } from "urql"
 
 import { Button, buttonVariants } from "@/components/ui/button"
 import { Dialog, DialogClose, DialogSheetPopup, DialogTitle } from "@/components/ui/dialog"
-import { Input, inputClassName } from "@/components/ui/input"
+import { Input } from "@/components/ui/input"
+import { inputClassName } from "@/components/ui/input-class"
 import { toUserFacingErrorMessage } from "@/lib/graphql-error"
 import {
   buildParameterContent,
