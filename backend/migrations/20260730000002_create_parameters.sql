@@ -10,4 +10,4 @@ CREATE TABLE parameters (
 );
 
 -- ステップ別の Parameter 一覧取得・カスケード削除用インデックス
-CREATE INDEX idx_parameters_step_id ON parameters(step_id);
+CREATE INDEX ON parameters(step_id);
