@@ -1,6 +1,6 @@
-import { CombinedError, Client, type Exchange } from 'urql'
+import { CombinedError, Client, type Exchange, type Operation } from 'urql'
 import { Kind, type DocumentNode, type OperationDefinitionNode } from 'graphql'
-import { map, pipe } from 'wonka'
+import { delay, map, pipe } from 'wonka'
 
 /**
  * `MockGraphQLError` をレスポンスとして登録すると、対応するクエリ/ミューテーションは
@@ -72,4 +72,39 @@ export const createMockClient = (responses: MockQueryResponses): Client => {
     url: 'http://mock.test/graphql',
     exchanges: [createMockExchange(responses)],
   })
+}
+
+/** `createHandlerClient` のハンドラが返す結果。`error` を指定するとデータの代わりにエラーを返す */
+export type MockHandlerResult = { data?: unknown; error?: CombinedError }
+
+/**
+ * オペレーションごとに結果をコードで決められる urql Client を生成する。
+ *
+ * `createMockClient` は名前ごとの固定レスポンスしか返せず、常に同期的に解決する。
+ * 次のようなテストで使う。
+ * - 呼び出し回数や変数に応じて結果を変えたい（再取得だけ失敗させる、id ごとに返す Trial を変える）
+ * - `delayMs` を指定して非同期に解決させ、`fetching` 状態を描画させたい
+ */
+export const createHandlerClient = (
+  handler: (operation: Operation, name: string | undefined) => MockHandlerResult,
+  { delayMs }: { delayMs?: number } = {},
+): Client => {
+  const exchange: Exchange = () => (ops$) => {
+    const results$ = pipe(
+      ops$,
+      map((operation) => {
+        const { data, error } = handler(operation, getOperationName(operation.query))
+        return {
+          operation,
+          data: error ? undefined : data,
+          error,
+          extensions: undefined,
+          hasNext: false,
+          stale: false,
+        }
+      }),
+    )
+    return delayMs === undefined ? results$ : pipe(results$, delay(delayMs))
+  }
+  return new Client({ url: 'http://mock.test/graphql', exchanges: [exchange] })
 }
