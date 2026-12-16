@@ -7,8 +7,6 @@ import { formatDateTime } from "@/lib/datetime"
 import { toUserFacingErrorMessage } from "@/lib/graphql-error"
 import { FALLBACK_TRIAL_NAME, type Trial, type TrialStatus } from "@/lib/trial"
 
-/** name は任意項目のため、未設定時に表示するフォールバック */
-
 type UpdateTrialData = {
   updateTrial: {
     id: string
