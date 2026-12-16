@@ -24,7 +24,7 @@ use crate::ports::trial_repository::TrialRepository;
 /// `uow.project_repository().save(&project).await?` のようにリポジトリを直接呼ぶ形は禁止。
 /// リポジトリはトランザクションの `Arc` を clone して保持するため、一時値が生存したまま
 /// `rollback()` を呼ぶと `Arc::try_unwrap` が失敗し、明示的な `ROLLBACK` が発行されない。
-/// 理由と詳細は `.claude/rules/backend/use-case.md` を参照。
+/// 詳細は `.claude/rules/backend/use-case.md` の「トランザクション」を参照。
 ///
 /// 読み取り専用の場合は `begin()` を呼び出す必要はない。
 ///

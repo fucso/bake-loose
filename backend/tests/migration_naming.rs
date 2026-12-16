@@ -1,12 +1,12 @@
 //! マイグレーション SQL の命名規約検査
 //!
 //! `backend/migrations/*.sql` を `pg_query`（PostgreSQL 本体のパーサー）で静的に解析し、
-//! DB スキーマ命名規約（`.claude/rules/backend/repository.md`「スキーマ命名規約」）、
-//! すなわち「スキーマオブジェクトの名前を一切明示しない」に従っているかを検査する。
+//! DB スキーマ命名規約「スキーマオブジェクトの名前を一切明示せず PostgreSQL のデフォルト名を使う」に
+//! 従っているかを検査する。
 //! マイグレーションの検査自体は DB に接続しない（テストケースの準拠 SQL がデフォルト名を生むかの確認だけ、
 //! `#[sqlx::test]` の使い捨て DB を使う）。
 //!
-//! 各ルール（R1〜R4）の内容は `AGENTS.md` 4章「命名規約の静的検査」を参照。
+//! 各ルール（R1〜R4）の内容は、このファイルの各検査のコメントと違反メッセージを参照。
 
 use std::fmt;
 use std::fs;
@@ -32,6 +32,10 @@ enum Rule {
     /// R2: 名前を引き継ぐ構文の禁止
     InheritedName,
     /// R3: 静的に判定できない SQL の禁止
+    ///
+    /// 関数・プロシージャを使わない方針ではない。本体を静的に検査する手段が無く、必要なものも
+    /// 現状無いため禁止している。必要になったら、定義は許可して `CALL` や呼び出しだけを禁止する
+    /// などの形に緩めてよい（`parse_plpgsql` はトリガー関数の解析に失敗するため、本体の解析には頼れない）。
     Unanalyzable,
     /// R4: リネーム禁止
     Rename,
@@ -271,8 +275,12 @@ fn statement_hits(stmt: &Stmt, node: &NodeEnum, out: &mut Vec<Hit>) {
         NodeEnum::CreateFunctionStmt(f) => out.push((
             Rule::Unanalyzable,
             format!(
-                "{} は本体が文字列のため静的に判定できない（現状不要なため禁止。AGENTS.md 4章を参照）",
-                if f.is_procedure { "CREATE PROCEDURE" } else { "CREATE FUNCTION" }
+                "{} は本体が文字列のため静的に判定できない（現状不要なため禁止）",
+                if f.is_procedure {
+                    "CREATE PROCEDURE"
+                } else {
+                    "CREATE FUNCTION"
+                }
             ),
             stmt.start(),
         )),

@@ -4,7 +4,7 @@
 //! **このプロジェクトが定めたスキーマ命名規約** を Rust 側の定数・ヘルパーとして表現する。
 //! `backend/migrations/` の SQL では **名前は一切明示せず PostgreSQL のデフォルト名を使う**。
 //!
-//! 規約の本文は `.claude/rules/backend/repository.md` の「スキーマ命名規約」を参照。
+//! 規約は `backend/tests/migration_naming.rs` が `cargo test` で検査する。
 //!
 //! # 規約の要点
 //!
