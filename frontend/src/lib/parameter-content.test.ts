@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest'
 
-import { buildParameterContent, createEmptyFormState, toFormState } from './parameter-content'
+import {
+  buildParameterContent,
+  createEmptyFormState,
+  isEditableParameter,
+  toFormState,
+} from './parameter-content'
 import type { ParameterFormState } from './parameter-content'
 import type { Parameter } from './trial'
 
@@ -56,6 +61,8 @@ describe('buildParameterContent', () => {
       ['数値でない', 'たくさん'],
       ['16進表記', '0x10'],
       ['2進表記', '0b11'],
+      ['指数表記', '1e3'],
+      ['位置が不正な桁区切り', '1,5'],
     ])('数量が%sの場合はエラーを返す', (_case, amount) => {
       const result = buildParameterContent(
         formWith({ key: '強力粉', valueKind: 'quantity', amount, unit: 'g' }),
@@ -64,6 +71,26 @@ describe('buildParameterContent', () => {
       expect(result).toEqual({
         ok: false,
         message: '数量には0より大きい数値を入力してください',
+      })
+    })
+
+    it.each([
+      ['全角数字', '３００', 300],
+      ['全角の小数点', '１２．５', 12.5],
+      ['桁区切り', '1,000', 1000],
+      ['全角の桁区切り', '１，０００．５', 1000.5],
+    ])('数量の%sを数値として受け付ける', (_case, amount, expected) => {
+      const result = buildParameterContent(
+        formWith({ key: '強力粉', valueKind: 'quantity', amount, unit: 'g' }),
+      )
+
+      expect(result).toEqual({
+        ok: true,
+        content: {
+          type: 'key_value',
+          key: '強力粉',
+          value: { type: 'quantity', amount: expected, unit: 'g' },
+        },
       })
     })
 
@@ -143,6 +170,7 @@ describe('buildParameterContent', () => {
       ['未入力', ''],
       ['負の値', '-1'],
       ['数値でない', 'しばらく'],
+      ['0に丸められる指数表記', '1e-400'],
     ])('時間が%sの場合はエラーを返す', (_case, time) => {
       const result = buildParameterContent(
         formWith({ parameterType: 'DURATION', time, note: '一次発酵' }),
@@ -258,6 +286,26 @@ describe('toFormState', () => {
     expect(toFormState(parameter)).toMatchObject(expected)
   })
 
+  it('値の種類が未知のKeyValueは、未定義の値を持たない空のフォームにする', () => {
+    const parameter = {
+      id: 'p1',
+      parameterType: 'KEY_VALUE',
+      content: { type: 'key_value', key: '温度', value: { type: 'range', min: 25, max: 28 } },
+    } as unknown as Parameter
+
+    expect(toFormState(parameter)).toEqual(createEmptyFormState())
+  })
+
+  it('指数表記になる値は、展開した10進表記で初期表示する', () => {
+    const parameter: Parameter = {
+      id: 'p1',
+      parameterType: 'KEY_VALUE',
+      content: { type: 'key_value', key: '微量', value: { type: 'quantity', amount: 1e-7, unit: 'g' } },
+    }
+
+    expect(toFormState(parameter).amount).toBe('0.0000001')
+  })
+
   it('変換した状態はそのまま元のcontentへ戻せる', () => {
     const parameter: Parameter = {
       id: 'p1',
@@ -271,3 +319,59 @@ describe('toFormState', () => {
     })
   })
 })
+
+describe('isEditableParameter', () => {
+  it.each<[string, Parameter]>([
+    [
+      '既知の値の種類のKeyValue',
+      {
+        id: 'p1',
+        parameterType: 'KEY_VALUE',
+        content: { type: 'key_value', key: '強力粉', value: { type: 'quantity', amount: 300, unit: 'g' } },
+      },
+    ],
+    [
+      '既知の単位の経過時間',
+      {
+        id: 'p2',
+        parameterType: 'DURATION',
+        content: { type: 'duration', duration: { value: 90, unit: 'minute' }, note: '一次発酵' },
+      },
+    ],
+    ['自由記述', { id: 'p3', parameterType: 'TEXT', content: { type: 'text', value: 'メモ' } }],
+  ])('%sは編集できる', (_case, parameter) => {
+    expect(isEditableParameter(parameter)).toBe(true)
+  })
+
+  // バックエンドの追加がフロントの型より先に届いた場合を、型を外して再現する
+  it.each<[string, unknown]>([
+    [
+      '未知の値の種類のKeyValue',
+      {
+        id: 'p1',
+        parameterType: 'KEY_VALUE',
+        content: { type: 'key_value', key: '温度', value: { type: 'range', min: 25, max: 28 } },
+      },
+    ],
+    [
+      '未知の単位の経過時間',
+      {
+        id: 'p2',
+        parameterType: 'DURATION',
+        content: { type: 'duration', duration: { value: 1, unit: 'week' }, note: '熟成' },
+      },
+    ],
+    [
+      '未知の単位の時間マーカー',
+      {
+        id: 'p3',
+        parameterType: 'TIME_MARKER',
+        content: { type: 'time_marker', at: { value: 1, unit: 'week' }, note: '熟成開始から' },
+      },
+    ],
+    ['未知の種別', { id: 'p4', parameterType: 'TEMPERATURE', content: { type: 'temperature' } }],
+  ])('%sは編集できない', (_case, parameter) => {
+    expect(isEditableParameter(parameter as Parameter)).toBe(false)
+  })
+})
+

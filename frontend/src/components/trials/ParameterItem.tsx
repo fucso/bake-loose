@@ -17,13 +17,13 @@ type ParameterItemProps = {
  * パラメーター1件を「ラベル: 値」の1行で表示する。
  *
  * 1画面に多数のパラメーターが並ぶため、種別によらず高さを揃えて
- * 縦方向のスクロール量を抑える。
+ * 縦方向のスクロール量を抑える。値が複数行に折り返してもラベルが行の先頭に並ぶよう上端で揃える。
  */
 const ParameterItem = ({ parameter, actions }: ParameterItemProps) => {
   const { label, value } = formatParameter(parameter)
 
   return (
-    <li data-slot="parameter-item" className="flex items-center gap-2 py-1 text-sm">
+    <li data-slot="parameter-item" className="flex items-start gap-2 py-1 text-sm">
       {label !== null && (
         <span className="max-w-[40%] shrink-0 break-words text-muted-foreground">{label}</span>
       )}

@@ -85,7 +85,8 @@ export type RecordedOperation = {
  * `createMockClient` と同じレスポンスを返しつつ、送信された操作名と変数を記録する Client を生成する。
  *
  * 画面の入力内容がミューテーションの変数へ正しく組み立てられているかを検証したいときに使う。
- * `operations` は呼び出し順に追記される。
+ * `operations` は呼び出し順に追記される。urql が query の破棄時に流す `teardown` は
+ * 送信された操作ではないため記録しない（インデックス指定のアサーションがずれないようにする）。
  *
  * @example
  * const { client, operations } = createRecordingClient({ AddParameter: { addParameter: { id: '1' } } })
@@ -104,6 +105,9 @@ export const createRecordingClient = (
       pipe(
         ops$,
         tap((operation) => {
+          if (operation.kind === 'teardown') {
+            return
+          }
           operations.push({
             name: getOperationName(operation.query) ?? '',
             variables: (operation.variables ?? {}) as Record<string, unknown>,

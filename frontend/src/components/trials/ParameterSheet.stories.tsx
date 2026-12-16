@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { fn } from 'storybook/test'
+import { fn, userEvent, within } from 'storybook/test'
 import { Provider } from 'urql'
 
 import { ParameterSheet } from './ParameterSheet'
@@ -26,6 +26,18 @@ const durationParameter: Parameter = {
   id: 'param-2',
   parameterType: 'DURATION',
   content: { type: 'duration', duration: { value: 90, unit: 'minute' }, note: '一次発酵' },
+}
+
+const timeMarkerParameter: Parameter = {
+  id: 'param-3',
+  parameterType: 'TIME_MARKER',
+  content: { type: 'time_marker', at: { value: 30, unit: 'minute' }, note: '焼成開始から' },
+}
+
+const textParameter: Parameter = {
+  id: 'param-4',
+  parameterType: 'TEXT',
+  content: { type: 'text', value: '生地がべたつく場合は打ち粉を追加' },
 }
 
 const meta = {
@@ -63,6 +75,29 @@ export const EditQuantity: Story = {
 export const EditDuration: Story = {
   args: {
     parameter: durationParameter,
+  },
+}
+
+/** 時間マーカーの編集。時間量のラベルは「経過時点」になる */
+export const EditTimeMarker: Story = {
+  args: {
+    parameter: timeMarkerParameter,
+  },
+}
+
+/** 自由記述の編集 */
+export const EditText: Story = {
+  args: {
+    parameter: textParameter,
+  },
+}
+
+/** 入力の検証エラー。未入力のまま保存すると、送信せずに入力の誤りを表示する */
+export const ValidationError: Story = {
+  play: async ({ canvasElement }) => {
+    // シートは Portal で body 直下に描画されるため、body から探す
+    const body = within(canvasElement.ownerDocument.body)
+    await userEvent.click(await body.findByRole('button', { name: '保存' }))
   },
 }
 

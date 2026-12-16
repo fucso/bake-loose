@@ -45,18 +45,37 @@ type BuildParameterContentResult =
 /** 種別選択の並び順。材料・配合の記録が最も多いため KEY_VALUE を先頭に置く */
 const PARAMETER_TYPES: ParameterType[] = ["KEY_VALUE", "DURATION", "TIME_MARKER", "TEXT"]
 
-/**
- * 入力フォームを組み立てられる種別かどうか。
- *
- * `content` は JSON スカラーのため、バックエンドに種別が追加されるとフロントの型より先に
- * 未知の値が届きうる。未知の種別は入力フォームに写せず、そのまま保存すると
- * バックエンドの種別一致検証で弾かれるため、編集の対象から外す。
- */
-const isEditableParameter = (parameter: Parameter): boolean =>
-  PARAMETER_TYPES.includes(parameter.parameterType)
-
 /** 時間量の単位の選択肢 */
 const DURATION_UNITS: DurationUnit[] = ["day", "hour", "minute", "second"]
+
+const PARAMETER_VALUE_KINDS: ParameterValueKind[] = ["text", "quantity"]
+
+// content は JSON スカラーで届くため、型の上では必須の値も欠けている可能性を考慮して判定する
+const isKnownDurationUnit = (unit: string | undefined): boolean =>
+  DURATION_UNITS.some((known) => known === unit)
+
+/**
+ * 入力フォームに写せる Parameter かどうか。
+ *
+ * `content` は JSON スカラーのため、バックエンドに種別・単位・値の種類が追加されると
+ * フロントの型より先に未知の値が届きうる。未知の値は入力フォームに写せない
+ * （単位の選択肢に無い値が別の単位に見え、保存すると黙って変わるか、バックエンドに弾かれる）ため、
+ * 編集の対象から外す。
+ */
+const isEditableParameter = (parameter: Parameter): boolean => {
+  switch (parameter.parameterType) {
+    case "KEY_VALUE":
+      return PARAMETER_VALUE_KINDS.some((kind) => kind === parameter.content.value?.type)
+    case "DURATION":
+      return isKnownDurationUnit(parameter.content.duration?.unit)
+    case "TIME_MARKER":
+      return isKnownDurationUnit(parameter.content.at?.unit)
+    case "TEXT":
+      return true
+    default:
+      return false
+  }
+}
 
 /** 調理記録では分単位の指定が最も多いため初期値にする */
 const DEFAULT_DURATION_UNIT: DurationUnit = "minute"
@@ -78,9 +97,33 @@ const createEmptyFormState = (): ParameterFormState => ({
 })
 
 /**
+ * 指数表記を使わない 10 進表記の文字列にする。
+ *
+ * `String(number)` は極端に小さい・大きい値を `1e-7` のような指数表記にするが、
+ * 入力欄は指数表記を受け付けないため、編集フォームの初期値は展開した表記で作る。
+ */
+const toPlainDecimal = (value: number): string => {
+  const text = String(value)
+  const match = /^(-?)(\d+)(?:\.(\d+))?e([+-]\d+)$/.exec(text)
+  if (!match) {
+    return text
+  }
+  const [, sign, integerPart, fractionPart = "", exponent] = match
+  const digits = integerPart + fractionPart
+  const pointIndex = integerPart.length + Number(exponent)
+  if (pointIndex <= 0) {
+    return `${sign}0.${"0".repeat(-pointIndex)}${digits}`
+  }
+  if (pointIndex >= digits.length) {
+    return `${sign}${digits}${"0".repeat(pointIndex - digits.length)}`
+  }
+  return `${sign}${digits.slice(0, pointIndex)}.${digits.slice(pointIndex)}`
+}
+
+/**
  * 既存パラメーターを編集フォームの初期状態に変換する。
  *
- * 未知の種別は `isEditableParameter` で編集対象から除外される想定だが、
+ * 未知の種別・値は `isEditableParameter` で編集対象から除外される想定だが、
  * 呼び出し漏れがあっても画面を落とさないよう空のフォームにフォールバックする。
  */
 const toFormState = (parameter: Parameter): ParameterFormState => {
@@ -89,29 +132,33 @@ const toFormState = (parameter: Parameter): ParameterFormState => {
   switch (parameter.parameterType) {
     case "KEY_VALUE": {
       const { key, value } = parameter.content
-      if (value.type === "quantity") {
-        return {
-          ...base,
-          parameterType: "KEY_VALUE",
-          key,
-          valueKind: "quantity",
-          amount: String(value.amount),
-          unit: value.unit,
-        }
-      }
-      return {
-        ...base,
-        parameterType: "KEY_VALUE",
-        key,
-        valueKind: "text",
-        keyValueText: value.value,
+      switch (value?.type) {
+        case "quantity":
+          return {
+            ...base,
+            parameterType: "KEY_VALUE",
+            key,
+            valueKind: "quantity",
+            amount: toPlainDecimal(value.amount),
+            unit: value.unit,
+          }
+        case "text":
+          return {
+            ...base,
+            parameterType: "KEY_VALUE",
+            key,
+            valueKind: "text",
+            keyValueText: value.value,
+          }
+        default:
+          return base
       }
     }
     case "DURATION":
       return {
         ...base,
         parameterType: "DURATION",
-        time: String(parameter.content.duration.value),
+        time: toPlainDecimal(parameter.content.duration.value),
         timeUnit: parameter.content.duration.unit,
         note: parameter.content.note,
       }
@@ -119,7 +166,7 @@ const toFormState = (parameter: Parameter): ParameterFormState => {
       return {
         ...base,
         parameterType: "TIME_MARKER",
-        time: String(parameter.content.at.value),
+        time: toPlainDecimal(parameter.content.at.value),
         timeUnit: parameter.content.at.unit,
         note: parameter.content.note,
       }
@@ -135,18 +182,25 @@ const toFormState = (parameter: Parameter): ParameterFormState => {
  *
  * 空文字を `Number` は 0 と解釈するため、未入力と 0 の入力を区別できるよう
  * 数値として解釈できない場合は null を返す。NaN・Infinity も不正な値として扱う。
- * `Number` は 0x10 や 0b11 も受け付けるが、入力欄は 10 進表記を前提にするため弾く。
- * 指数表記は許可する。編集フォームの初期値は `String(number)` で作るため、
- * 極端に小さい値・大きい値が指数表記になり、これを弾くと保存済みの値を編集できなくなる。
+ *
+ * - 日本語 IME のまま入力された全角数字・記号は NFKC で半角にそろえる
+ * - 3 桁ごとの桁区切り（`1,000`）は受け付けて取り除く。区切りの位置が不正なもの（`1,5`）は
+ *   小数点の誤りの可能性があるため弾く
+ * - `Number` が受け付ける 16 進・2 進・指数表記は、入力欄が 10 進表記を前提にするため弾く
+ *   （`1e-400` が 0 として送られるといった、入力と異なる値の送信を防ぐ）
  */
-const DECIMAL_PATTERN = /^[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?$/
+const DECIMAL_PATTERN = /^[+-]?(\d+\.?\d*|\.\d+)$/
+const GROUPED_DECIMAL_PATTERN = /^[+-]?\d{1,3}(,\d{3})+(\.\d*)?$/
 
 const toNumber = (raw: string): number | null => {
-  const trimmed = raw.trim()
-  if (!DECIMAL_PATTERN.test(trimmed)) {
+  const normalized = raw.normalize("NFKC").trim()
+  const ungrouped = GROUPED_DECIMAL_PATTERN.test(normalized)
+    ? normalized.replace(/,/g, "")
+    : normalized
+  if (!DECIMAL_PATTERN.test(ungrouped)) {
     return null
   }
-  const parsed = Number(trimmed)
+  const parsed = Number(ungrouped)
   return Number.isFinite(parsed) ? parsed : null
 }
 
