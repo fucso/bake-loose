@@ -1,4 +1,4 @@
-import { useState } from "react"
+import { useCallback, useState } from "react"
 import { Link, useParams } from "react-router-dom"
 import { useQuery } from "urql"
 
@@ -77,8 +77,9 @@ const normalizeTrialId = (raw: string | undefined): string | null => {
 /**
  * Trial 詳細（記録ワークベンチ）。
  *
- * 1つの Trial に紐づく工程・パラメーターを時系列で俯瞰し、Trial 自体の編集・完了を行う。
- * 工程・パラメーターの記録操作は本画面の骨格の上に別途実装する。
+ * 1つの Trial に紐づく工程・パラメーターを時系列で俯瞰し、Trial 自体と工程の記録操作を行う。
+ * 記録操作の成功後は本画面で再取得し、タイムライン全体へ反映する。
+ * パラメーターの記録操作は本画面の骨格の上に別途実装する。
  */
 const TrialDetailPage = () => {
   const { id, trialId } = useParams<{ id: string; trialId: string }>()
@@ -99,6 +100,14 @@ const TrialDetailPage = () => {
   const refetch = () => {
     reexecuteQuery({ requestPolicy: "network-only" })
   }
+
+  // Trial の完了処理中は工程の記録操作を出さず、工程の記録操作の送信中は Trial の完了を止める。
+  // 完了と工程の更新が並走すると、後から保存した側が相手の結果を上書きしかねないため
+  const [completionPending, setCompletionPending] = useState(false)
+  const [busyStepOperations, setBusyStepOperations] = useState(0)
+  const handleStepBusyChange = useCallback((busy: boolean) => {
+    setBusyStepOperations((count) => count + (busy ? 1 : -1))
+  }, [])
 
   // 別の Trial の URL へ遷移した直後は前の Trial のデータが残るため、表示対象の ID と
   // 一致するものだけを使う。一致しない間は初回取得と同じくスピナーを出す
@@ -163,8 +172,20 @@ const TrialDetailPage = () => {
         {/* key で Trial ごとに作り直し、編集中のフォームや完了済みフラグを別の Trial へ持ち越さない */}
         {trial && (
           <div key={trial.id} className="flex flex-col gap-6">
-            <TrialHeader trial={trial} onChanged={applyPatch} />
-            <StepTimeline steps={trial.steps} trialStatus={trial.status} />
+            <TrialHeader
+              trial={trial}
+              onChanged={applyPatch}
+              onCompletionPendingChange={setCompletionPending}
+              completeDisabled={busyStepOperations > 0}
+            />
+            <StepTimeline
+              trialId={trial.id}
+              steps={trial.steps}
+              trialStatus={trial.status}
+              onChanged={refetch}
+              completionPending={completionPending}
+              onBusyChange={handleStepBusyChange}
+            />
           </div>
         )}
       </div>
