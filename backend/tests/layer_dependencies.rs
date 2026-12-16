@@ -58,27 +58,16 @@ impl std::fmt::Display for Violation {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum RefKind {
-    /// `use` 文の葉
-    Use,
-    /// 式・型などの中のパス
-    Path,
-}
-
 /// ソース中に現れた 1 つのパス参照
 #[derive(Debug)]
 struct PathRef {
     segments: Vec<String>,
     line: usize,
-    kind: RefKind,
 }
 
 #[derive(Default)]
 struct Collector {
     refs: Vec<PathRef>,
-    /// そのファイルで宣言された `mod`。`use trial::X` のような相対 use を外部クレートと区別する
-    local_mods: BTreeSet<String>,
 }
 
 fn is_cfg_test(attrs: &[Attribute]) -> bool {
@@ -137,7 +126,6 @@ fn flatten_use_tree(tree: &UseTree, prefix: &mut Vec<String>, out: &mut Vec<Path
             out.push(PathRef {
                 segments,
                 line: n.ident.span().start().line,
-                kind: RefKind::Use,
             });
         }
         UseTree::Rename(r) => {
@@ -149,7 +137,6 @@ fn flatten_use_tree(tree: &UseTree, prefix: &mut Vec<String>, out: &mut Vec<Path
             out.push(PathRef {
                 segments,
                 line: r.ident.span().start().line,
-                kind: RefKind::Use,
             });
         }
         UseTree::Glob(g) => {
@@ -158,7 +145,6 @@ fn flatten_use_tree(tree: &UseTree, prefix: &mut Vec<String>, out: &mut Vec<Path
             out.push(PathRef {
                 segments,
                 line: g.star_token.spans[0].start().line,
-                kind: RefKind::Use,
             });
         }
         UseTree::Group(g) => {
@@ -173,9 +159,6 @@ impl<'ast> Visit<'ast> for Collector {
     fn visit_item(&mut self, item: &'ast Item) {
         if is_cfg_test(item_attrs(item)) {
             return;
-        }
-        if let Item::Mod(m) = item {
-            self.local_mods.insert(m.ident.to_string());
         }
         visit::visit_item(self, item);
     }
@@ -213,7 +196,6 @@ impl<'ast> Visit<'ast> for Collector {
             self.refs.push(PathRef {
                 segments: path.segments.iter().map(|s| s.ident.to_string()).collect(),
                 line: first.ident.span().start().line,
-                kind: RefKind::Path,
             });
         }
         visit::visit_path(self, path);
@@ -245,7 +227,14 @@ fn layer_of(rel: &str) -> Option<&str> {
 }
 
 /// 1 ファイルのソースを検査する。`rel` は `src` からの相対パス
-fn check_source(rel: &str, src: &str) -> Result<Vec<Violation>, syn::Error> {
+///
+/// `externals` は Cargo.toml の `[dependencies]` のクレート名（`-` は `_`）。
+/// パスの先頭がこれに当たるものを外部クレートへの依存とみなす
+fn check_source(
+    rel: &str,
+    src: &str,
+    externals: &BTreeSet<String>,
+) -> Result<Vec<Violation>, syn::Error> {
     let Some(layer) = layer_of(rel) else {
         return Ok(Vec::new());
     };
@@ -278,10 +267,8 @@ fn check_source(rel: &str, src: &str) -> Result<Vec<Violation>, syn::Error> {
 
         // crate:: 配下のどの層を指しているか
         let crate_target = (first == "crate").then(|| r.segments.get(1).map(String::as_str));
-        // use 文の先頭が外部クレートか（相対 use・self・super は除く）
-        let is_extern_use = r.kind == RefKind::Use
-            && !matches!(first, "crate" | "self" | "super")
-            && !collector.local_mods.contains(first);
+        // 先頭が Cargo.toml の依存クレートか（`use` でも式・型の中のパスでも）
+        let is_extern = externals.contains(first);
 
         // chrono は domain/timezone.rs でだけ使う
         if layer == "domain" && first == "chrono" && rel != "domain/timezone.rs" {
@@ -303,7 +290,7 @@ fn check_source(rel: &str, src: &str) -> Result<Vec<Violation>, syn::Error> {
 
         match layer {
             "domain" => {
-                if is_extern_use && !DOMAIN_EXTERNAL.contains(&first) {
+                if is_extern && !DOMAIN_EXTERNAL.contains(&first) {
                     push(
                         r.line,
                         RULE_DOMAIN,
@@ -449,7 +436,24 @@ fn test_only_files(src_dir: &Path) -> BTreeSet<PathBuf> {
     excluded
 }
 
-fn check_tree(src_dir: &Path) -> Vec<Violation> {
+/// Cargo.toml の `[dependencies]` のクレート名
+fn dependency_crates(manifest: &Path) -> BTreeSet<String> {
+    let text = fs::read_to_string(manifest).expect("Cargo.toml を読めない");
+    let mut in_dependencies = false;
+    let mut names = BTreeSet::new();
+    for line in text.lines().map(str::trim) {
+        if line.starts_with('[') {
+            in_dependencies = line == "[dependencies]";
+        } else if in_dependencies {
+            if let Some((name, _)) = line.split_once('=') {
+                names.insert(name.trim().replace('-', "_"));
+            }
+        }
+    }
+    names
+}
+
+fn check_tree(src_dir: &Path, externals: &BTreeSet<String>) -> Vec<Violation> {
     let excluded = test_only_files(src_dir);
     let mut files = Vec::new();
     rust_files(src_dir, &mut files);
@@ -462,7 +466,7 @@ fn check_tree(src_dir: &Path) -> Vec<Violation> {
             .to_string_lossy()
             .replace('\\', "/");
         let src = fs::read_to_string(path).expect("ソースを読めない");
-        match check_source(&rel, &src) {
+        match check_source(&rel, &src, externals) {
             Ok(v) => violations.extend(v),
             Err(e) => violations.push(Violation {
                 file: format!("src/{rel}"),
@@ -479,7 +483,12 @@ fn check_tree(src_dir: &Path) -> Vec<Violation> {
 #[test]
 fn src_follows_layer_dependency_rules() {
     let src_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
-    let violations = check_tree(&src_dir);
+    let externals = dependency_crates(&Path::new(env!("CARGO_MANIFEST_DIR")).join("Cargo.toml"));
+    assert!(
+        externals.contains("serde") && externals.contains("sqlx"),
+        "Cargo.toml から依存クレートを読めていない: {externals:?}"
+    );
+    let violations = check_tree(&src_dir, &externals);
     assert!(
         violations.is_empty(),
         "層の依存規約の違反が {} 件ある:\n{}",
@@ -496,8 +505,23 @@ fn src_follows_layer_dependency_rules() {
 mod checker {
     use super::*;
 
+    fn externals() -> BTreeSet<String> {
+        [
+            "serde",
+            "uuid",
+            "chrono",
+            "sqlx",
+            "axum",
+            "thiserror",
+            "async_trait",
+        ]
+        .iter()
+        .map(|s| s.to_string())
+        .collect()
+    }
+
     fn rules(rel: &str, src: &str) -> Vec<(usize, &'static str)> {
-        check_source(rel, src)
+        check_source(rel, src, &externals())
             .expect("解析できる")
             .into_iter()
             .map(|v| (v.line, v.rule))
@@ -523,6 +547,21 @@ mod checker {
     fn domain_rejects_nested_group_members() {
         let src = "use crate::domain::models::x;\nuse crate::{domain::a, repository::b};\n";
         assert_eq!(rules("domain/x.rs", src), vec![(2, RULE_DOMAIN)]);
+    }
+
+    #[test]
+    fn domain_rejects_inline_external_paths() {
+        let src = "fn f(_: sqlx::PgPool) {}\nfn g() { let _ = thiserror::Error; }\n";
+        assert_eq!(
+            rules("domain/x.rs", src),
+            vec![(1, RULE_DOMAIN), (2, RULE_DOMAIN)]
+        );
+    }
+
+    #[test]
+    fn domain_does_not_flag_local_names_that_look_like_crates() {
+        let src = "use TrialStatus::*;\nenum TrialStatus { A }\n";
+        assert!(rules("domain/x.rs", src).is_empty());
     }
 
     #[test]
@@ -643,7 +682,12 @@ mod checker {
 
     #[test]
     fn violation_is_formatted_as_file_line_rule_reason() {
-        let v = check_source("use_case/x.rs", "\nuse crate::repository::y;\n").unwrap();
+        let v = check_source(
+            "use_case/x.rs",
+            "\nuse crate::repository::y;\n",
+            &externals(),
+        )
+        .unwrap();
         assert_eq!(
             v[0].to_string(),
             "src/use_case/x.rs:2  [use-case-deps] `crate::repository::y`: use_case は domain と ports にだけ依存する"
