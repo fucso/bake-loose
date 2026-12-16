@@ -12,4 +12,4 @@ CREATE TABLE trials (
 );
 
 -- プロジェクト別の Trial 一覧取得用インデックス
-CREATE INDEX idx_trials_project_id ON trials(project_id);
+CREATE INDEX ON trials(project_id);
