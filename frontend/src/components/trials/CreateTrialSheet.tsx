@@ -3,6 +3,7 @@ import { useMutation } from "urql"
 
 import { Button, buttonVariants } from "@/components/ui/button"
 import { Dialog, DialogClose, DialogPopup, DialogTitle } from "@/components/ui/dialog"
+import { toUserFacingErrorMessage } from "@/lib/graphql-error"
 import { cn } from "@/lib/utils"
 
 type CreateTrialData = {
@@ -110,10 +111,7 @@ const CreateTrialSheet = ({
     })
 
     if (result.error) {
-      // バックエンドの GraphQL エラーメッセージは presentation 層
-      // （backend/src/presentation/graphql/error.rs）でユーザー向けに変換済みのため、そのまま表示する。
-      // GraphQL エラーが無い場合（ネットワークエラー等）は汎用メッセージにフォールバックする。
-      setErrorMessage(result.error.graphQLErrors[0]?.message ?? FALLBACK_ERROR_MESSAGE)
+      setErrorMessage(toUserFacingErrorMessage(result.error, FALLBACK_ERROR_MESSAGE))
       return
     }
 

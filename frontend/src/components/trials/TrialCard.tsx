@@ -1,10 +1,9 @@
 import { Link } from "react-router-dom"
 
+import { TrialStatusBadge } from "@/components/trials/TrialStatusBadge"
 import { formatDateTime } from "@/lib/date"
+import { FALLBACK_TRIAL_NAME, type TrialStatus } from "@/lib/trial"
 import { cn } from "@/lib/utils"
-
-/** バックエンドの GraphQL enum `TrialStatus` に対応する値 */
-type TrialStatus = "IN_PROGRESS" | "COMPLETED"
 
 /** Trial 一覧カードの表示に必要な最小限のフィールド */
 type Trial = {
@@ -12,19 +11,6 @@ type Trial = {
   name: string | null
   status: TrialStatus
   completedAt: string | null
-}
-
-/** name が未設定の Trial に表示するフォールバックラベル */
-const UNNAMED_TRIAL_LABEL = "名称未設定の試行"
-
-const STATUS_LABELS: Record<TrialStatus, string> = {
-  IN_PROGRESS: "記録中",
-  COMPLETED: "完了",
-}
-
-const STATUS_BADGE_CLASSES: Record<TrialStatus, string> = {
-  IN_PROGRESS: "bg-primary/10 text-primary",
-  COMPLETED: "bg-muted text-muted-foreground",
 }
 
 type TrialCardProps = {
@@ -38,11 +24,10 @@ type TrialCardProps = {
 /**
  * Trial 1件をカードとして表示し、Trial 詳細画面へのリンクにする。
  *
- * 遷移先 `/projects/:id/trials/:trialId` の画面本体は別 Issue のスコープのため、
- * 本コンポーネントはリンクの提供までを担う。
+ * 状態バッジと名称未設定時のラベルは Trial 詳細と共通のものを使い、
+ * 一覧から詳細へ移っても同じ Trial の表示が変わらないようにする。
  */
 const TrialCard = ({ trial, projectId, className }: TrialCardProps) => {
-
   return (
     <Link
       to={`/projects/${projectId}/trials/${trial.id}`}
@@ -54,16 +39,9 @@ const TrialCard = ({ trial, projectId, className }: TrialCardProps) => {
     >
       <div className="flex items-start justify-between gap-2">
         <span className={cn("font-medium", !trial.name && "text-muted-foreground")}>
-          {trial.name || UNNAMED_TRIAL_LABEL}
+          {trial.name || FALLBACK_TRIAL_NAME}
         </span>
-        <span
-          className={cn(
-            "shrink-0 rounded-full px-2 py-0.5 text-xs font-medium",
-            STATUS_BADGE_CLASSES[trial.status]
-          )}
-        >
-          {STATUS_LABELS[trial.status]}
-        </span>
+        <TrialStatusBadge status={trial.status} />
       </div>
       {trial.completedAt && (
         <span className="text-xs text-muted-foreground">完了 {formatDateTime(trial.completedAt)}</span>
@@ -72,5 +50,5 @@ const TrialCard = ({ trial, projectId, className }: TrialCardProps) => {
   )
 }
 
-export { TrialCard, UNNAMED_TRIAL_LABEL }
-export type { Trial, TrialCardProps, TrialStatus }
+export { TrialCard }
+export type { Trial, TrialCardProps }

@@ -87,4 +87,8 @@ type Trial = {
   steps: Step[]
 }
 
+/** name が未設定の Trial に表示するフォールバックラベル（一覧・詳細で共通） */
+const FALLBACK_TRIAL_NAME = "名称未設定の試行"
+
+export { FALLBACK_TRIAL_NAME }
 export type { DurationUnit, DurationValue, Parameter, ParameterValue, Step, Trial, TrialStatus }
