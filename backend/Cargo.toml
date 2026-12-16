@@ -40,6 +40,8 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 
 [dev-dependencies]
+# マイグレーション SQL の静的解析（tests/migration_naming.rs）。API 変更が入りうるため固定する
+pg_query = "=18.1.0"
 # Testing
 sqlx = { version = "0.8", features = ["runtime-tokio", "postgres", "uuid", "chrono", "json", "macros"] }
 tokio = { version = "1", features = ["test-util", "macros"] }
