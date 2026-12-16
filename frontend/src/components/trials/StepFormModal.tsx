@@ -5,6 +5,9 @@ import { Dialog, DialogClose, DialogPopup, DialogTitle } from "@/components/ui/d
 import { fromDateTimeLocalValue, toDateTimeLocalValue } from "@/lib/datetime"
 import { cn } from "@/lib/utils"
 
+/** バックエンドの工程名の上限（step_name_validator.rs）。入力し切ってから送信で弾かれないよう入力段階で抑える */
+const STEP_NAME_MAX_LENGTH = 100
+
 const inputClassName =
   "rounded-md border border-input bg-background px-3 py-1.5 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-50"
 
@@ -106,6 +109,7 @@ const StepFormModal = ({
             <input
               autoFocus
               value={name}
+              maxLength={STEP_NAME_MAX_LENGTH}
               onChange={(event) => setName(event.target.value)}
               disabled={submitting}
               className={inputClassName}

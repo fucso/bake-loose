@@ -235,6 +235,8 @@ mutation CompleteStep($trialId: ID!, $stepId: ID!) {
 ```
 
 工程名はバックエンドで「空文字・空白のみは不可、100 文字以内」が検証される。
+フロントでは空欄を送信前に弾き、文字数は入力欄の `maxLength` で 100 文字までに抑える
+（調理中のモバイル入力で、長文を打ち切ってから送信時に弾かれることを避けるため）。
 また `addStep` / `updateStep` / `completeStep` はいずれも記録中の Trial に対してのみ実行でき、
 `updateStep` / `completeStep` は未完了の工程に対してのみ実行できる。
 

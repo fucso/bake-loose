@@ -31,6 +31,12 @@ describe('StepFormModal', () => {
     expect(screen.getByLabelText('開始日時')).toHaveValue('2026-01-01T09:00')
   })
 
+  it('工程名はバックエンドの上限と同じ100文字までに入力を抑える', () => {
+    renderModal()
+
+    expect(screen.getByLabelText('工程名')).toHaveAttribute('maxLength', '100')
+  })
+
   it('工程名が未入力の場合はバリデーションエラーを表示し送信しない', () => {
     const { onSubmit } = renderModal()
 
