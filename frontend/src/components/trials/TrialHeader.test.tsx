@@ -59,7 +59,6 @@ describe('TrialHeader', () => {
     await waitFor(() => {
       expect(onChanged).toHaveBeenCalledTimes(1)
     })
-    // 保存に成功すると表示モードへ戻る
     expect(screen.getByRole('button', { name: '編集' })).toBeInTheDocument()
   })
 

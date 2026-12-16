@@ -9,41 +9,24 @@ import { cn } from "@/lib/utils"
 /** バックエンドの工程名の上限（step_name_validator.rs）。入力し切ってから送信で弾かれないよう入力段階で抑える */
 const STEP_NAME_MAX_LENGTH = 100
 
-/** 工程の入力値。`startedAt` は JST オフセット付き ISO 8601 文字列、未設定は null */
 type StepFormValues = {
   name: string
   startedAt: string | null
 }
 
 type StepFormModalProps = {
-  /** モーダルの開閉状態 */
   open: boolean
-  /** 開閉状態が変化したときのハンドラ（キャンセル・背景クリック・Escキー押下時にも呼ばれる） */
   onOpenChange: (open: boolean) => void
-  /** モーダルの見出し */
   title: string
-  /** 送信ボタンのラベル */
   submitLabel: string
-  /** 工程名の初期値 */
   initialName: string
-  /** 開始日時の初期値（ISO 8601 文字列）。未設定は null */
   initialStartedAt: string | null
-  /** 送信処理中かどうか。入力・操作を無効化する */
   submitting: boolean
-  /** 送信に失敗した場合に表示するメッセージ */
   errorMessage: string | null
-  /** 入力内容の送信ハンドラ。送信中かどうかは `submitting` で伝える */
   onSubmit: (values: StepFormValues) => void | Promise<void>
 }
 
-/**
- * 工程の追加・編集で共通して使う入力モーダル。
- *
- * 追加と編集は送信先のミューテーションだけが異なり入力項目は同一のため、
- * 入力とバリデーションをこのコンポーネントに集約し、ミューテーションの実行は呼び出し元に委ねる。
- *
- * 開始日時は任意項目で、空欄は「未設定に戻す」意図として扱う（`onSubmit` には null を渡す）。
- */
+/** 追加・編集で共通の入力モーダル。ミューテーションの実行は呼び出し元に委ねる */
 const StepFormModal = ({
   open,
   onOpenChange,
@@ -59,8 +42,7 @@ const StepFormModal = ({
   const [startedAt, setStartedAt] = useState(() => toDateTimeLocalValue(initialStartedAt))
   const [validationError, setValidationError] = useState<string | null>(null)
 
-  // 開いた時点の最新の値でフォームを初期化する。
-  // 閉じている間に再取得で値が変わっても、次に開いたときには現在値が表示される。
+  // 開いた時点の最新値でフォームを初期化する（閉じている間の再取得を次回の表示に反映する）
   const [wasOpen, setWasOpen] = useState(open)
   if (open !== wasOpen) {
     setWasOpen(open)
@@ -87,9 +69,8 @@ const StepFormModal = ({
   // 入力の誤りは送信前に気づけるため、ミューテーションのエラーより優先して表示する
   const message = validationError ?? errorMessage
 
-  // Dialog は開閉状態に加えて発生源の詳細も渡すため、宣言した引数だけに絞って伝える。
-  // 送信中の閉じる操作（Esc・背景クリック）は無視する。閉じてしまうと送信結果の
-  // 表示先が無くなり、失敗がユーザーに伝わらないため。
+  // Dialog は発生源の詳細も渡すため、宣言した引数だけに絞って伝える。
+  // 送信中の閉じる操作は無視する（閉じると失敗の表示先が無くなるため）。
   const handleOpenChange = (nextOpen: boolean) => {
     if (submitting && !nextOpen) {
       return

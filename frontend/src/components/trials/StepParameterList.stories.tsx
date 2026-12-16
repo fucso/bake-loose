@@ -62,24 +62,20 @@ export default meta
 
 type Story = StoryObj<typeof meta>
 
-/** 記録中の工程。各パラメーターに編集・削除、末尾に追加の操作が並ぶ */
 export const Editable: Story = {}
 
-/** 完了済みの工程・Trial。読み取り専用で操作は出さない */
 export const ReadOnly: Story = {
   args: {
     editable: false,
   },
 }
 
-/** パラメーターがまだ記録されていない工程 */
 export const Empty: Story = {
   args: {
     step: { ...step, parameters: [] },
   },
 }
 
-/** 削除に失敗した場合。削除を確認して実行するとエラーメッセージが出る */
 export const RemoveError: Story = {
   decorators: [withClient({ RemoveParameter: new MockGraphQLError('試行は完了済みです') })],
 }

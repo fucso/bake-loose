@@ -48,7 +48,6 @@ export const Default: Story = {
   ],
 }
 
-/** Trial が0件の場合、空状態と作成導線が表示される */
 export const Empty: Story = {
   decorators: [
     (Story) => (
@@ -61,7 +60,6 @@ export const Empty: Story = {
   ],
 }
 
-/** 取得に失敗した場合、再試行ボタン付きのエラー状態が表示される */
 export const ConnectionError: Story = {
   decorators: [
     (Story) => (

@@ -59,32 +59,17 @@ const COMPLETE_TRIAL_MUTATION = `
   }
 `
 
-/** mutation の結果から得られる、画面へ即時に反映すべき Trial の差分 */
 type TrialPatch = Partial<Pick<Trial, "name" | "memo" | "status" | "completedAt">>
 
 type TrialHeaderProps = {
-  /** 表示・編集する Trial */
   trial: Trial
-  /**
-   * Trial の更新・完了の結果をサーバーと同期するためのハンドラ。
-   *
-   * 成功時は mutation の結果を `patch` で渡す。再取得に失敗しても画面と編集フォームの
-   * 初期値が保存済みの値のままになり、次の保存で古い値を送って巻き戻すことを防ぐため。
-   * サーバーに拒否された場合（別端末で既に完了済みなど）は `patch` なしで呼ばれ、
-   * 画面が古い可能性があるため再取得を促す。
-   */
+  /** 成功時は mutation の結果を `patch` で渡す（再取得に失敗しても古い値で巻き戻さないため）。
+  サーバーに拒否された場合は `patch` なしで呼ばれ、再取得を促す */
   onChanged: (patch?: TrialPatch) => void
-  /** 完了を送信中、または完了に成功して再取得の反映待ちかどうかが変化したときのハンドラ */
   onCompletionPendingChange?: (pending: boolean) => void
-  /** 完了操作を無効にする（工程の記録操作の送信中など、完了と並走させたくない場合） */
   completeDisabled?: boolean
 }
 
-/**
- * Trial 自体の情報（name / memo / status / completedAt）の表示と操作を担う。
- *
- * 工程の記録に集中できるよう、編集フォームは常時表示せず「編集」操作で開く。
- */
 const TrialHeader = ({
   trial,
   onChanged,
@@ -95,9 +80,7 @@ const TrialHeader = ({
   const [name, setName] = useState(trial.name ?? "")
   const [memo, setMemo] = useState(trial.memo ?? "")
 
-  // 失敗メッセージは urql の保持するエラーではなく自前の state で持つ。
-  // urql のエラーは次のミューテーションまで残り、キャンセル後に再度開いた編集フォームへ
-  // 前回の失敗が再表示されてしまうため。
+  // urql のエラーは次のミューテーションまで残り、再度開いた編集フォームに前回の失敗が出てしまうため自前の state で持つ
   const [updateErrorMessage, setUpdateErrorMessage] = useState<string | null>(null)
   const [completeErrorMessage, setCompleteErrorMessage] = useState<string | null>(null)
   // 完了に成功してから再取得で status が COMPLETED に変わるまでの間、完了操作を無効にする
@@ -137,8 +120,7 @@ const TrialHeader = ({
     const trimmedName = name.trim()
     const trimmedMemo = memo.trim()
 
-    // name / memo はいずれも任意項目。空欄は「未設定に戻す」意図として
-    // null を送り、バックエンド側の値をクリアする
+    // 空欄は「未設定に戻す」意図として null を送り、バックエンド側の値をクリアする
     inFlightRef.current = true
     try {
       const result = await updateTrial({
@@ -260,7 +242,6 @@ const TrialHeader = ({
         {/* 完了済みの Trial はバックエンドが更新を拒否するため、編集操作を出さない */}
         {trial.status === "IN_PROGRESS" && (
           <>
-            {/* 完了に成功した後は、再取得で status が反映されるまでの間も編集させない */}
             {!completeRequested && (
               <Button variant="outline" size="sm" disabled={completing} onClick={startEditing}>
                 編集

@@ -31,29 +31,18 @@ const CREATE_TRIAL_MUTATION = `
   }
 `
 
-/** 試行名の最大文字数（backend の trial_name_validator と同じ上限） */
+/** backend の trial_name_validator と同じ上限 */
 const MAX_TRIAL_NAME_LENGTH = 100
 
-/** 作成の失敗理由が GraphQL エラーとして得られなかった場合に表示する汎用メッセージ */
 const FALLBACK_ERROR_MESSAGE = "試行の作成に失敗しました"
 
 type CreateTrialSheetProps = {
-  /** 作成する Trial が属するプロジェクトID */
   projectId: string
-  /** シートの開閉状態 */
   open: boolean
-  /** 開閉状態が変化したときのハンドラ（キャンセル・背景クリック・Escキー押下時にも呼ばれる。作成中は閉じる操作では呼ばれない） */
   onOpenChange: (open: boolean) => void
-  /** Trial の作成に成功したときのハンドラ */
   onCreated: () => void
 }
 
-/**
- * Trial を新規作成するボトムシート。
- *
- * name・memo はいずれも任意入力のため、未入力のままでも作成できる。
- * 未入力の項目は空文字ではなく null を送り、バックエンド上も「未設定」として扱わせる。
- */
 const CreateTrialSheet = ({
   projectId,
   open,
@@ -62,8 +51,7 @@ const CreateTrialSheet = ({
 }: CreateTrialSheetProps) => {
   const [name, setName] = useState("")
   const [memo, setMemo] = useState("")
-  // useMutation が保持する error はシートを閉じてもクリアされず、再度開いたときに
-  // 前回の失敗メッセージが残ってしまうため、表示用のエラーは自前の state で管理する
+  // useMutation の error は閉じても残り再表示されてしまうため、表示用のエラーは自前の state で管理する
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
   const [{ fetching }, createTrial] = useMutation<CreateTrialData, CreateTrialVariables>(
     CREATE_TRIAL_MUTATION
@@ -111,7 +99,6 @@ const CreateTrialSheet = ({
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
-      {/* 調理中の片手操作を想定し、親指の届く画面下端から開くシートにする */}
       <DialogSheetPopup>
         <DialogTitle>新しい試行</DialogTitle>
         <form onSubmit={handleSubmit} className="flex flex-col gap-3">
