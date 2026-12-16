@@ -53,7 +53,7 @@ const meta = {
     step,
     isCurrent: true,
     defaultExpanded: true,
-    editable: true,
+    canRecord: true,
     onChanged: fn(),
   },
   decorators: [
@@ -72,13 +72,13 @@ type Story = StoryObj<typeof meta>
 /** 記録中の工程。パラメーターを展開した状態で表示する */
 export const Current: Story = {}
 
-/** 完了済みの工程。一覧性を優先して畳んだ状態で表示し、記録操作は出さない */
+/** 完了済みの工程。一覧性を優先して畳んだ状態で表示し、記録操作も出さない */
 export const CompletedCollapsed: Story = {
   args: {
     step: { ...step, isCompleted: true, completedAt: '2026-01-01T11:00:00+09:00' },
     isCurrent: false,
     defaultExpanded: false,
-    editable: false,
+    canRecord: false,
   },
 }
 
@@ -86,7 +86,7 @@ export const CompletedCollapsed: Story = {
 export const ReadOnly: Story = {
   args: {
     isCurrent: false,
-    editable: false,
+    canRecord: false,
   },
 }
 
@@ -94,5 +94,13 @@ export const ReadOnly: Story = {
 export const WithoutParameters: Story = {
   args: {
     step: { ...step, parameters: [] },
+  },
+}
+
+/** 完了済みTrialの工程。参照のみで記録操作は表示しない */
+export const WithoutRecordActions: Story = {
+  args: {
+    isCurrent: false,
+    canRecord: false,
   },
 }

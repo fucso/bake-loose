@@ -9,6 +9,7 @@ import { toUserFacingErrorMessage } from "@/lib/graphql-error"
 import { isEditableParameter } from "@/lib/parameter-content"
 import { formatParameter } from "@/lib/parameter-format"
 import type { Parameter, Step } from "@/lib/trial"
+import { useReportBusy } from "@/lib/use-report-busy"
 
 type RemoveParameterData = {
   /** `removeParameter` が返すのは削除後の Step */
@@ -51,8 +52,12 @@ type StepParameterListProps = {
    * 記録できない場合は操作 UI 自体を出さない。
    */
   editable: boolean
+  /** 操作を無効にする（同じ工程の別の記録操作の送信中など、並走させたくない場合） */
+  disabled?: boolean
   /** 追加・編集・削除に成功したときのハンドラ */
   onChanged: () => void
+  /** 追加・編集・削除の送信中かどうかが変化したときのハンドラ */
+  onBusyChange?: (busy: boolean) => void
 }
 
 /**
@@ -61,7 +66,14 @@ type StepParameterListProps = {
  * 記録操作は工程カードの中で完結させ、画面遷移なしに記録を続けられるようにする。
  * 削除は取り消せないため、同じ行でもう一度確認してから実行する。
  */
-const StepParameterList = ({ trialId, step, editable, onChanged }: StepParameterListProps) => {
+const StepParameterList = ({
+  trialId,
+  step,
+  editable,
+  disabled = false,
+  onChanged,
+  onBusyChange,
+}: StepParameterListProps) => {
   const [sheetTarget, setSheetTarget] = useState<SheetTarget | null>(null)
   const [confirmingId, setConfirmingId] = useState<string | null>(null)
   const [failedRemoveId, setFailedRemoveId] = useState<string | null>(null)
@@ -70,6 +82,8 @@ const StepParameterList = ({ trialId, step, editable, onChanged }: StepParameter
     RemoveParameterData,
     RemoveParameterVariables
   >(REMOVE_PARAMETER_MUTATION)
+  useReportBusy(removing, onBusyChange)
+  const isDisabled = removing || disabled
 
   const handleRemove = async (parameterId: string) => {
     const result = await removeParameter({ trialId, stepId: step.id, parameterId })
@@ -106,7 +120,7 @@ const StepParameterList = ({ trialId, step, editable, onChanged }: StepParameter
             type="button"
             size="xs"
             variant="destructive"
-            disabled={removing}
+            disabled={isDisabled}
             onClick={() => handleRemove(parameter.id)}
           >
             削除
@@ -115,7 +129,7 @@ const StepParameterList = ({ trialId, step, editable, onChanged }: StepParameter
             type="button"
             size="xs"
             variant="ghost"
-            disabled={removing}
+            disabled={isDisabled}
             onClick={() => setConfirmingId(null)}
           >
             やめる
@@ -133,6 +147,7 @@ const StepParameterList = ({ trialId, step, editable, onChanged }: StepParameter
             size="icon-xs"
             variant="ghost"
             aria-label={`${name} を編集`}
+            disabled={isDisabled}
             onClick={() => setSheetTarget({ mode: "edit", parameter })}
           >
             <Pencil aria-hidden="true" />
@@ -143,7 +158,7 @@ const StepParameterList = ({ trialId, step, editable, onChanged }: StepParameter
           size="icon-xs"
           variant="ghost"
           aria-label={`${name} を削除`}
-          disabled={removing}
+          disabled={isDisabled}
           onClick={() => startConfirming(parameter.id)}
         >
           <Trash2 aria-hidden="true" />
@@ -179,6 +194,7 @@ const StepParameterList = ({ trialId, step, editable, onChanged }: StepParameter
             type="button"
             size="sm"
             variant="outline"
+            disabled={isDisabled}
             onClick={() => setSheetTarget({ mode: "add" })}
           >
             <Plus aria-hidden="true" data-icon="inline-start" />
@@ -189,10 +205,11 @@ const StepParameterList = ({ trialId, step, editable, onChanged }: StepParameter
 
       {/*
         シートは初期値を生成時に確定させるため、開いている間だけマウントする。
-        対象を切り替えても前のパラメーターの入力内容が残らない。
+        閉じずに対象が切り替わっても前のパラメーターの入力内容が残らないよう、key で作り直す。
       */}
       {sheetTarget && (
         <ParameterSheet
+          key={sheetTarget.mode === "edit" ? sheetTarget.parameter.id : "add"}
           open
           onOpenChange={(open) => {
             if (!open) {
@@ -203,6 +220,7 @@ const StepParameterList = ({ trialId, step, editable, onChanged }: StepParameter
           stepId={step.id}
           parameter={sheetTarget.mode === "edit" ? sheetTarget.parameter : undefined}
           onSaved={onChanged}
+          onBusyChange={onBusyChange}
         />
       )}
     </div>

@@ -1,12 +1,11 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { Client, Provider } from 'urql'
 import { describe, expect, it, vi } from 'vitest'
-import { delay, never, pipe } from 'wonka'
+import { never } from 'wonka'
 
 import { ParameterSheet } from './ParameterSheet'
 import {
   createMockClient,
-  createMockExchange,
   createRecordingClient,
   MockGraphQLError,
   type RecordedOperation,
@@ -233,7 +232,7 @@ describe('ParameterSheet', () => {
       expect(screen.queryByText('工程は完了済みです')).not.toBeInTheDocument()
     })
 
-    it('応答のない保存中でも Escape でシートを閉じられる', async () => {
+    it('保存中は Escape でシートを閉じない（結果の表示先を失わない）', async () => {
       const { onOpenChange } = renderSheet(createPendingClient())
 
       fillValidQuantity()
@@ -242,24 +241,18 @@ describe('ParameterSheet', () => {
 
       fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' })
 
-      expect(onOpenChange).toHaveBeenCalledWith(false, expect.anything())
+      expect(onOpenChange).not.toHaveBeenCalled()
     })
 
-    it('シートを閉じた後に保存が完了しても、記録は反映し他のシートは閉じない', async () => {
-      const delayedClient = new Client({
-        url: 'http://mock.test/graphql',
-        exchanges: [
-          (input) => (ops$) => pipe(createMockExchange(addResponse)(input)(ops$), delay(30)),
-        ],
-      })
-      const { unmount, onOpenChange, onSaved } = renderSheet(delayedClient)
+    it('保存中は種別を切り替えられない', async () => {
+      renderSheet(createPendingClient())
 
       fillValidQuantity()
       save()
-      unmount()
 
-      await waitFor(() => expect(onSaved).toHaveBeenCalledTimes(1))
-      expect(onOpenChange).not.toHaveBeenCalledWith(false)
+      await waitFor(() =>
+        expect(screen.getByRole('radio', { name: '経過時間' })).toBeDisabled(),
+      )
     })
   })
 

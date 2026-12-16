@@ -1,13 +1,14 @@
 import { ChevronDown } from "lucide-react"
-import { useState } from "react"
+import { useCallback, useState } from "react"
 
+import { StepActions } from "@/components/trials/StepActions"
 import { StepParameterList } from "@/components/trials/StepParameterList"
 import { formatDateTime } from "@/lib/datetime"
 import type { Step } from "@/lib/trial"
 import { cn } from "@/lib/utils"
 
 type StepCardProps = {
-  /** 対象の Trial ID */
+  /** 工程が属する Trial の ID */
   trialId: string
   /** 表示する工程 */
   step: Step
@@ -18,10 +19,12 @@ type StepCardProps = {
    * 以降の開閉はユーザー操作を優先するため、この値の変化では同期しない。
    */
   defaultExpanded: boolean
-  /** この工程にパラメーターを記録できるか */
-  editable: boolean
-  /** パラメーターの記録操作に成功したときのハンドラ */
+  /** この工程に記録操作（工程の編集・完了とパラメーターの追加・編集・削除）を行えるかどうか */
+  canRecord: boolean
+  /** 記録操作に成功したときのハンドラ */
   onChanged: () => void
+  /** 記録操作の送信中かどうかが変化したときのハンドラ */
+  onBusyChange?: (busy: boolean) => void
 }
 
 /**
@@ -41,17 +44,35 @@ const stepStateLabel = (step: Step, isCurrent: boolean): string => {
  *
  * 1画面に全工程が並ぶため、本文（パラメーター）は折りたたみ可能にし、
  * 折りたたみ時もヘッダだけで進捗を把握できるようサマリーを常に表示する。
+ *
+ * 記録操作は本文内に置く。記録中の工程は常に展開されるため、
+ * 記録の焦点となる工程の操作は開いた直後から見える状態になる。
  */
 const StepCard = ({
   trialId,
   step,
   isCurrent,
   defaultExpanded,
-  editable,
+  canRecord,
   onChanged,
+  onBusyChange,
 }: StepCardProps) => {
   const [isExpanded, setIsExpanded] = useState(defaultExpanded)
   const contentId = `step-parameters-${step.id}`
+
+  // 工程の操作（編集・完了）とパラメーターの操作（追加・編集・削除）は同じ工程を更新する。
+  // 並走すると「完了済みの工程からパラメーターが消える」等の不整合を招くため、
+  // どれかを送信中の間は工程内の他の記録操作を止める。送信中かどうかは Trial の完了操作を
+  // 止めるために親へもそのまま伝える
+  const [busyOperations, setBusyOperations] = useState(0)
+  const handleBusyChange = useCallback(
+    (busy: boolean) => {
+      setBusyOperations((count) => count + (busy ? 1 : -1))
+      onBusyChange?.(busy)
+    },
+    [onBusyChange]
+  )
+  const busy = busyOperations > 0
 
   return (
     <div
@@ -100,9 +121,23 @@ const StepCard = ({
         <StepParameterList
           trialId={trialId}
           step={step}
-          editable={editable}
+          editable={canRecord}
+          disabled={busy}
           onChanged={onChanged}
+          onBusyChange={handleBusyChange}
         />
+
+        {canRecord && (
+          <div className="mt-3">
+            <StepActions
+              trialId={trialId}
+              step={step}
+              disabled={busy}
+              onChanged={onChanged}
+              onBusyChange={handleBusyChange}
+            />
+          </div>
+        )}
       </div>
     </div>
   )

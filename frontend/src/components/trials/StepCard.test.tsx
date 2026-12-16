@@ -1,8 +1,9 @@
 import { fireEvent, render, screen } from '@testing-library/react'
-import { Provider } from 'urql'
-import { describe, expect, it } from 'vitest'
+import { Client, Provider } from 'urql'
+import { describe, expect, it, vi } from 'vitest'
+import { never } from 'wonka'
 
-import { StepCard } from './StepCard'
+import { StepCard, type StepCardProps } from './StepCard'
 import { createMockClient } from '../../../test/mocks/urql'
 import type { Step } from '@/lib/trial'
 
@@ -27,31 +28,24 @@ const buildStep = (overrides: Partial<Step> = {}): Step => ({
   ...overrides,
 })
 
-type RenderOptions = {
-  step?: Step
-  isCurrent?: boolean
-  defaultExpanded?: boolean
-  editable?: boolean
-}
-
-const renderCard = ({
-  step = buildStep(),
-  isCurrent = false,
-  defaultExpanded = false,
-  editable = false,
-}: RenderOptions = {}) =>
-  render(
+/** 記録操作は urql のミューテーションを使うため Provider を必要とする */
+const renderCard = (props: Partial<StepCardProps> = {}) => {
+  const onChanged = vi.fn()
+  const utils = render(
     <Provider value={createMockClient({})}>
       <StepCard
         trialId="trial-1"
-        step={step}
-        isCurrent={isCurrent}
-        defaultExpanded={defaultExpanded}
-        editable={editable}
-        onChanged={() => {}}
+        step={buildStep()}
+        isCurrent={false}
+        defaultExpanded={false}
+        canRecord={false}
+        onChanged={onChanged}
+        {...props}
       />
     </Provider>,
   )
+  return { ...utils, onChanged }
+}
 
 describe('StepCard', () => {
   it('折りたたみ時もヘッダのサマリーは表示し、パラメーターは隠す', () => {
@@ -72,7 +66,7 @@ describe('StepCard', () => {
   it('ヘッダのクリックで開閉を切り替えられる', () => {
     renderCard()
 
-    const toggle = screen.getByRole('button', { name: /こね/ })
+    const toggle = screen.getByRole('button')
     expect(toggle).toHaveAttribute('aria-expanded', 'false')
 
     fireEvent.click(toggle)
@@ -88,7 +82,9 @@ describe('StepCard', () => {
   })
 
   it('完了済みの工程は完了ラベルと完了日時を表示する', () => {
-    renderCard({ step: buildStep({ isCompleted: true, completedAt: '2026-01-01T09:30:00+09:00' }) })
+    renderCard({
+      step: buildStep({ isCompleted: true, completedAt: '2026-01-01T09:30:00+09:00' }),
+    })
 
     expect(screen.getByText('完了')).toBeInTheDocument()
     expect(screen.getByText(/完了 2026\/01\/01 09:30/)).toBeInTheDocument()
@@ -100,17 +96,56 @@ describe('StepCard', () => {
     expect(screen.getByText('パラメーターは記録されていません')).toBeVisible()
   })
 
-  it('記録できる工程ではパラメーターの記録操作を表示する', () => {
-    renderCard({ isCurrent: true, defaultExpanded: true, editable: true })
+  it('記録できる工程では本文に記録操作を表示する', () => {
+    renderCard({ isCurrent: true, defaultExpanded: true, canRecord: true })
+
+    expect(screen.getByRole('button', { name: '工程を編集' })).toBeVisible()
+    expect(screen.getByRole('button', { name: '工程を完了にする' })).toBeVisible()
+  })
+
+  it('記録できる工程ではパラメーターの記録操作も表示する', () => {
+    renderCard({ isCurrent: true, defaultExpanded: true, canRecord: true })
 
     expect(screen.getByRole('button', { name: 'パラメーター追加' })).toBeVisible()
     expect(screen.getByRole('button', { name: '強力粉 を編集' })).toBeVisible()
   })
 
   it('記録できない工程ではパラメーターの記録操作を表示しない', () => {
-    renderCard({ defaultExpanded: true })
+    renderCard({ defaultExpanded: true, canRecord: false })
 
     expect(screen.queryByRole('button', { name: 'パラメーター追加' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: '強力粉 を編集' })).not.toBeInTheDocument()
+  })
+
+  it('記録できない工程では記録操作を表示しない', () => {
+    renderCard({ defaultExpanded: true, canRecord: false })
+
+    expect(screen.queryByRole('button', { name: '工程を編集' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: '工程を完了にする' })).not.toBeInTheDocument()
+  })
+
+  it('パラメーターの削除を送信中は工程の編集・完了を無効にし、送信中であることを親へ伝える', () => {
+    const onBusyChange = vi.fn()
+    render(
+      <Provider value={new Client({ url: 'http://mock.test/graphql', exchanges: [() => () => never] })}>
+        <StepCard
+          trialId="trial-1"
+          step={buildStep()}
+          isCurrent
+          defaultExpanded
+          canRecord
+          onChanged={vi.fn()}
+          onBusyChange={onBusyChange}
+        />
+      </Provider>,
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: '強力粉 を削除' }))
+    fireEvent.click(screen.getByRole('button', { name: '削除' }))
+
+    expect(screen.getByRole('button', { name: '工程を完了にする' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: '工程を編集' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'パラメーター追加' })).toBeDisabled()
+    expect(onBusyChange).toHaveBeenLastCalledWith(true)
   })
 })

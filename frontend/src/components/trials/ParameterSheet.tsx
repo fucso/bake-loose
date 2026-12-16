@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react"
+import { useState, type FormEvent, type ReactNode } from "react"
 import { useMutation } from "urql"
 
 import { Button, buttonVariants } from "@/components/ui/button"
@@ -15,6 +15,7 @@ import {
 } from "@/lib/parameter-content"
 import { DURATION_UNIT_LABELS, PARAMETER_TYPE_LABELS } from "@/lib/parameter-format"
 import type { Parameter, ParameterContent } from "@/lib/trial"
+import { useReportBusy } from "@/lib/use-report-busy"
 import { cn } from "@/lib/utils"
 
 type ParameterMutationResult = {
@@ -107,7 +108,7 @@ const Field = ({ label, children }: FieldProps) => {
 type ParameterSheetProps = {
   /** シートの開閉状態 */
   open: boolean
-  /** 開閉状態が変化したときのハンドラ（背景クリック・Escキー押下時にも呼ばれる） */
+  /** 開閉状態が変化したときのハンドラ（背景クリック・Escキー押下時にも呼ばれる。保存中は呼ばれない） */
   onOpenChange: (open: boolean) => void
   /** 対象の Trial ID */
   trialId: string
@@ -117,6 +118,8 @@ type ParameterSheetProps = {
   parameter?: Parameter
   /** 追加・更新に成功したときのハンドラ */
   onSaved: () => void
+  /** 保存の送信中かどうかが変化したときのハンドラ */
+  onBusyChange?: (busy: boolean) => void
 }
 
 /**
@@ -137,6 +140,7 @@ const ParameterSheet = ({
   stepId,
   parameter,
   onSaved,
+  onBusyChange,
 }: ParameterSheetProps) => {
   const isEditing = parameter !== undefined
   const [form, setForm] = useState<ParameterFormState>(() =>
@@ -144,16 +148,6 @@ const ParameterSheet = ({
   )
   const [validationError, setValidationError] = useState<string | null>(null)
   const [serverErrorVisible, setServerErrorVisible] = useState(false)
-
-  // 応答のない保存から抜けられるよう保存中も閉じられる。閉じた後に完了した保存が
-  // 後から開いた別のシートを閉じないよう、アンマウント後は onOpenChange を呼ばない
-  const mountedRef = useRef(true)
-  useEffect(() => {
-    mountedRef.current = true
-    return () => {
-      mountedRef.current = false
-    }
-  }, [])
 
   const [{ fetching: adding, error: addError }, addParameter] = useMutation<
     AddParameterData,
@@ -165,6 +159,16 @@ const ParameterSheet = ({
   >(UPDATE_PARAMETER_MUTATION)
 
   const saving = adding || updating
+  useReportBusy(saving, onBusyChange)
+
+  // 保存中の閉じる操作（Esc・背景クリック）は無視する。閉じてしまうと保存結果の
+  // 表示先が無くなり、失敗がユーザーに伝わらないため（工程の入力モーダルと同じ規約）
+  const handleOpenChange = (nextOpen: boolean) => {
+    if (saving && !nextOpen) {
+      return
+    }
+    onOpenChange(nextOpen)
+  }
 
   const updateForm = <K extends keyof ParameterFormState>(
     key: K,
@@ -198,9 +202,7 @@ const ParameterSheet = ({
 
     if (!result.error) {
       onSaved()
-      if (mountedRef.current) {
-        onOpenChange(false)
-      }
+      onOpenChange(false)
     }
   }
 
@@ -216,7 +218,7 @@ const ParameterSheet = ({
   const timeFieldLabel = form.parameterType === "DURATION" ? "時間" : "経過時点"
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogSheetPopup>
         <DialogTitle>
           {isEditing ? "パラメーターを編集" : "パラメーターを追加"}
@@ -236,6 +238,7 @@ const ParameterSheet = ({
                     key={type}
                     name="parameterType"
                     checked={form.parameterType === type}
+                    disabled={saving}
                     onSelect={() => updateForm("parameterType", type)}
                   >
                     {PARAMETER_TYPE_LABELS[type]}
