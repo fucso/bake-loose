@@ -6,11 +6,11 @@
 結果はディレクトリ別、テストコード・非テストコード別に出す。計測結果で終了コードは変わらない。
 
 使い方:
-  scripts/comment_ratio.py                        # 表を標準出力に出す
-  scripts/comment_ratio.py --format json          # JSON を出す
-  scripts/comment_ratio.py --format markdown --base base.json
+  scripts/comment_ratio/comment_ratio.py                        # 表を標準出力に出す
+  scripts/comment_ratio/comment_ratio.py --format json          # JSON を出す
+  scripts/comment_ratio/comment_ratio.py --format markdown --base base.json
                                                   # base の JSON との増減を載せた Markdown を出す
-  scripts/comment_ratio.py --root <dir>           # <dir> を計測する（既定はリポジトリのルート）
+  scripts/comment_ratio/comment_ratio.py --root <dir>           # <dir> を計測する（既定はリポジトリのルート）
 """
 
 import argparse
@@ -349,7 +349,7 @@ def render_markdown(stats, base_stats):
         out.append("| " + " | ".join(cells) + " |")
     out.append("")
     out.append(
-        "計測は `scripts/comment_ratio.py`。"
+        "計測は `scripts/comment_ratio/comment_ratio.py`。"
         + ("増減は base ブランチとの差（pt）。" if with_base else "base との比較は取得できなかった。")
     )
     return "\n".join(out) + "\n"
@@ -369,7 +369,7 @@ def render_text(stats):
 
 def main():
     parser = argparse.ArgumentParser(description="コードコメントの比率を計測する")
-    parser.add_argument("--root", type=Path, default=Path(__file__).resolve().parent.parent)
+    parser.add_argument("--root", type=Path, default=Path(__file__).resolve().parent.parent.parent)
     parser.add_argument("--format", choices=["text", "markdown", "json"], default="text")
     parser.add_argument("--base", type=Path, help="base の計測結果（--format json の出力）")
     args = parser.parse_args()
