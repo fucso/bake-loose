@@ -5,11 +5,8 @@ import { TrialStatusBadge } from "@/components/trials/TrialStatusBadge"
 import { Button } from "@/components/ui/button"
 import { formatDateTime } from "@/lib/datetime"
 import { toUserFacingErrorMessage } from "@/lib/graphql-error"
-import type { Trial, TrialStatus } from "@/lib/trial"
+import { FALLBACK_TRIAL_NAME, type Trial, type TrialStatus } from "@/lib/trial"
 import { useReportBusy } from "@/lib/use-report-busy"
-
-/** name は任意項目のため、未設定時に表示するフォールバック */
-const FALLBACK_TRIAL_NAME = "名称未設定の試行"
 
 type UpdateTrialData = {
   updateTrial: {

@@ -2,8 +2,9 @@
 
 use async_graphql::ErrorExtensions;
 
-use crate::domain::actions::project::create_project as create_project_action;
+use crate::domain::errors::project_error;
 use crate::presentation::graphql::error::common::{conflict_error, GraphQLError, UserFacingError};
+use crate::presentation::graphql::error::factory::validation_error;
 use crate::use_case::project::{create_project, get_project, list_projects};
 
 impl UserFacingError for get_project::Error {
@@ -24,18 +25,21 @@ impl From<get_project::Error> for async_graphql::Error {
     }
 }
 
+impl UserFacingError for project_error::Error {
+    fn to_user_facing(&self) -> GraphQLError {
+        match self {
+            project_error::Error::EmptyName => validation_error("プロジェクト名を入力してください"),
+            project_error::Error::NameTooLong { max, .. } => {
+                validation_error(format!("{}文字以内で入力してください", max))
+            }
+        }
+    }
+}
+
 impl UserFacingError for create_project::Error {
     fn to_user_facing(&self) -> GraphQLError {
         match self {
-            create_project::Error::Domain(e) => match e {
-                create_project_action::Error::EmptyName => {
-                    GraphQLError::new("プロジェクト名を入力してください", "VALIDATION_ERROR")
-                }
-                create_project_action::Error::NameTooLong { max, .. } => GraphQLError::new(
-                    format!("{}文字以内で入力してください", max),
-                    "VALIDATION_ERROR",
-                ),
-            },
+            create_project::Error::Domain(e) => e.to_user_facing(),
             create_project::Error::DuplicateName => {
                 GraphQLError::new("同じ名前のプロジェクトが既に存在します", "DUPLICATE_ERROR")
             }
@@ -75,11 +79,7 @@ impl From<list_projects::Error> for async_graphql::Error {
 mod tests {
     use super::*;
 
-    /// name 以外の一意制約違反は CONFLICT として返す
-    ///
-    /// 以前は Infrastructure に畳まれて INTERNAL_ERROR になっていたが、
-    /// DB が検出した制約違反はサーバー内部の障害ではないため、
-    /// Trial 側と同じくリトライを促す CONFLICT に揃える。
+    /// name 以外の一意制約違反は、リトライを促す CONFLICT として返す
     #[test]
     fn test_conflict_maps_to_conflict_code() {
         let error = create_project::Error::Conflict {
@@ -94,7 +94,16 @@ mod tests {
         );
     }
 
-    /// 名前の重複は従来どおり DUPLICATE_ERROR のまま
+    /// ドメインエラーは variant ごとの変換に委譲される
+    #[test]
+    fn test_domain_error_delegates_to_variant_conversion() {
+        assert_eq!(
+            create_project::Error::Domain(project_error::Error::EmptyName).to_user_facing(),
+            GraphQLError::new("プロジェクト名を入力してください", "VALIDATION_ERROR")
+        );
+    }
+
+    /// 名前の重複は DUPLICATE_ERROR を返す
     #[test]
     fn test_duplicate_name_still_maps_to_duplicate_error() {
         assert_eq!(
