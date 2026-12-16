@@ -3,6 +3,8 @@ import { useMutation } from "urql"
 
 import { TrialStatusBadge } from "@/components/trials/TrialStatusBadge"
 import { Button } from "@/components/ui/button"
+import { Input } from "@/components/ui/input"
+import { inputClassName } from "@/components/ui/input-class"
 import { formatDateTime } from "@/lib/datetime"
 import { toUserFacingErrorMessage } from "@/lib/graphql-error"
 import { FALLBACK_TRIAL_NAME, type Trial, type TrialStatus } from "@/lib/trial"
@@ -56,9 +58,6 @@ const COMPLETE_TRIAL_MUTATION = `
     }
   }
 `
-
-const inputClassName =
-  "rounded-md border border-input bg-background px-3 py-1.5 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-50"
 
 /** mutation の結果から得られる、画面へ即時に反映すべき Trial の差分 */
 type TrialPatch = Partial<Pick<Trial, "name" | "memo" | "status" | "completedAt">>
@@ -194,12 +193,11 @@ const TrialHeader = ({
       <form onSubmit={handleSubmit} className="flex flex-col gap-3">
         <label className="flex flex-col gap-1 text-sm">
           <span>試行名</span>
-          <input
+          <Input
             autoFocus
             value={name}
             onChange={(event) => setName(event.target.value)}
             disabled={updating}
-            className={inputClassName}
           />
         </label>
 

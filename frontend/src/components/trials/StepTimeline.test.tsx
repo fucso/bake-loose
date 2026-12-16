@@ -120,11 +120,22 @@ describe('StepTimeline', () => {
     expect(screen.getAllByRole('button', { name: '工程を完了にする' })).toHaveLength(1)
   })
 
+  it('未完了の工程にだけパラメーターの記録操作を出す', () => {
+    renderTimeline([
+      buildStep({ id: 'a', position: 0, name: 'こね', isCompleted: true }),
+      buildStep({ id: 'b', position: 1, name: '一次発酵' }),
+    ])
+
+    // 完了済みの工程は畳まれているため、操作 UI の有無は件数で確かめる
+    expect(screen.getAllByRole('button', { name: 'パラメーター追加' })).toHaveLength(1)
+  })
+
   it('完了済みTrialでは工程の追加・記録操作を表示しない', () => {
     renderTimeline([buildStep({ id: 'a', position: 0, name: 'こね' })], 'COMPLETED')
 
     expect(screen.queryByRole('button', { name: '+ 工程を追加' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: '工程を編集' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: '工程を完了にする' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'パラメーター追加' })).not.toBeInTheDocument()
   })
 })

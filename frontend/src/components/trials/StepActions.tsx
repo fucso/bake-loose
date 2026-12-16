@@ -66,6 +66,8 @@ type StepActionsProps = {
   trialId: string
   /** 操作対象の工程 */
   step: Step
+  /** 操作を無効にする（同じ工程のパラメーター操作の送信中など、並走させたくない場合） */
+  disabled?: boolean
   /** 工程の更新・完了に成功したときのハンドラ */
   onChanged: () => void
   /** 更新・完了の送信中かどうかが変化したときのハンドラ */
@@ -78,7 +80,13 @@ type StepActionsProps = {
  * 記録中はカードを開いたまま操作できるよう、工程カードの本文内に配置する。
  * 完了済みの工程・完了済み Trial では操作できないため、表示するかどうかは呼び出し元が判断する。
  */
-const StepActions = ({ trialId, step, onChanged, onBusyChange }: StepActionsProps) => {
+const StepActions = ({
+  trialId,
+  step,
+  disabled = false,
+  onChanged,
+  onBusyChange,
+}: StepActionsProps) => {
   const [isEditing, setIsEditing] = useState(false)
   // ミューテーションの error は次の実行までクリアされないため、表示用のメッセージは
   // 自前で保持し、次の操作を始めた時点で破棄する
@@ -99,7 +107,7 @@ const StepActions = ({ trialId, step, onChanged, onBusyChange }: StepActionsProp
   // 完了に成功してから再取得で工程が完了済みになるまでの間、完了済みの工程への操作を無効にする。
   // 再取得が遅い・失敗した場合に、成功済みの完了をもう一度押して「既に完了」エラーになるのを防ぐ
   const [completeRequested, setCompleteRequested] = useState(false)
-  const isDisabled = isSubmitting || completeRequested
+  const isDisabled = isSubmitting || completeRequested || disabled
   // 更新と完了は同時に走らせない。同一 tick の連続実行は disabled より先に ref で弾く
   const singleFlight = useSingleFlight()
   useReportBusy(isSubmitting, onBusyChange)

@@ -1,8 +1,8 @@
 import { ChevronDown } from "lucide-react"
-import { useState } from "react"
+import { useCallback, useState } from "react"
 
-import { ParameterItem } from "@/components/trials/ParameterItem"
 import { StepActions } from "@/components/trials/StepActions"
+import { StepParameterList } from "@/components/trials/StepParameterList"
 import { formatDateTime } from "@/lib/datetime"
 import type { Step } from "@/lib/trial"
 import { cn } from "@/lib/utils"
@@ -19,7 +19,7 @@ type StepCardProps = {
    * 以降の開閉はユーザー操作を優先するため、この値の変化では同期しない。
    */
   defaultExpanded: boolean
-  /** この工程に記録操作（編集・完了）を行えるかどうか */
+  /** この工程に記録操作（工程の編集・完了とパラメーターの追加・編集・削除）を行えるかどうか */
   canRecord: boolean
   /** 記録操作に成功したときのハンドラ */
   onChanged: () => void
@@ -59,6 +59,20 @@ const StepCard = ({
 }: StepCardProps) => {
   const [isExpanded, setIsExpanded] = useState(defaultExpanded)
   const contentId = `step-parameters-${step.id}`
+
+  // 工程の操作（編集・完了）とパラメーターの操作（追加・編集・削除）は同じ工程を更新する。
+  // 並走すると「完了済みの工程からパラメーターが消える」等の不整合を招くため、
+  // どれかを送信中の間は工程内の他の記録操作を止める。送信中かどうかは Trial の完了操作を
+  // 止めるために親へもそのまま伝える
+  const [busyOperations, setBusyOperations] = useState(0)
+  const handleBusyChange = useCallback(
+    (busy: boolean) => {
+      setBusyOperations((count) => count + (busy ? 1 : -1))
+      onBusyChange?.(busy)
+    },
+    [onBusyChange]
+  )
+  const busy = busyOperations > 0
 
   return (
     <div
@@ -104,23 +118,23 @@ const StepCard = ({
       </button>
 
       <div id={contentId} hidden={!isExpanded} className="border-t border-border px-4 py-3 pl-13">
-        {step.parameters.length === 0 ? (
-          <p className="text-sm text-muted-foreground">パラメーターは記録されていません</p>
-        ) : (
-          <ul>
-            {step.parameters.map((parameter) => (
-              <ParameterItem key={parameter.id} parameter={parameter} />
-            ))}
-          </ul>
-        )}
+        <StepParameterList
+          trialId={trialId}
+          step={step}
+          editable={canRecord}
+          disabled={busy}
+          onChanged={onChanged}
+          onBusyChange={handleBusyChange}
+        />
 
         {canRecord && (
           <div className="mt-3">
             <StepActions
               trialId={trialId}
               step={step}
+              disabled={busy}
               onChanged={onChanged}
-              onBusyChange={onBusyChange}
+              onBusyChange={handleBusyChange}
             />
           </div>
         )}

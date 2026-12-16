@@ -77,9 +77,8 @@ const normalizeTrialId = (raw: string | undefined): string | null => {
 /**
  * Trial 詳細（記録ワークベンチ）。
  *
- * 1つの Trial に紐づく工程・パラメーターを時系列で俯瞰し、Trial 自体と工程の記録操作を行う。
- * 記録操作の成功後は本画面で再取得し、タイムライン全体へ反映する。
- * パラメーターの記録操作は本画面の骨格の上に別途実装する。
+ * 1つの Trial に紐づく工程・パラメーターを時系列で俯瞰し、Trial 自体・工程・パラメーターの
+ * 記録操作を行う。記録操作の成功後は本画面で再取得し、タイムライン全体へ反映する。
  */
 const TrialDetailPage = () => {
   const { id, trialId } = useParams<{ id: string; trialId: string }>()

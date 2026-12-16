@@ -32,10 +32,10 @@ const findCurrentStepId = (sortedSteps: Step[], trialStatus: TrialStatus): strin
 }
 
 /**
- * 工程を position 昇順のタイムラインで表示し、工程の記録操作の入り口を提供する。
+ * 工程を position 昇順のタイムラインで表示し、工程・パラメーターの記録操作の入り口を提供する。
  *
- * 記録中の工程だけを開いた状態で表示し、完了済みの工程は畳むことで
- * モバイルでのスクロール量を抑える。記録中の工程は初期表示時に画面内へスクロールする。
+ * 未完了の工程を開き、完了済みの工程は畳むことでモバイルでのスクロール量を抑える。
+ * 記録中の工程（最初の未完了工程）は初期表示時に画面内へスクロールする。
  *
  * 記録操作は完了済み Trial では行えないため、その場合は操作を表示しない。
  */
@@ -50,7 +50,7 @@ const StepTimeline = ({
   const sortedSteps = [...steps].sort((a, b) => a.position - b.position)
   const currentStepId = findCurrentStepId(sortedSteps, trialStatus)
   const currentStepRef = useRef<HTMLLIElement>(null)
-  // 完了済み Trial には工程を追加できず、既存の工程も編集・完了できない
+  // 完了済み Trial には工程を追加できず、既存の工程の編集・完了やパラメーターの記録もできない
   const canRecord = trialStatus === "IN_PROGRESS" && !completionPending
 
   useEffect(() => {
@@ -78,8 +78,8 @@ const StepTimeline = ({
                   step={step}
                   isCurrent={isCurrent}
                   // 記録の焦点である未完了工程だけを開き、完了済みは畳んで一覧性を優先する
-                  defaultExpanded={trialStatus !== "COMPLETED" && !step.isCompleted}
-                  // 完了済みの工程は編集・完了ができない（バックエンドの不変条件に合わせる）
+                  defaultExpanded={trialStatus === "IN_PROGRESS" && !step.isCompleted}
+                  // 完了済みの工程は編集・完了もパラメーターの記録もできない（バックエンドの不変条件に合わせる）
                   canRecord={canRecord && !step.isCompleted}
                   onChanged={onChanged}
                   onBusyChange={onBusyChange}

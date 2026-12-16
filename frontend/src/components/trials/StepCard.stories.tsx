@@ -82,6 +82,14 @@ export const CompletedCollapsed: Story = {
   },
 }
 
+/** 記録できない工程（完了済みTrialなど）。パラメーターは読み取り専用で並ぶ */
+export const ReadOnly: Story = {
+  args: {
+    isCurrent: false,
+    canRecord: false,
+  },
+}
+
 /** パラメーターがまだ記録されていない工程 */
 export const WithoutParameters: Story = {
   args: {

@@ -1,6 +1,7 @@
 import { fireEvent, render, screen } from '@testing-library/react'
-import { Provider } from 'urql'
+import { Client, Provider } from 'urql'
 import { describe, expect, it, vi } from 'vitest'
+import { never } from 'wonka'
 
 import { StepCard, type StepCardProps } from './StepCard'
 import { createMockClient } from '../../../test/mocks/urql'
@@ -102,10 +103,49 @@ describe('StepCard', () => {
     expect(screen.getByRole('button', { name: '工程を完了にする' })).toBeVisible()
   })
 
+  it('記録できる工程ではパラメーターの記録操作も表示する', () => {
+    renderCard({ isCurrent: true, defaultExpanded: true, canRecord: true })
+
+    expect(screen.getByRole('button', { name: 'パラメーター追加' })).toBeVisible()
+    expect(screen.getByRole('button', { name: '強力粉 を編集' })).toBeVisible()
+  })
+
+  it('記録できない工程ではパラメーターの記録操作を表示しない', () => {
+    renderCard({ defaultExpanded: true, canRecord: false })
+
+    expect(screen.queryByRole('button', { name: 'パラメーター追加' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: '強力粉 を編集' })).not.toBeInTheDocument()
+  })
+
   it('記録できない工程では記録操作を表示しない', () => {
     renderCard({ defaultExpanded: true, canRecord: false })
 
     expect(screen.queryByRole('button', { name: '工程を編集' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: '工程を完了にする' })).not.toBeInTheDocument()
+  })
+
+  it('パラメーターの削除を送信中は工程の編集・完了を無効にし、送信中であることを親へ伝える', () => {
+    const onBusyChange = vi.fn()
+    render(
+      <Provider value={new Client({ url: 'http://mock.test/graphql', exchanges: [() => () => never] })}>
+        <StepCard
+          trialId="trial-1"
+          step={buildStep()}
+          isCurrent
+          defaultExpanded
+          canRecord
+          onChanged={vi.fn()}
+          onBusyChange={onBusyChange}
+        />
+      </Provider>,
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: '強力粉 を削除' }))
+    fireEvent.click(screen.getByRole('button', { name: '削除' }))
+
+    expect(screen.getByRole('button', { name: '工程を完了にする' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: '工程を編集' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'パラメーター追加' })).toBeDisabled()
+    expect(onBusyChange).toHaveBeenLastCalledWith(true)
   })
 })
