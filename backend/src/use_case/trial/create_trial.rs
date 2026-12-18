@@ -5,6 +5,7 @@ use uuid::Uuid;
 use crate::domain::actions::trial::create_trial;
 use crate::domain::models::project::ProjectId;
 use crate::domain::models::trial::Trial;
+use crate::domain::models::user::UserId;
 use crate::ports::project_repository::ProjectRepository;
 use crate::ports::scope::trial_scope::TrialScope;
 use crate::ports::{RepositoryError, UnitOfWork};
@@ -13,6 +14,7 @@ use super::save_trial;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Input {
+    pub owner_id: UserId,
     pub project_id: Uuid,
     pub name: Option<String>,
     pub memo: Option<String>,
@@ -41,7 +43,11 @@ impl From<RepositoryError> for Error {
 pub async fn execute<U: UnitOfWork>(uow: &mut U, input: Input) -> Result<Trial, Error> {
     // 1. DB問い合わせが必要な検証（先に行う）
     let project_id = ProjectId(input.project_id);
-    match uow.project_repository().find_by_id(&project_id).await {
+    match uow
+        .project_repository()
+        .find_by_id(&project_id, &input.owner_id)
+        .await
+    {
         Ok(Some(_)) => {}
         Ok(None) => return Err(Error::ProjectNotFound),
         Err(e) => return Err(Error::Infrastructure(format!("{:?}", e))),
@@ -78,16 +84,29 @@ pub async fn execute<U: UnitOfWork>(uow: &mut U, input: Input) -> Result<Trial, 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::domain::models::project::Project;
-    use crate::ports::project_repository::ProjectRepository;
     use crate::ports::trial_repository::TrialRepository;
-    use crate::use_case::test::MockUnitOfWork;
+    use crate::use_case::test::{test_owner, MockUnitOfWork};
 
     async fn seed_project(uow: &mut MockUnitOfWork) -> ProjectId {
-        let project = Project::new("テスト用プロジェクト".to_string());
-        let project_id = project.id().clone();
-        uow.project_repository().save(&project).await.unwrap();
-        project_id
+        uow.seed_project(&test_owner()).await
+    }
+
+    #[tokio::test]
+    async fn test_execute_returns_project_not_found_for_project_owned_by_another_user() {
+        let mut uow = MockUnitOfWork::default();
+        let other_owner = UserId::new();
+        let project_id = uow.seed_project(&other_owner).await;
+        let input = Input {
+            owner_id: test_owner(),
+            project_id: project_id.0,
+            name: None,
+            memo: None,
+        };
+
+        let result = execute(&mut uow, input).await;
+
+        assert_eq!(result.unwrap_err(), Error::ProjectNotFound);
+        assert_eq!(uow.commit_count(), 0);
     }
 
     #[tokio::test]
@@ -95,6 +114,7 @@ mod tests {
         let mut uow = MockUnitOfWork::default();
         let project_id = seed_project(&mut uow).await;
         let input = Input {
+            owner_id: test_owner(),
             project_id: project_id.0,
             name: Some("焼成温度検証".to_string()),
             memo: Some("初回".to_string()),
@@ -110,7 +130,7 @@ mod tests {
 
         let saved_trial = uow
             .trial_repository()
-            .find_by_id(trial.id(), TrialScope::Parameter)
+            .find_by_id(trial.id(), &test_owner(), TrialScope::Parameter)
             .await
             .unwrap();
         assert!(saved_trial.is_some());
@@ -121,6 +141,7 @@ mod tests {
         let mut uow = MockUnitOfWork::default();
         let project_id = seed_project(&mut uow).await;
         let input = Input {
+            owner_id: test_owner(),
             project_id: project_id.0,
             name: None,
             memo: None,
@@ -141,6 +162,7 @@ mod tests {
         // テストデータ投入後に永続化だけを失敗させる
         uow.fail_save();
         let input = Input {
+            owner_id: test_owner(),
             project_id: project_id.0,
             name: Some("焼成温度検証".to_string()),
             memo: None,
@@ -169,6 +191,7 @@ mod tests {
             id: "unknown".to_string(),
         });
         let input = Input {
+            owner_id: test_owner(),
             project_id: project_id.0,
             name: None,
             memo: None,
@@ -190,6 +213,7 @@ mod tests {
     async fn test_execute_returns_project_not_found_for_non_existent_project() {
         let mut uow = MockUnitOfWork::default();
         let input = Input {
+            owner_id: test_owner(),
             project_id: Uuid::new_v4(),
             name: Some("焼成温度検証".to_string()),
             memo: None,

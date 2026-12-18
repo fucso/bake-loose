@@ -9,6 +9,7 @@ use crate::domain::models::parameter::Parameter;
 use crate::domain::models::project::ProjectId;
 use crate::domain::models::step::Step;
 use crate::domain::models::trial::{Trial, TrialId};
+use crate::domain::models::user::UserId;
 use crate::ports::error::RepositoryError;
 use crate::ports::scope::trial_scope::TrialScope;
 use crate::ports::trial_repository::TrialRepository;
@@ -37,9 +38,18 @@ impl TrialRepository for PgTrialRepository {
     async fn find_by_id(
         &self,
         id: &TrialId,
+        owner_id: &UserId,
         scope: TrialScope,
     ) -> Result<Option<Trial>, RepositoryError> {
-        let query = sqlx::query_as::<_, TrialRow>("SELECT * FROM trials WHERE id = $1").bind(id.0);
+        let query = sqlx::query_as::<_, TrialRow>(
+            r#"
+            SELECT trials.* FROM trials
+            JOIN projects ON projects.id = trials.project_id
+            WHERE trials.id = $1 AND projects.owner_id = $2
+            "#,
+        )
+        .bind(id.0)
+        .bind(owner_id.0);
 
         let trial_row = self
             .executor
@@ -66,13 +76,20 @@ impl TrialRepository for PgTrialRepository {
     async fn find_all_by_project(
         &self,
         project_id: &ProjectId,
+        owner_id: &UserId,
         scope: TrialScope,
     ) -> Result<Vec<Trial>, RepositoryError> {
         // created_at が同時刻になり得るため id もキーに加えて順序を決定的にする
         let query = sqlx::query_as::<_, TrialRow>(
-            "SELECT * FROM trials WHERE project_id = $1 ORDER BY created_at, id",
+            r#"
+            SELECT trials.* FROM trials
+            JOIN projects ON projects.id = trials.project_id
+            WHERE trials.project_id = $1 AND projects.owner_id = $2
+            ORDER BY trials.created_at, trials.id
+            "#,
         )
-        .bind(project_id.0);
+        .bind(project_id.0)
+        .bind(owner_id.0);
 
         let trial_rows = self
             .executor
@@ -304,23 +321,12 @@ mod tests {
     use crate::domain::models::parameter::ParameterContent;
     use crate::domain::models::step::Step;
     use crate::domain::models::trial::TrialStatus;
+    use crate::domain::models::user::UserId;
+    use crate::repository::test_support::{insert_project_owned_by, test_owner};
     use sqlx::PgPool;
 
-    /// テスト用の Project 行を投入する（Trial の外部キー制約を満たすため）
-    ///
-    /// name は一意制約があるため、id を含めて衝突を避ける
     async fn insert_test_project(pool: &PgPool, id: Uuid) {
-        sqlx::query(
-            r#"
-            INSERT INTO projects (id, name, created_at, updated_at)
-            VALUES ($1, $2, NOW(), NOW())
-            "#,
-        )
-        .bind(id)
-        .bind(format!("テスト用プロジェクト-{id}"))
-        .execute(pool)
-        .await
-        .expect("Failed to insert test project");
+        insert_project_owned_by(pool, id, &test_owner()).await;
     }
 
     #[sqlx::test(migrations = "./migrations")]
@@ -328,7 +334,7 @@ mod tests {
         let repo = PgTrialRepository::new(PgExecutor::from_pool(pool));
 
         let result = repo
-            .find_by_id(&TrialId::new(), TrialScope::Parameter)
+            .find_by_id(&TrialId::new(), &test_owner(), TrialScope::Parameter)
             .await;
 
         assert!(result.is_ok());
@@ -360,7 +366,7 @@ mod tests {
         assert!(result.is_ok());
 
         let found = repo
-            .find_by_id(trial.id(), TrialScope::Parameter)
+            .find_by_id(trial.id(), &test_owner(), TrialScope::Parameter)
             .await
             .unwrap()
             .unwrap();
@@ -395,7 +401,7 @@ mod tests {
         repo.save(&trial, TrialScope::Parameter).await.unwrap();
 
         let found = repo
-            .find_by_id(trial.id(), TrialScope::Parameter)
+            .find_by_id(trial.id(), &test_owner(), TrialScope::Parameter)
             .await
             .unwrap()
             .unwrap();
@@ -433,7 +439,7 @@ mod tests {
             .unwrap();
 
         let result = repo
-            .find_all_by_project(&project_id, TrialScope::Parameter)
+            .find_all_by_project(&project_id, &test_owner(), TrialScope::Parameter)
             .await;
         assert!(result.is_ok());
         let trials = result.unwrap();
@@ -455,7 +461,7 @@ mod tests {
         repo.save(&trial, TrialScope::Parameter).await.unwrap();
 
         let found = repo
-            .find_by_id(trial.id(), TrialScope::Parameter)
+            .find_by_id(trial.id(), &test_owner(), TrialScope::Parameter)
             .await
             .unwrap()
             .unwrap();
@@ -465,7 +471,7 @@ mod tests {
         repo.save(&trial, TrialScope::Parameter).await.unwrap();
 
         let found_after = repo
-            .find_by_id(trial.id(), TrialScope::Parameter)
+            .find_by_id(trial.id(), &test_owner(), TrialScope::Parameter)
             .await
             .unwrap()
             .unwrap();
@@ -494,7 +500,7 @@ mod tests {
         repo.save(&trial, TrialScope::Parameter).await.unwrap();
 
         let found = repo
-            .find_by_id(trial.id(), TrialScope::Parameter)
+            .find_by_id(trial.id(), &test_owner(), TrialScope::Parameter)
             .await
             .unwrap()
             .unwrap();
@@ -509,7 +515,7 @@ mod tests {
         repo.save(&trial, TrialScope::Parameter).await.unwrap();
 
         let found_after = repo
-            .find_by_id(trial.id(), TrialScope::Parameter)
+            .find_by_id(trial.id(), &test_owner(), TrialScope::Parameter)
             .await
             .unwrap()
             .unwrap();
@@ -539,7 +545,7 @@ mod tests {
         repo.save(&trial, TrialScope::Parameter).await.unwrap();
 
         let found = repo
-            .find_by_id(trial.id(), TrialScope::Trial)
+            .find_by_id(trial.id(), &test_owner(), TrialScope::Trial)
             .await
             .unwrap()
             .unwrap();
@@ -569,7 +575,7 @@ mod tests {
         repo.save(&trial, TrialScope::Parameter).await.unwrap();
 
         let found = repo
-            .find_by_id(trial.id(), TrialScope::Step)
+            .find_by_id(trial.id(), &test_owner(), TrialScope::Step)
             .await
             .unwrap()
             .unwrap();
@@ -592,7 +598,7 @@ mod tests {
         repo.save(&trial, TrialScope::Parameter).await.unwrap();
 
         let trials = repo
-            .find_all_by_project(&project_id, TrialScope::Trial)
+            .find_all_by_project(&project_id, &test_owner(), TrialScope::Trial)
             .await
             .unwrap();
 
@@ -623,7 +629,7 @@ mod tests {
 
         // update_trial ユースケース同様、Trial で find した（steps が空の）Trial を編集する
         let mut trial_only_view = repo
-            .find_by_id(trial.id(), TrialScope::Trial)
+            .find_by_id(trial.id(), &test_owner(), TrialScope::Trial)
             .await
             .unwrap()
             .unwrap();
@@ -635,7 +641,7 @@ mod tests {
             .unwrap();
 
         let found = repo
-            .find_by_id(trial.id(), TrialScope::Parameter)
+            .find_by_id(trial.id(), &test_owner(), TrialScope::Parameter)
             .await
             .unwrap()
             .unwrap();
@@ -667,7 +673,7 @@ mod tests {
 
         // update_step ユースケース同様、Step で find した（parameters が空の）Trial を編集する
         let mut with_steps_view = repo
-            .find_by_id(trial.id(), TrialScope::Step)
+            .find_by_id(trial.id(), &test_owner(), TrialScope::Step)
             .await
             .unwrap()
             .unwrap();
@@ -682,7 +688,7 @@ mod tests {
         repo.save(&with_steps_view, TrialScope::Step).await.unwrap();
 
         let found = repo
-            .find_by_id(trial.id(), TrialScope::Parameter)
+            .find_by_id(trial.id(), &test_owner(), TrialScope::Parameter)
             .await
             .unwrap()
             .unwrap();
@@ -725,7 +731,7 @@ mod tests {
         repo.save(&trial, TrialScope::Step).await.unwrap();
 
         let found = repo
-            .find_by_id(trial.id(), TrialScope::Parameter)
+            .find_by_id(trial.id(), &test_owner(), TrialScope::Parameter)
             .await
             .unwrap()
             .unwrap();
@@ -780,7 +786,7 @@ mod tests {
 
         // delete_step ユースケース同様、Step で find した（parameters が空の）Trial から Step を取り除く
         let mut with_steps_view = repo
-            .find_by_id(trial.id(), TrialScope::Step)
+            .find_by_id(trial.id(), &test_owner(), TrialScope::Step)
             .await
             .unwrap()
             .unwrap();
@@ -796,7 +802,7 @@ mod tests {
         repo.save(&with_steps_view, TrialScope::Step).await.unwrap();
 
         let found = repo
-            .find_by_id(trial.id(), TrialScope::Parameter)
+            .find_by_id(trial.id(), &test_owner(), TrialScope::Parameter)
             .await
             .unwrap()
             .unwrap();
@@ -868,7 +874,7 @@ mod tests {
         hide_table(&pool, "parameters").await;
 
         let mut view = repo
-            .find_by_id(trial.id(), TrialScope::Step)
+            .find_by_id(trial.id(), &test_owner(), TrialScope::Step)
             .await
             .expect("Step の find は parameters テーブルにアクセスしてはならない")
             .unwrap();
@@ -882,14 +888,14 @@ mod tests {
             .expect("Step の save は parameters テーブルにアクセスしてはならない");
 
         let listed = repo
-            .find_all_by_project(trial.project_id(), TrialScope::Step)
+            .find_all_by_project(trial.project_id(), &test_owner(), TrialScope::Step)
             .await
             .expect("Step の find_all_by_project は parameters テーブルにアクセスしてはならない");
         assert_eq!(listed[0].steps()[0].name(), "発酵");
 
         restore_table(&pool, "parameters").await;
         let found = repo
-            .find_by_id(trial.id(), TrialScope::Parameter)
+            .find_by_id(trial.id(), &test_owner(), TrialScope::Parameter)
             .await
             .unwrap()
             .unwrap();
@@ -907,7 +913,7 @@ mod tests {
         hide_table(&pool, "parameters").await;
 
         let mut view = repo
-            .find_by_id(trial.id(), TrialScope::Trial)
+            .find_by_id(trial.id(), &test_owner(), TrialScope::Trial)
             .await
             .expect("Trial の find は steps / parameters テーブルにアクセスしてはならない")
             .unwrap();
@@ -917,7 +923,7 @@ mod tests {
             .expect("Trial の save は steps / parameters テーブルにアクセスしてはならない");
 
         let listed = repo
-            .find_all_by_project(trial.project_id(), TrialScope::Trial)
+            .find_all_by_project(trial.project_id(), &test_owner(), TrialScope::Trial)
             .await
             .expect("Trial の find_all_by_project は steps / parameters テーブルにアクセスしてはならない");
         assert_eq!(listed[0].name(), Some("更新後"));
@@ -925,11 +931,43 @@ mod tests {
         restore_table(&pool, "steps").await;
         restore_table(&pool, "parameters").await;
         let found = repo
-            .find_by_id(trial.id(), TrialScope::Parameter)
+            .find_by_id(trial.id(), &test_owner(), TrialScope::Parameter)
             .await
             .unwrap()
             .unwrap();
         assert_eq!(found.steps().len(), 1);
         assert_eq!(found.steps()[0].parameters().len(), 1);
+    }
+
+    #[sqlx::test(migrations = "./migrations")]
+    async fn test_find_hides_trials_of_projects_owned_by_another_user(pool: PgPool) {
+        let repo = PgTrialRepository::new(PgExecutor::from_pool(pool.clone()));
+        let other_owner = UserId::new();
+        let project_id = ProjectId::new();
+        insert_project_owned_by(&pool, project_id.0, &other_owner).await;
+        let trial = Trial::new(project_id.clone(), None, None);
+        repo.save(&trial, TrialScope::Trial).await.unwrap();
+
+        let by_owner = repo
+            .find_by_id(trial.id(), &other_owner, TrialScope::Trial)
+            .await
+            .unwrap();
+        let by_other = repo
+            .find_by_id(trial.id(), &test_owner(), TrialScope::Trial)
+            .await
+            .unwrap();
+        let list_by_owner = repo
+            .find_all_by_project(&project_id, &other_owner, TrialScope::Trial)
+            .await
+            .unwrap();
+        let list_by_other = repo
+            .find_all_by_project(&project_id, &test_owner(), TrialScope::Trial)
+            .await
+            .unwrap();
+
+        assert!(by_owner.is_some());
+        assert!(by_other.is_none());
+        assert_eq!(list_by_owner.len(), 1);
+        assert!(list_by_other.is_empty());
     }
 }

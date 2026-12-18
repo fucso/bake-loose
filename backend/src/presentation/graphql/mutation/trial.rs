@@ -88,6 +88,7 @@ impl TrialMutation {
         let project_id = parse_uuid(&input.project_id)?;
 
         let use_case_input = create_trial::Input {
+            owner_id: ctx.current_user()?.id().clone(),
             project_id,
             name: input.name,
             memo: input.memo,
@@ -111,6 +112,7 @@ impl TrialMutation {
         let trial_id = parse_uuid(&id)?;
 
         let use_case_input = update_trial::Input {
+            owner_id: ctx.current_user()?.id().clone(),
             trial_id,
             name: to_double_option(input.name),
             memo: to_double_option(input.memo),
@@ -138,6 +140,7 @@ impl TrialMutation {
         let trial_id = parse_uuid(&id)?;
 
         let use_case_input = complete_trial::Input {
+            owner_id: ctx.current_user()?.id().clone(),
             trial_id,
             completed_at,
         };
@@ -157,6 +160,7 @@ impl TrialMutation {
         let trial_id = parse_uuid(&trial_id)?;
 
         let use_case_input = add_step::Input {
+            owner_id: ctx.current_user()?.id().clone(),
             trial_id,
             name: input.name,
             started_at: input.started_at,
@@ -182,6 +186,7 @@ impl TrialMutation {
         let step_id = parse_uuid(&step_id)?;
 
         let use_case_input = update_step::Input {
+            owner_id: ctx.current_user()?.id().clone(),
             trial_id,
             step_id,
             name: input.name,
@@ -211,6 +216,7 @@ impl TrialMutation {
         let step_id = parse_uuid(&step_id)?;
 
         let use_case_input = add_parameter::Input {
+            owner_id: ctx.current_user()?.id().clone(),
             trial_id,
             step_id,
             content: content.0,
@@ -243,6 +249,7 @@ impl TrialMutation {
         let parameter_id = parse_uuid(&parameter_id)?;
 
         let use_case_input = remove_parameter::Input {
+            owner_id: ctx.current_user()?.id().clone(),
             trial_id,
             step_id,
             parameter_id,
@@ -270,6 +277,7 @@ impl TrialMutation {
         let parameter_id = parse_uuid(&parameter_id)?;
 
         let use_case_input = update_parameter::Input {
+            owner_id: ctx.current_user()?.id().clone(),
             trial_id,
             step_id,
             parameter_id,
@@ -296,6 +304,7 @@ impl TrialMutation {
         let step_id = parse_uuid(&step_id)?;
 
         let use_case_input = complete_step::Input {
+            owner_id: ctx.current_user()?.id().clone(),
             trial_id,
             step_id,
             completed_at,
