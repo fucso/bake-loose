@@ -508,6 +508,331 @@ fn src_follows_layer_dependency_rules() {
 mod checker {
     use super::*;
 
+    /// `srcs` は1要素1行のソース。`"\n"` で結合して検査する。
+    /// `error` は期待する違反の `(行, 規約)`。違反なしは `None`。
+    struct Case {
+        name: &'static str,
+        file: &'static str,
+        srcs: &'static [&'static str],
+        error: Option<&'static [(usize, &'static str)]>,
+    }
+
+    struct Layer {
+        layer: &'static str,
+        testcases: &'static [Case],
+    }
+
+    const LAYERS: &[Layer] = &[
+        Layer {
+            layer: "domain",
+            testcases: &[
+                Case {
+                    name: "std・serde・uuid・domain・super は許可",
+                    file: "domain/models/x.rs",
+                    srcs: &[
+                        "use std::fmt;",
+                        "use serde::Serialize;",
+                        "use uuid::Uuid;",
+                        "use crate::domain::models::trial::Trial;",
+                        "use super::*;",
+                    ],
+                    error: None,
+                },
+                Case {
+                    name: "他のクレートと他の層は拒否",
+                    file: "domain/models/x.rs",
+                    srcs: &["use thiserror::Error;", "use crate::ports::SortDirection;"],
+                    error: Some(&[(1, RULE_DOMAIN), (2, RULE_DOMAIN)]),
+                },
+                Case {
+                    name: "ネストしたグループの要素も検査する",
+                    file: "domain/x.rs",
+                    srcs: &[
+                        "use crate::domain::models::x;",
+                        "use crate::{domain::a, repository::b};",
+                    ],
+                    error: Some(&[(2, RULE_DOMAIN)]),
+                },
+                Case {
+                    name: "式・型の中の外部クレートのパスも拒否",
+                    file: "domain/x.rs",
+                    srcs: &[
+                        "fn f(_: sqlx::PgPool) {}",
+                        "fn g() { let _ = thiserror::Error; }",
+                    ],
+                    error: Some(&[(1, RULE_DOMAIN), (2, RULE_DOMAIN)]),
+                },
+                Case {
+                    name: "クレート名に見えるローカル名は対象外",
+                    file: "domain/x.rs",
+                    srcs: &["use TrialStatus::*;", "enum TrialStatus { A }"],
+                    error: None,
+                },
+                Case {
+                    name: "子モジュールの相対 pub use は許可",
+                    file: "domain/models.rs",
+                    srcs: &["pub mod trial;", "pub use trial::Trial;"],
+                    error: None,
+                },
+            ],
+        },
+        Layer {
+            layer: "chrono",
+            testcases: &[
+                Case {
+                    name: "domain/timezone.rs では許可",
+                    file: "domain/timezone.rs",
+                    srcs: &["use chrono::DateTime;"],
+                    error: None,
+                },
+                Case {
+                    name: "domain の他のファイルでは拒否",
+                    file: "domain/models/x.rs",
+                    srcs: &["use chrono::DateTime;"],
+                    error: Some(&[(1, RULE_CHRONO)]),
+                },
+                Case {
+                    name: "式の中のパスも検出する",
+                    file: "domain/actions/x.rs",
+                    srcs: &["fn f() {", "    let _ = chrono::Duration::hours(1);", "}"],
+                    error: Some(&[(2, RULE_CHRONO)]),
+                },
+                Case {
+                    name: "domain の外では自由",
+                    file: "use_case/trial/x.rs",
+                    srcs: &["use chrono::{DateTime, FixedOffset};"],
+                    error: None,
+                },
+            ],
+        },
+        Layer {
+            layer: "repository/models",
+            testcases: &[
+                Case {
+                    name: "repository 内からの参照は許可",
+                    file: "repository/trial_repo.rs",
+                    srcs: &["use crate::repository::models::trial_row::TrialRow;"],
+                    error: None,
+                },
+                Case {
+                    name: "use_case からの参照は拒否",
+                    file: "use_case/x.rs",
+                    srcs: &["use crate::repository::models::trial_row::TrialRow;"],
+                    error: Some(&[(1, RULE_REPOSITORY_MODELS), (1, RULE_USE_CASE)]),
+                },
+                Case {
+                    name: "presentation からの参照は拒否",
+                    file: "presentation/x.rs",
+                    srcs: &["use crate::repository::models::trial_row::TrialRow;"],
+                    error: Some(&[(1, RULE_PRESENTATION), (1, RULE_REPOSITORY_MODELS)]),
+                },
+                Case {
+                    name: "domain からの参照は拒否",
+                    file: "domain/x.rs",
+                    srcs: &["use crate::repository::models::trial_row::TrialRow;"],
+                    error: Some(&[(1, RULE_DOMAIN), (1, RULE_REPOSITORY_MODELS)]),
+                },
+                Case {
+                    name: "グループ化した use とインラインのパスも検出する",
+                    file: "presentation/x.rs",
+                    srcs: &[
+                        "use crate::repository::{models::x, PgUnitOfWork};",
+                        "fn f() { let _ = crate::repository::models::y::z(); }",
+                    ],
+                    error: Some(&[
+                        (1, RULE_PRESENTATION),
+                        (1, RULE_REPOSITORY_MODELS),
+                        (2, RULE_PRESENTATION),
+                        (2, RULE_REPOSITORY_MODELS),
+                    ]),
+                },
+                Case {
+                    name: "repository の他のモジュールは対象外",
+                    file: "presentation/x.rs",
+                    srcs: &["use crate::repository::PgUnitOfWork;"],
+                    error: None,
+                },
+                Case {
+                    name: "from_raw という名前は縛らない",
+                    file: "use_case/x.rs",
+                    srcs: &["fn f() { let _ = Project::from_raw(a, b); }"],
+                    error: None,
+                },
+            ],
+        },
+        Layer {
+            layer: "use_case",
+            testcases: &[
+                Case {
+                    name: "domain・ports・use_case・外部クレートは許可",
+                    file: "use_case/trial/x.rs",
+                    srcs: &[
+                        "use crate::domain::models::trial::Trial;",
+                        "use crate::ports::UnitOfWork;",
+                        "use crate::use_case::trial::x;",
+                        "use sqlx::PgPool;",
+                    ],
+                    error: None,
+                },
+                Case {
+                    name: "repository・presentation・infrastructure は拒否",
+                    file: "use_case/trial/x.rs",
+                    srcs: &[
+                        "use crate::repository::PgUnitOfWork;",
+                        "use crate::presentation::graphql::x;",
+                        "use crate::infrastructure::database::y;",
+                    ],
+                    error: Some(&[(1, RULE_USE_CASE), (2, RULE_USE_CASE), (3, RULE_USE_CASE)]),
+                },
+            ],
+        },
+        Layer {
+            layer: "ports",
+            testcases: &[
+                Case {
+                    name: "domain・ports・その他の外部クレートは許可",
+                    file: "ports/x.rs",
+                    srcs: &[
+                        "use crate::domain::models::trial::Trial;",
+                        "use crate::ports::error::RepositoryError;",
+                        "use async_trait::async_trait;",
+                    ],
+                    error: None,
+                },
+                Case {
+                    name: "他の層・sqlx・axum は拒否",
+                    file: "ports/x.rs",
+                    srcs: &[
+                        "use crate::use_case::trial::x;",
+                        "use sqlx::PgPool;",
+                        "use axum::Router;",
+                    ],
+                    error: Some(&[(1, RULE_PORTS), (2, RULE_PORTS), (3, RULE_PORTS)]),
+                },
+                Case {
+                    name: "式・型の中の sqlx も拒否",
+                    file: "ports/x.rs",
+                    srcs: &["fn f(p: sqlx::PgPool) {}"],
+                    error: Some(&[(1, RULE_PORTS)]),
+                },
+            ],
+        },
+        Layer {
+            layer: "infrastructure",
+            testcases: &[
+                Case {
+                    name: "外部クレートと super は許可",
+                    file: "infrastructure/database.rs",
+                    srcs: &["use sqlx::PgPool;", "use super::x;"],
+                    error: None,
+                },
+                Case {
+                    name: "use と式の中の crate:: は拒否",
+                    file: "infrastructure/database.rs",
+                    srcs: &[
+                        "use crate::ports::error::RepositoryError;",
+                        "fn f() { let _ = crate::domain::x(); }",
+                    ],
+                    error: Some(&[(1, RULE_INFRASTRUCTURE), (2, RULE_INFRASTRUCTURE)]),
+                },
+            ],
+        },
+        Layer {
+            layer: "presentation",
+            testcases: &[
+                Case {
+                    name: "許可リストのパスは許可",
+                    file: "presentation/graphql/x.rs",
+                    srcs: &[
+                        "use crate::use_case::trial::get_trial;",
+                        "use crate::domain::models::trial::Trial;",
+                        "use crate::presentation::graphql::common::parse_uuid;",
+                        "use crate::repository::PgUnitOfWork;",
+                        "use crate::ports::trial_repository::TrialScope;",
+                    ],
+                    error: None,
+                },
+                Case {
+                    name: "許可リスト外のパスは拒否",
+                    file: "presentation/graphql/x.rs",
+                    srcs: &[
+                        "use crate::repository::trial_repo::TrialRepo;",
+                        "use crate::ports::UnitOfWork;",
+                        "use crate::infrastructure::database::connect;",
+                    ],
+                    error: Some(&[
+                        (1, RULE_PRESENTATION),
+                        (2, RULE_PRESENTATION),
+                        (3, RULE_PRESENTATION),
+                    ]),
+                },
+            ],
+        },
+        Layer {
+            layer: "cfg(test)",
+            testcases: &[
+                Case {
+                    name: "#[cfg(test)] のモジュール・use・メソッドは対象外",
+                    file: "use_case/x.rs",
+                    srcs: &[
+                        "#[cfg(test)]",
+                        "mod tests {",
+                        "    use crate::repository::x;",
+                        "    fn f() { crate::repository::models::x::f(); }",
+                        "}",
+                        "#[cfg(test)]",
+                        "use crate::repository::y;",
+                        "impl A {",
+                        "    #[cfg(test)]",
+                        "    fn t() { crate::repository::models::x::f(); }",
+                        "}",
+                    ],
+                    error: None,
+                },
+                Case {
+                    name: "#[cfg(not(test))] は検査する",
+                    file: "use_case/x.rs",
+                    srcs: &["#[cfg(not(test))]", "use crate::repository::y;"],
+                    error: Some(&[(2, RULE_USE_CASE)]),
+                },
+            ],
+        },
+        Layer {
+            layer: "pub(crate)",
+            testcases: &[
+                Case {
+                    name: "use_case の pub(crate) は依存ではない",
+                    file: "use_case/x.rs",
+                    srcs: &["pub(crate) fn f() {}", "pub(crate) struct S;"],
+                    error: None,
+                },
+                Case {
+                    name: "infrastructure の pub(crate) は依存ではない",
+                    file: "infrastructure/x.rs",
+                    srcs: &["pub(crate) fn f() {}", "pub(crate) struct S;"],
+                    error: None,
+                },
+            ],
+        },
+        Layer {
+            layer: "層の外",
+            testcases: &[
+                Case {
+                    name: "main.rs は対象外",
+                    file: "main.rs",
+                    srcs: &["use crate::repository::x;"],
+                    error: None,
+                },
+                Case {
+                    name: "constant は対象外",
+                    file: "constant/env.rs",
+                    srcs: &["use crate::repository::x;"],
+                    error: None,
+                },
+            ],
+        },
+    ];
+
     fn externals() -> BTreeSet<String> {
         [
             "serde",
@@ -523,210 +848,37 @@ mod checker {
         .collect()
     }
 
-    fn rules(rel: &str, src: &str) -> Vec<(usize, &'static str)> {
-        check_source(rel, src, &externals())
-            .expect("解析できる")
-            .into_iter()
-            .map(|v| (v.line, v.rule))
-            .collect()
-    }
-
     #[test]
-    fn domain_allows_std_serde_uuid_and_domain() {
-        let src = "use std::fmt;\nuse serde::Serialize;\nuse uuid::Uuid;\nuse crate::domain::models::trial::Trial;\nuse super::*;\n";
-        assert!(rules("domain/models/x.rs", src).is_empty());
-    }
-
-    #[test]
-    fn domain_rejects_other_crates_and_layers() {
-        let src = "use thiserror::Error;\nuse crate::ports::SortDirection;\n";
-        assert_eq!(
-            rules("domain/models/x.rs", src),
-            vec![(1, RULE_DOMAIN), (2, RULE_DOMAIN)]
-        );
-    }
-
-    #[test]
-    fn domain_rejects_nested_group_members() {
-        let src = "use crate::domain::models::x;\nuse crate::{domain::a, repository::b};\n";
-        assert_eq!(rules("domain/x.rs", src), vec![(2, RULE_DOMAIN)]);
-    }
-
-    #[test]
-    fn domain_rejects_inline_external_paths() {
-        let src = "fn f(_: sqlx::PgPool) {}\nfn g() { let _ = thiserror::Error; }\n";
-        assert_eq!(
-            rules("domain/x.rs", src),
-            vec![(1, RULE_DOMAIN), (2, RULE_DOMAIN)]
-        );
-    }
-
-    #[test]
-    fn domain_does_not_flag_local_names_that_look_like_crates() {
-        let src = "use TrialStatus::*;\nenum TrialStatus { A }\n";
-        assert!(rules("domain/x.rs", src).is_empty());
-    }
-
-    #[test]
-    fn domain_allows_relative_pub_use_of_child_mod() {
-        let src = "pub mod trial;\npub use trial::Trial;\n";
-        assert!(rules("domain/models.rs", src).is_empty());
-    }
-
-    #[test]
-    fn chrono_allowed_only_in_timezone() {
-        let src = "use chrono::DateTime;\n";
-        assert!(rules("domain/timezone.rs", src).is_empty());
-        assert_eq!(rules("domain/models/x.rs", src), vec![(1, RULE_CHRONO)]);
-    }
-
-    #[test]
-    fn chrono_inline_path_is_detected() {
-        let src = "fn f() {\n    let _ = chrono::Duration::hours(1);\n}\n";
-        assert_eq!(rules("domain/actions/x.rs", src), vec![(2, RULE_CHRONO)]);
-    }
-
-    #[test]
-    fn chrono_is_free_outside_domain() {
-        let src = "use chrono::{DateTime, FixedOffset};\n";
-        assert!(rules("use_case/trial/x.rs", src).is_empty());
-    }
-
-    #[test]
-    fn repository_models_are_internal_to_repository() {
-        let src = "use crate::repository::models::trial_row::TrialRow;\n";
-        assert!(rules("repository/trial_repo.rs", src).is_empty());
-        assert_eq!(
-            rules("use_case/x.rs", src),
-            vec![(1, RULE_REPOSITORY_MODELS), (1, RULE_USE_CASE)]
-        );
-        assert_eq!(
-            rules("presentation/x.rs", src),
-            vec![(1, RULE_PRESENTATION), (1, RULE_REPOSITORY_MODELS)]
-        );
-        assert_eq!(
-            rules("domain/x.rs", src),
-            vec![(1, RULE_DOMAIN), (1, RULE_REPOSITORY_MODELS)]
-        );
-    }
-
-    #[test]
-    fn repository_models_inline_path_and_group_are_detected() {
-        let src = "use crate::repository::{models::x, PgUnitOfWork};\nfn f() { let _ = crate::repository::models::y::z(); }\n";
-        assert_eq!(
-            rules("presentation/x.rs", src),
-            vec![
-                (1, RULE_PRESENTATION),
-                (1, RULE_REPOSITORY_MODELS),
-                (2, RULE_PRESENTATION),
-                (2, RULE_REPOSITORY_MODELS)
-            ]
-        );
-    }
-
-    #[test]
-    fn repository_other_modules_are_not_models() {
-        let src = "use crate::repository::PgUnitOfWork;\n";
-        assert!(rules("presentation/x.rs", src).is_empty());
-    }
-
-    #[test]
-    fn from_raw_is_not_restricted_by_name() {
-        let src = "fn f() { let _ = Project::from_raw(a, b); }\n";
-        assert!(rules("use_case/x.rs", src).is_empty());
-    }
-
-    #[test]
-    fn use_case_depends_only_on_domain_and_ports() {
-        let ok = "use crate::domain::models::trial::Trial;\nuse crate::ports::UnitOfWork;\nuse crate::use_case::trial::x;\nuse sqlx::PgPool;\n";
-        assert!(rules("use_case/trial/x.rs", ok).is_empty());
-        let ng = "use crate::repository::PgUnitOfWork;\nuse crate::presentation::graphql::x;\nuse crate::infrastructure::database::y;\n";
-        assert_eq!(
-            rules("use_case/trial/x.rs", ng),
-            vec![(1, RULE_USE_CASE), (2, RULE_USE_CASE), (3, RULE_USE_CASE)]
-        );
-    }
-
-    #[test]
-    fn ports_depend_only_on_domain_and_ban_sqlx_axum() {
-        let ok = "use crate::domain::models::trial::Trial;\nuse crate::ports::error::RepositoryError;\nuse async_trait::async_trait;\n";
-        assert!(rules("ports/x.rs", ok).is_empty());
-        let ng = "use crate::use_case::trial::x;\nuse sqlx::PgPool;\nuse axum::Router;\n";
-        assert_eq!(
-            rules("ports/x.rs", ng),
-            vec![(1, RULE_PORTS), (2, RULE_PORTS), (3, RULE_PORTS)]
-        );
-    }
-
-    #[test]
-    fn ports_ban_applies_to_inline_paths() {
-        let src = "fn f(p: sqlx::PgPool) {}\n";
-        assert_eq!(rules("ports/x.rs", src), vec![(1, RULE_PORTS)]);
-    }
-
-    #[test]
-    fn infrastructure_must_not_use_crate() {
-        let ok = "use sqlx::PgPool;\nuse super::x;\n";
-        assert!(rules("infrastructure/database.rs", ok).is_empty());
-        let ng =
-            "use crate::ports::error::RepositoryError;\nfn f() { let _ = crate::domain::x(); }\n";
-        assert_eq!(
-            rules("infrastructure/database.rs", ng),
-            vec![(1, RULE_INFRASTRUCTURE), (2, RULE_INFRASTRUCTURE)]
-        );
-    }
-
-    #[test]
-    fn presentation_allows_listed_paths_only() {
-        let ok = "use crate::use_case::trial::get_trial;\nuse crate::domain::models::trial::Trial;\nuse crate::presentation::graphql::common::parse_uuid;\nuse crate::repository::PgUnitOfWork;\nuse crate::ports::trial_repository::TrialScope;\n";
-        assert!(rules("presentation/graphql/x.rs", ok).is_empty());
-        let ng = "use crate::repository::trial_repo::TrialRepo;\nuse crate::ports::UnitOfWork;\nuse crate::infrastructure::database::connect;\n";
-        assert_eq!(
-            rules("presentation/graphql/x.rs", ng),
-            vec![
-                (1, RULE_PRESENTATION),
-                (2, RULE_PRESENTATION),
-                (3, RULE_PRESENTATION)
-            ]
-        );
-    }
-
-    #[test]
-    fn cfg_test_items_are_ignored() {
-        let src = "#[cfg(test)]\nmod tests {\n    use crate::repository::x;\n    fn f() { Step::from_raw(a); }\n}\n#[cfg(test)]\nuse crate::repository::y;\nimpl A {\n    #[cfg(test)]\n    fn t() { Step::from_raw(a); }\n}\n";
-        assert!(rules("use_case/x.rs", src).is_empty());
-    }
-
-    #[test]
-    fn non_test_cfg_is_still_checked() {
-        let src = "#[cfg(not(test))]\nuse crate::repository::y;\n";
-        assert_eq!(rules("use_case/x.rs", src), vec![(2, RULE_USE_CASE)]);
+    fn layer_rules() {
+        let externals = externals();
+        let mut failures = Vec::new();
+        for Layer { layer, testcases } in LAYERS {
+            for case in *testcases {
+                let src = case.srcs.join("\n");
+                let actual: Vec<(usize, &str)> = check_source(case.file, &src, &externals)
+                    .unwrap_or_else(|e| panic!("[{layer}] {}: 解析できない: {e}", case.name))
+                    .into_iter()
+                    .map(|v| (v.line, v.rule))
+                    .collect();
+                let expected = case.error.unwrap_or(&[]);
+                if actual != expected {
+                    failures.push(format!(
+                        "[{layer}] {} ({}): expected {expected:?}, actual {actual:?}",
+                        case.name, case.file
+                    ));
+                }
+            }
+        }
+        assert!(failures.is_empty(), "\n{}", failures.join("\n"));
     }
 
     #[test]
     fn violation_is_formatted_as_file_line_rule_reason() {
-        let v = check_source(
-            "use_case/x.rs",
-            "\nuse crate::repository::y;\n",
-            &externals(),
-        )
-        .unwrap();
+        let src = ["", "use crate::repository::y;"].join("\n");
+        let v = check_source("use_case/x.rs", &src, &externals()).unwrap();
         assert_eq!(
             v[0].to_string(),
             "src/use_case/x.rs:2  [use-case-deps] `crate::repository::y`: use_case は domain と ports にだけ依存する"
         );
-    }
-
-    #[test]
-    fn pub_crate_visibility_is_not_a_dependency() {
-        let src = "pub(crate) fn f() {}\npub(crate) struct S;\n";
-        assert!(rules("use_case/x.rs", src).is_empty());
-        assert!(rules("infrastructure/x.rs", src).is_empty());
-    }
-
-    #[test]
-    fn files_outside_layers_are_skipped() {
-        assert!(rules("main.rs", "use crate::repository::x;\n").is_empty());
-        assert!(rules("constant/env.rs", "use crate::repository::x;\n").is_empty());
     }
 }
