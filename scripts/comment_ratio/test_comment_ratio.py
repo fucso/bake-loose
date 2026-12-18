@@ -20,12 +20,12 @@ SCRIPT = HERE / "comment_ratio.py"
 
 EXPECTED = {
     "backend/src/(直下)": (2, 1, 2, 0),
-    "backend/src/domain": (23, 6, 9, 1),
+    "backend/src/domain": (23, 7, 9, 1),
     "backend/tests/(直下)": (0, 0, 5, 1),
     "backend/tests/graphql": (0, 0, 2, 1),
     "frontend/src/(直下)": (2, 1, 0, 0),
     "frontend/src/components": (17, 7, 3, 2),
-    "frontend/src/lib": (4, 1, 0, 0),
+    "frontend/src/lib": (5, 3, 0, 0),
 }
 
 
@@ -61,11 +61,13 @@ class MeasureFixtures(unittest.TestCase):
 
 class RustFile(unittest.TestCase):
     def test_comment_syntaxes_and_cfg_test_region(self):
-        self.assertEqual(count(FIXTURES / "backend/src/domain/model.rs"), (23, 6, 9, 1))
+        self.assertEqual(count(FIXTURES / "backend/src/domain/model.rs"), (23, 7, 9, 1))
 
-    def test_trailing_comment_is_code_line(self):
+    def test_trailing_comment_counts_in_both_lines_and_comments(self):
         rows = cr.measure_file(FIXTURES / "backend/src/domain/model.rs")
-        self.assertFalse(rows[7][0], "`name: &'a str, // trailing` はコメント行ではない")
+        is_comment, is_blank, _ = rows[6]
+        self.assertTrue(is_comment, "`name: &'a str, // trailing`")
+        self.assertFalse(is_blank, "行数にも数える")
 
     def test_comment_markers_inside_strings_are_not_comments(self):
         rows = cr.measure_file(FIXTURES / "backend/src/domain/model.rs")
@@ -80,6 +82,12 @@ class RustFile(unittest.TestCase):
 
     def test_files_under_tests_dir_are_all_test(self):
         self.assertEqual(count(FIXTURES / "backend/tests/api.rs"), (0, 0, 5, 1))
+
+    def test_trailing_comment_inside_cfg_test_counts_as_test_comment(self):
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "x.rs"
+            p.write_text("#[cfg(test)]\nmod t {\n    fn a() {} // c\n}\n")
+            self.assertEqual(count(p), (0, 0, 4, 1))
 
     def test_attribute_between_cfg_test_and_item(self):
         with tempfile.TemporaryDirectory() as d:
@@ -105,14 +113,14 @@ class TypeScriptFile(unittest.TestCase):
     def test_test_file_is_test(self):
         self.assertEqual(count(FIXTURES / "frontend/src/components/Card.test.tsx"), (0, 0, 3, 2))
 
-    def test_escaped_quote_and_leading_block_comment(self):
-        self.assertEqual(count(FIXTURES / "frontend/src/lib/util.ts"), (4, 1, 0, 0))
+    def test_escaped_quote_leading_block_and_trailing_comment(self):
+        self.assertEqual(count(FIXTURES / "frontend/src/lib/util.ts"), (5, 3, 0, 0))
 
-    def test_jsx_braces_are_code_in_plain_ts(self):
-        with tempfile.TemporaryDirectory() as d:
-            p = Path(d) / "a.ts"
-            p.write_text("{/* c */}\n")
-            self.assertEqual(count(p), (1, 0, 0, 0))
+    def test_trailing_comment_lines(self):
+        rows = cr.measure_file(FIXTURES / "frontend/src/lib/util.ts")
+        self.assertFalse(rows[2][0], "`'it\\'s // x'` は文字列")
+        self.assertTrue(rows[3][0], "`/* leading block */ export ...`")
+        self.assertTrue(rows[4][0], "`export const c = 3; // trailing`")
 
 
 class Formatting(unittest.TestCase):
@@ -135,14 +143,14 @@ class Formatting(unittest.TestCase):
 
     def test_totals_are_summed_per_area(self):
         rows = {name: s for name, s, _ in cr.build_rows(cr.measure(FIXTURES), None)}
-        self.assertEqual(rows["**backend 合計**"], stat(25, 7, 18, 3))
-        self.assertEqual(rows["**frontend 合計**"], stat(23, 9, 3, 2))
-        self.assertEqual(rows["**全体**"], stat(48, 16, 21, 5))
+        self.assertEqual(rows["**backend 合計**"], stat(25, 8, 18, 3))
+        self.assertEqual(rows["**frontend 合計**"], stat(24, 11, 3, 2))
+        self.assertEqual(rows["**全体**"], stat(49, 19, 21, 5))
 
     def test_markdown_without_base(self):
         md = cr.render_markdown(cr.measure(FIXTURES), None)
         self.assertTrue(md.startswith(cr.MARKER))
-        self.assertIn("| backend/src/domain | 26.1% (6/23) ⚠️ | 11.1% (1/9) ⚠️ |", md)
+        self.assertIn("| backend/src/domain | 30.4% (7/23) ⚠️ | 11.1% (1/9) ⚠️ |", md)
         self.assertIn("base との比較は取得できなかった", md)
 
     def test_markdown_with_base_shows_delta_and_new(self):
@@ -151,8 +159,8 @@ class Formatting(unittest.TestCase):
         base["backend/src/domain"]["comments"] = 5
         del base["frontend/src/lib"]
         md = cr.render_markdown(stats, base)
-        self.assertIn("| backend/src/domain | 26.1% (6/23) ⚠️ | +4.3pt |", md)
-        self.assertIn("| frontend/src/lib | 25.0% (1/4) ⚠️ | 新規 |", md)
+        self.assertIn("| backend/src/domain | 30.4% (7/23) ⚠️ | +8.7pt |", md)
+        self.assertIn("| frontend/src/lib | 60.0% (3/5) ⚠️ | 新規 |", md)
 
     def test_text_output_lists_every_group(self):
         text = cr.render_text(cr.measure(FIXTURES))
