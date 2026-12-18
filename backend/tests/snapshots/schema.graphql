@@ -97,6 +97,9 @@ enum TrialStatus {
 	COMPLETED
 }
 
+"""
+`started_at` は未指定（undefined）で変更なし、null 指定でクリアする。
+"""
 input UpdateStepInput {
 	name: String
 	startedAt: DateTime
