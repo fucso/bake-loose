@@ -7,7 +7,7 @@ use tokio::sync::Mutex;
 
 use uuid::Uuid;
 
-use crate::domain::models::parameter::Parameter;
+use crate::domain::models::parameter::{Parameter, ParameterId};
 use crate::domain::models::project::{Project, ProjectId};
 use crate::domain::models::step::{Step, StepId};
 use crate::domain::models::trial::{Trial, TrialId};
@@ -120,15 +120,19 @@ fn edit_steps(
 }
 
 /// 保存済みの Step の Parameter 一覧を編集する
+///
+/// Step が存在しない場合も、`PgTrialRepository` と同じく Parameter の `NotFound` を返す
+/// （Parameter への UPDATE / DELETE が 0 行になるため）。
 fn edit_parameters(
     steps: &mut [Step],
     step_id: &StepId,
+    parameter_id: &ParameterId,
     edit: impl FnOnce(&mut Vec<Parameter>) -> Result<(), RepositoryError>,
 ) -> Result<(), RepositoryError> {
     let stored = steps
         .iter_mut()
         .find(|s| s.id() == step_id)
-        .ok_or_else(|| not_found("step", step_id.0))?;
+        .ok_or_else(|| not_found("parameter", parameter_id.0))?;
     let mut parameters = stored.parameters().to_vec();
     edit(&mut parameters)?;
     *stored = with_parameters(stored, parameters);
@@ -212,7 +216,7 @@ fn apply_changes(trials: &mut Vec<Trial>, incoming: &Trial) -> Result<(), Reposi
                     .and_then(|s| s.parameter(parameter_id))
                     .ok_or_else(|| missing_in_aggregate("parameter", parameter_id.0))?;
                 edit_steps(trials, trial_id, |steps| {
-                    edit_parameters(steps, step_id, |parameters| {
+                    edit_parameters(steps, step_id, parameter_id, |parameters| {
                         if parameters.iter().any(|p| p.id() == parameter_id) {
                             return Err(conflict("parameter"));
                         }
@@ -234,7 +238,7 @@ fn apply_changes(trials: &mut Vec<Trial>, incoming: &Trial) -> Result<(), Reposi
                     .and_then(|s| s.parameter(parameter_id))
                     .ok_or_else(|| missing_in_aggregate("parameter", parameter_id.0))?;
                 edit_steps(trials, trial_id, |steps| {
-                    edit_parameters(steps, step_id, |parameters| {
+                    edit_parameters(steps, step_id, parameter_id, |parameters| {
                         let stored = parameters
                             .iter_mut()
                             .find(|p| p.id() == parameter_id)
@@ -253,7 +257,7 @@ fn apply_changes(trials: &mut Vec<Trial>, incoming: &Trial) -> Result<(), Reposi
                 parameter_id,
             } => {
                 edit_steps(trials, trial_id, |steps| {
-                    edit_parameters(steps, step_id, |parameters| {
+                    edit_parameters(steps, step_id, parameter_id, |parameters| {
                         let index = parameters
                             .iter()
                             .position(|p| p.id() == parameter_id)
