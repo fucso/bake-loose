@@ -69,6 +69,7 @@ export const TimeMarker: Story = {
   },
 }
 
+/** 自由記述。ラベルを持たない */
 export const Text: Story = {
   args: {
     parameter: {

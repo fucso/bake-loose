@@ -32,6 +32,7 @@ type Story = StoryObj<typeof meta>
 
 export const Default: Story = {}
 
+/** name未入力で送信するとバリデーションエラーを表示する */
 export const ValidationError: Story = {
   play: async ({ canvasElement }) => {
     // DialogPopupはPortalでdocument.body配下に描画されるため、canvasElementではなくbody全体から取得する
@@ -41,6 +42,7 @@ export const ValidationError: Story = {
   },
 }
 
+/** 作成に失敗した場合、バックエンドのエラーメッセージをそのまま表示する */
 export const SubmissionError: Story = {
   decorators: [
     (Story) => (

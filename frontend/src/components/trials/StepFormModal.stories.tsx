@@ -29,6 +29,7 @@ type Story = StoryObj<typeof meta>
 
 export const Add: Story = {}
 
+/** 工程の編集。現在の工程名・開始日時が初期値として入る */
 export const Edit: Story = {
   args: {
     title: '工程を編集',
@@ -38,6 +39,7 @@ export const Edit: Story = {
   },
 }
 
+/** 送信中は入力と操作を無効化する */
 export const Submitting: Story = {
   args: {
     initialName: 'こね',
@@ -45,6 +47,7 @@ export const Submitting: Story = {
   },
 }
 
+/** 送信に失敗した場合、呼び出し元から渡されたメッセージを表示する */
 export const WithError: Story = {
   args: {
     initialName: 'こね',

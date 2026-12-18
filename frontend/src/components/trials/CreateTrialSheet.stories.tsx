@@ -33,6 +33,7 @@ type Story = StoryObj<typeof meta>
 
 export const Default: Story = {}
 
+/** name / memo はいずれも任意のため、未入力のままでも作成できる */
 export const EmptySubmission: Story = {
   decorators: [
     (Story) => (
@@ -53,6 +54,7 @@ export const EmptySubmission: Story = {
   },
 }
 
+/** 作成に失敗した場合、バックエンドのエラーメッセージをそのまま表示する */
 export const SubmissionError: Story = {
   decorators: [
     (Story) => (

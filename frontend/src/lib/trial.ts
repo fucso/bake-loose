@@ -35,7 +35,6 @@ type TextContent = {
   value: string
 }
 
-
 type Parameter =
   | { id: string; parameterType: "KEY_VALUE"; content: KeyValueContent }
   | { id: string; parameterType: "DURATION"; content: DurationContent }

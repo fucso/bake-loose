@@ -61,8 +61,10 @@ export default meta
 
 type Story = StoryObj<typeof meta>
 
+/** 新規追加。種別を選んでから種別ごとのフォームを入力する */
 export const Add: Story = {}
 
+/** 数量を持つ項目の編集。種別と値の種類は固定される */
 export const EditQuantity: Story = {
   args: {
     parameter: quantityParameter,
@@ -88,6 +90,7 @@ export const EditText: Story = {
   },
 }
 
+/** 入力の検証エラー。未入力のまま保存すると、送信せずに入力の誤りを表示する */
 export const ValidationError: Story = {
   play: async ({ canvasElement }) => {
     // シートは Portal で body 直下に描画されるため、body から探す
@@ -96,6 +99,7 @@ export const ValidationError: Story = {
   },
 }
 
+/** 追加に失敗した場合。バックエンドのエラーメッセージをそのまま表示する */
 export const AddError: Story = {
   decorators: [withClient({ AddParameter: new MockGraphQLError('工程は完了済みです') })],
 }

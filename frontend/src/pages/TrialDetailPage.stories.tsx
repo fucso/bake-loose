@@ -78,10 +78,12 @@ export default meta
 
 type Story = StoryObj<typeof meta>
 
+/** 記録中のTrial。記録中の工程だけが展開された状態で表示される */
 export const InProgress: Story = {
   decorators: [withRouter({ Trial: { trial } })],
 }
 
+/** 完了済みのTrial。全工程が畳まれ、完了日時が表示される */
 export const Completed: Story = {
   decorators: [
     withRouter({

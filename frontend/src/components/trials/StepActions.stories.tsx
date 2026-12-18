@@ -52,12 +52,14 @@ type Story = StoryObj<typeof meta>
 
 export const Default: Story = {}
 
+/** 開始日時が未設定の工程。編集フォームの開始日時は空欄で開く */
 export const WithoutStartedAt: Story = {
   args: {
     step: { ...step, startedAt: null },
   },
 }
 
+/** 完了に失敗した場合、操作の近くにエラーメッセージを表示する */
 export const CompleteError: Story = {
   decorators: [withClient({ CompleteStep: new MockGraphQLError('既に完了している工程です') })],
 }

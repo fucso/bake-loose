@@ -71,6 +71,7 @@ type Story = StoryObj<typeof meta>
 
 export const Current: Story = {}
 
+/** 完了済みの工程。一覧性を優先して畳んだ状態で表示し、記録操作も出さない */
 export const CompletedCollapsed: Story = {
   args: {
     step: { ...step, isCompleted: true, completedAt: '2026-01-01T11:00:00+09:00' },
@@ -80,6 +81,7 @@ export const CompletedCollapsed: Story = {
   },
 }
 
+/** 記録できない工程（完了済みTrialなど）。パラメーターは読み取り専用で並ぶ */
 export const ReadOnly: Story = {
   args: {
     isCurrent: false,
@@ -93,6 +95,7 @@ export const WithoutParameters: Story = {
   },
 }
 
+/** 完了済みTrialの工程。参照のみで記録操作は表示しない */
 export const WithoutRecordActions: Story = {
   args: {
     isCurrent: false,

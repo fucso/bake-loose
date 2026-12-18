@@ -48,12 +48,14 @@ export const WithoutName: Story = {
   },
 }
 
+/** 完了済みのTrial。完了日時を表示し完了操作は出さない */
 export const Completed: Story = {
   args: {
     trial: { ...trial, status: 'COMPLETED', completedAt: '2026-01-01T12:00:00+09:00' },
   },
 }
 
+/** 更新に失敗した場合。「編集」から保存するとエラーメッセージが出る */
 export const UpdateError: Story = {
   decorators: [withClient({ UpdateTrial: new MockGraphQLError('試行名が長すぎます') })],
 }

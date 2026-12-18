@@ -46,6 +46,7 @@ export const Default: Story = {
   render: () => <DialogDemo />,
 }
 
+/** 常に開いた状態で表示し、見た目・レイアウトを確認できる */
 export const Open: Story = {
   render: () => (
     <Dialog open>
@@ -59,6 +60,7 @@ export const Open: Story = {
   ),
 }
 
+/** 画面下端から開くボトムシート。モバイルでの入力フォーム向け */
 export const Sheet: Story = {
   render: () => (
     <Dialog open>

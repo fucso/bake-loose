@@ -36,6 +36,7 @@ type Story = StoryObj<typeof meta>
 
 export const InProgress: Story = {}
 
+/** 完了済みの Trial は完了バッジと完了日時を表示する */
 export const Completed: Story = {
   args: {
     trial: {

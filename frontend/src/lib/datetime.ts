@@ -17,6 +17,7 @@ const formatDateTime = (isoString: string): string => {
   return DATE_TIME_FORMATTER.format(date)
 }
 
+// バックエンドが日時を JST で扱うため、送信時もこのオフセットを付ける
 const JST_OFFSET = "+09:00"
 
 // `hourCycle: "h23"` は 0 時を `24` と表記する実装差を避けるために指定する

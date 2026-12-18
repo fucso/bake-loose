@@ -116,7 +116,7 @@ type ParameterSheetProps = {
 
 /**
  * 追加・編集のボトムシート。初期状態は生成時に確定するため、開くときにマウントし閉じるときにアンマウントすること。
- * 編集時は種別を変更できない（バックエンドが ParameterContent のバリアント変更を拒否するため）。
+ * 編集時は種別と KeyValue の値の種類を変更できない（バックエンドが ParameterContent のバリアント変更を拒否するため）。
  */
 const ParameterSheet = ({
   open,

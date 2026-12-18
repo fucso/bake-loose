@@ -63,8 +63,10 @@ type TrialPatch = Partial<Pick<Trial, "name" | "memo" | "status" | "completedAt"
 
 type TrialHeaderProps = {
   trial: Trial
-  /** 成功時は mutation の結果を `patch` で渡す（再取得に失敗しても古い値で巻き戻さないため）。
-  サーバーに拒否された場合は `patch` なしで呼ばれ、再取得を促す */
+  /**
+   * 成功時は mutation の結果を `patch` で渡す（再取得に失敗しても古い値で巻き戻さないため）。
+   * サーバーに拒否された場合は `patch` なしで呼ばれ、再取得を促す
+   */
   onChanged: (patch?: TrialPatch) => void
   onCompletionPendingChange?: (pending: boolean) => void
   completeDisabled?: boolean

@@ -35,6 +35,7 @@ type Story = StoryObj<typeof meta>
 
 export const Default: Story = {}
 
+/** 追加に失敗した場合、入力フォームを開いたままエラーメッセージを表示する */
 export const AddError: Story = {
   decorators: [
     withClient({ AddStep: new MockGraphQLError('完了した試行には工程を追加できません') }),
