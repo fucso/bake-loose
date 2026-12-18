@@ -1,17 +1,13 @@
-//! Trial の name/memo を更新するアクション
-
 use crate::domain::models::trial::Trial;
 use crate::domain::validators::trial::{trial_name_validator, trial_status_validator};
 
 pub use crate::domain::errors::trial_error::Error;
 
-/// 指定したフィールドのみを部分更新する（`None` は未指定＝変更なし）
 pub struct Command {
     pub name: Option<Option<String>>,
     pub memo: Option<Option<String>>,
 }
 
-/// バリデーション
 pub fn validate(state: &Trial, command: &Command) -> Result<(), Error> {
     trial_status_validator::require_in_progress(state)?;
     // name をクリア（`Some(None)`）する場合は検証不要。新しい値を設定する場合のみ検証する。
@@ -21,7 +17,6 @@ pub fn validate(state: &Trial, command: &Command) -> Result<(), Error> {
     Ok(())
 }
 
-/// 状態遷移（validate成功前提）
 pub fn execute(mut state: Trial, command: Command) -> Trial {
     if let Some(name) = command.name {
         state.set_name(name);
@@ -32,7 +27,6 @@ pub fn execute(mut state: Trial, command: Command) -> Trial {
     state
 }
 
-/// validate + execute
 pub fn run(state: Trial, command: Command) -> Result<Trial, Error> {
     validate(&state, &command)?;
     Ok(execute(state, command))

@@ -17,23 +17,17 @@ use pg_query::protobuf::{
 };
 use pg_query::NodeEnum;
 
-/// 違反の位置（1 始まり）
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct Loc {
     line: usize,
     col: usize,
 }
 
-/// 違反したルール
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Rule {
-    /// R1: 名前の指定禁止
     ExplicitName,
-    /// R2: 名前を引き継ぐ構文の禁止
     InheritedName,
-    /// R3: 静的に判定できない SQL の禁止
     Unanalyzable,
-    /// R4: リネーム禁止
     Rename,
 }
 
@@ -48,7 +42,6 @@ impl Rule {
     }
 }
 
-/// 規約違反
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct Violation {
     file: String,
@@ -71,11 +64,6 @@ impl fmt::Display for Violation {
     }
 }
 
-// ---------------------------------------------------------------------------
-// 抽出（SQL → 違反の候補）
-// ---------------------------------------------------------------------------
-
-/// バイト位置から、空白・コメントを読み飛ばした最初の文字の行・列を求める
 fn locate(sql: &str, location: i32) -> Loc {
     let start = usize::try_from(location).unwrap_or(0).min(sql.len());
     let mut rest = &sql[start..];
@@ -102,13 +90,10 @@ fn locate(sql: &str, location: i32) -> Loc {
     Loc { line, col }
 }
 
-/// ルール・理由・位置の組（ファイル名を付ける前の違反）
 type Hit = (Rule, String, Loc);
 
-/// 1 文を検査するときの文脈
 struct Stmt<'a> {
     sql: &'a str,
-    /// 文の先頭のバイト位置
     location: i32,
 }
 
@@ -130,7 +115,6 @@ impl Stmt<'_> {
     }
 }
 
-/// 制約 1 つを検査する。種類（PK / UNIQUE / FK / CHECK など）を問わない
 fn check_constraint(stmt: &Stmt, k: &Constraint, out: &mut Vec<Hit>) {
     let loc = stmt.at(k.location);
     if !k.conname.is_empty() {
@@ -164,7 +148,6 @@ fn check_column_def(stmt: &Stmt, cd: &ColumnDef, out: &mut Vec<Hit>) {
     }
 }
 
-/// `CREATE TABLE`（`CREATE FOREIGN TABLE` の本体を含む）を検査する
 fn check_create_table(stmt: &Stmt, c: &CreateStmt, out: &mut Vec<Hit>) {
     if c.partbound.is_some() {
         out.push((
@@ -329,7 +312,6 @@ fn extract(sql: &str) -> Vec<Hit> {
     out
 }
 
-/// SQL 文字列を検査して違反を返す
 fn check_sql(file: &str, sql: &str) -> Vec<Violation> {
     extract(sql)
         .into_iter()
@@ -342,7 +324,6 @@ fn check_sql(file: &str, sql: &str) -> Vec<Violation> {
         .collect()
 }
 
-/// `backend/migrations/*.sql` をファイル名順に検査する
 fn check_migrations_dir(dir: &Path) -> Vec<Violation> {
     let mut files: Vec<_> = fs::read_dir(dir)
         .expect("migrations ディレクトリを読めない")
@@ -361,18 +342,12 @@ fn check_migrations_dir(dir: &Path) -> Vec<Violation> {
         .collect()
 }
 
-// ---------------------------------------------------------------------------
-// テスト
-// ---------------------------------------------------------------------------
-
 #[cfg(test)]
 mod tests {
     use super::*;
     use sqlx::PgPool;
 
-    /// ルールごとのテストケース
     struct CaseSet {
-        /// 対象のルール
         rule: Rule,
         /// 違反が出ない SQL（実 DB に適用できること）
         conforming: &'static str,
@@ -496,7 +471,6 @@ mod tests {
             .collect()
     }
 
-    /// conforming は違反なし、cases はそれぞれ rule の違反になる
     #[test]
     fn test_case_sets_detect_expected_rules() {
         for set in CASE_SETS {
@@ -557,7 +531,6 @@ mod tests {
         assert!(vs.is_empty(), "命名規約違反が {} 件:\n{list}", vs.len());
     }
 
-    /// 違反の位置と、その SQL での期待する「行:列」
     const LOCATION_CASES: &[(&str, &str)] = &[
         // 制約の名前の指定は、その制約の位置
         (

@@ -1,7 +1,3 @@
-//! Trial クエリリゾルバー
-//!
-//! Trialに関するクエリを処理する。
-
 use async_graphql::{Context, ErrorExtensions, Object, Result, ID};
 
 use crate::presentation::graphql::common::parse_uuid;
@@ -16,9 +12,6 @@ pub struct TrialQuery;
 
 #[Object]
 impl TrialQuery {
-    /// IDでTrialを取得する
-    ///
-    /// 存在しない場合は null を返す。
     async fn trial(&self, ctx: &Context<'_>, id: ID) -> Result<Option<Trial>> {
         let mut uow = ctx.create_unit_of_work()?;
 
@@ -32,7 +25,6 @@ impl TrialQuery {
         Ok(result.map(Trial::from))
     }
 
-    /// プロジェクトに紐づくTrial一覧を取得する
     async fn trials_by_project(&self, ctx: &Context<'_>, project_id: ID) -> Result<Vec<Trial>> {
         let mut uow = ctx.create_unit_of_work()?;
 

@@ -1,7 +1,3 @@
-//! Repository層
-//!
-//! ports層で定義されたトレイトのPostgreSQL実装を提供する。
-
 pub mod error;
 pub mod executor;
 pub mod models;

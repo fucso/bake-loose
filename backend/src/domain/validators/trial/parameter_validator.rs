@@ -1,10 +1,6 @@
-//! Parameter の内容検証
-
 use crate::domain::errors::trial_error::Error;
 use crate::domain::models::parameter::{DurationValue, ParameterContent, ParameterValue};
 
-/// - Duration/TimeMarker の DurationValue は非負であること
-/// - KeyValue の Quantity は unit が空文字でないこと、amount が正の値であること
 pub fn validate(content: &ParameterContent) -> Result<(), Error> {
     match content {
         ParameterContent::KeyValue { value, .. } => validate_value(value),
@@ -14,20 +10,12 @@ pub fn validate(content: &ParameterContent) -> Result<(), Error> {
     }
 }
 
-/// 値が正（0 より大きい）であることを判定する
-///
-/// NaN との比較は常に false となるため、この判定は NaN も不正な値として弾く。
-/// `!(value <= 0.0)` のように否定形で書くと NaN が正の値として通ってしまうため、
-/// 必ず正の側（`value > 0.0`）で比較すること。
+/// NaN は不正値として弾く。`!(value <= 0.0)` だと NaN が通るため、必ず `value > 0.0` で比較する。
 fn is_positive(value: f64) -> bool {
     value > 0.0
 }
 
-/// 値が非負（0 以上）であることを判定する
-///
-/// NaN との比較は常に false となるため、この判定は NaN も不正な値として弾く。
-/// `!(value < 0.0)` のように否定形で書くと NaN が非負の値として通ってしまうため、
-/// 必ず非負の側（`value >= 0.0`）で比較すること。
+/// NaN は不正値として弾く。`!(value < 0.0)` だと NaN が通るため、必ず `value >= 0.0` で比較する。
 fn is_non_negative(value: f64) -> bool {
     value >= 0.0
 }

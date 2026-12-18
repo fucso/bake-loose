@@ -1,7 +1,3 @@
-//! add_step ユースケース
-//!
-//! trial_id で Trial を取得し、add_step ドメインアクションを適用・保存する。
-
 use chrono::{DateTime, FixedOffset};
 use uuid::Uuid;
 
@@ -32,8 +28,7 @@ impl From<RepositoryError> for Error {
     fn from(error: RepositoryError) -> Self {
         match error {
             RepositoryError::Conflict { entity, field } => Error::Conflict { entity, field },
-            // 参照先が Trial とは限らない（例: parameters_step_id_fkey なら Step）ため、
-            // エンティティ名を捨てずに presentation 層へ引き渡す
+            // 参照先は Trial とは限らない（例: parameters_step_id_fkey なら Step）ため entity を保持する
             RepositoryError::NotFound { entity, .. } => Error::ReferenceNotFound { entity },
             other => Error::Infrastructure(format!("{:?}", other)),
         }
@@ -41,12 +36,8 @@ impl From<RepositoryError> for Error {
 }
 
 pub async fn execute<U: UnitOfWork>(uow: &mut U, input: Input) -> Result<Trial, Error> {
-    // 1. Trial取得
-    // 新しい Step の position は既存 Step 数から採番するため Step 一覧は必要だが、
-    // Parameter は不要（Step）。
-    // presentation 層が戻り値として返すのは追加直後の Step（Parameter は元から空）のため
-    // return_scope は受け取らない。既存の集約を返すユースケースでは return_scope が必須
-    // （.claude/rules/backend/repository.md「write ユースケースの戻り値スコープ」参照）
+    // position を既存 Step 数から採番するため Step まで取得する。
+    // 戻り値は追加直後の Step なので return_scope は受け取らない（.claude/rules/backend/repository.md）
     let trial_id = TrialId(input.trial_id);
     let trial = match uow
         .trial_repository()
@@ -58,23 +49,18 @@ pub async fn execute<U: UnitOfWork>(uow: &mut U, input: Input) -> Result<Trial, 
         Err(e) => return Err(Error::Infrastructure(format!("{:?}", e))),
     };
 
-    // 2. ドメインアクション実行
     let command = add_step::Command {
         name: input.name,
         started_at: input.started_at.map(JstDateTime::from_fixed_offset),
     };
     let trial = add_step::run(trial, command).map_err(Error::Domain)?;
 
-    // 3. トランザクション開始
     uow.begin()
         .await
         .map_err(|e| Error::Infrastructure(format!("{:?}", e)))?;
 
-    // 4. 永続化（失敗時のロールバックはヘルパー側で行う）
-    // Step: Parameterには一切アクセスしないため既存Parameterは消失しない
     save_trial(uow, &trial, TrialScope::Step).await?;
 
-    // 5. コミット
     uow.commit()
         .await
         .map_err(|e| Error::Infrastructure(format!("{:?}", e)))?;
