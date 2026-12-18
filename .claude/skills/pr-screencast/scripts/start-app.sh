@@ -6,7 +6,7 @@ source "$(dirname "$0")/lib.sh"
 init_state "${1:-}"
 [[ -d "$APP" ]] || die "worktree がありません。先に prepare.sh を実行してください"
 
-for port in "$BACKEND_PORT" "$FRONTEND_PORT"; do
+for port in "$BACKEND_PORT" "$FRONTEND_PORT" "$AUTH_PORT"; do
   if (exec 3<>"/dev/tcp/127.0.0.1/$port") 2>/dev/null; then
     die "ポート $port が使用中です。前回の起動が残っていれば stop-app.sh $PR を実行してください"
   fi
@@ -35,12 +35,24 @@ export CARGO_TARGET_DIR="$STATE_ROOT/cargo-target"
 log "frontend の依存を導入"
 (cd "$APP/frontend" && pnpm install --frozen-lockfile --silent)
 
+# Auth エミュレーターは firebase-tools（Node 製）で起動する。Docker の firebase-emulator と同じ firebase.json を使う
+FIREBASE_TOOLS="$STATE_ROOT/firebase-tools"
+if [[ ! -x "$FIREBASE_TOOLS/node_modules/.bin/firebase" ]]; then
+  log "firebase-tools@$FIREBASE_TOOLS_VERSION を $FIREBASE_TOOLS に導入（リポジトリには追加しない）"
+  npm install --silent --no-audit --no-fund --prefix "$FIREBASE_TOOLS" "firebase-tools@$FIREBASE_TOOLS_VERSION" >&2
+fi
+
 # setsid でプロセスグループを分け、stop-app.sh がグループごと止められるようにする
-log "backend と frontend をバックグラウンドで起動"
+log "Auth エミュレーター、backend、frontend をバックグラウンドで起動"
+(cd "$APP/docker/firebase-emulator" && \
+  setsid "$FIREBASE_TOOLS/node_modules/.bin/firebase" emulators:start --only auth --project "$FIREBASE_PROJECT_ID" \
+    > "$STATE/auth-emulator.log" 2>&1 < /dev/null & echo $! > "$STATE/auth-emulator.pid")
 DATABASE_URL="$DATABASE_URL" SERVER_PORT="$BACKEND_PORT" RUST_LOG=info \
+  FIREBASE_PROJECT_ID="$FIREBASE_PROJECT_ID" FIREBASE_AUTH_EMULATOR_HOST="$AUTH_EMULATOR_HOST" \
   setsid "$CARGO_TARGET_DIR/debug/bake-loose" > "$STATE/backend.log" 2>&1 < /dev/null &
 echo $! > "$STATE/backend.pid"
 VITE_GRAPHQL_ENDPOINT="http://localhost:$BACKEND_PORT/graphql" \
+  VITE_FIREBASE_PROJECT_ID="$FIREBASE_PROJECT_ID" VITE_FIREBASE_AUTH_EMULATOR_HOST="$AUTH_EMULATOR_HOST" \
   setsid pnpm --dir "$APP/frontend" exec vite --port "$FRONTEND_PORT" --strictPort > "$STATE/frontend.log" 2>&1 < /dev/null &
 echo $! > "$STATE/frontend.pid"
 
@@ -50,6 +62,7 @@ wait_for() {
   tail -20 "$logfile" >&2
   die "$name が 60 秒以内に起動しませんでした（ログ: $logfile）"
 }
-wait_for backend "$STATE/backend.log" curl -sf "http://localhost:$BACKEND_PORT/graphql" \
-  -H 'content-type: application/json' -d '{"query":"{__typename}"}'
+wait_for "Auth エミュレーター" "$STATE/auth-emulator.log" curl -sf "http://localhost:$AUTH_PORT/"
+# GraphQL はログイン必須なので、認証の対象外の /health で起動を確かめる
+wait_for backend "$STATE/backend.log" curl -sf "http://localhost:$BACKEND_PORT/health"
 wait_for frontend "$STATE/frontend.log" curl -sf "http://localhost:$FRONTEND_PORT/"
