@@ -72,8 +72,8 @@ pub async fn execute<U: UnitOfWork>(uow: &mut U, input: Input) -> Result<Trial, 
         .map_err(|e| Error::Infrastructure(format!("{:?}", e)))?;
 
     // 4. 永続化（失敗時のロールバックはヘルパー側で行う）
-    // Step: Parameterには一切アクセスしないため既存Parameterは消失しない
-    save_trial(uow, &trial, TrialScope::Step).await?;
+    // 記録された変更（Step の追加）だけが保存される
+    save_trial(uow, &trial).await?;
 
     // 5. コミット
     uow.commit()
@@ -104,10 +104,7 @@ mod tests {
         let mut uow = MockUnitOfWork::default();
         let trial = Trial::new(ProjectId::new(), None, None);
         let trial_id = trial.id().clone();
-        uow.trial_repository()
-            .save(&trial, TrialScope::Parameter)
-            .await
-            .unwrap();
+        uow.trial_repository().save(&trial).await.unwrap();
 
         let result = execute(&mut uow, input(trial_id.0, "こね")).await;
 
@@ -144,10 +141,7 @@ mod tests {
         let existing_step_id = existing_step.id().clone();
         trial.add_step(existing_step);
         let trial_id = trial.id().clone();
-        uow.trial_repository()
-            .save(&trial, TrialScope::Parameter)
-            .await
-            .unwrap();
+        uow.trial_repository().save(&trial).await.unwrap();
 
         let result = execute(&mut uow, input(trial_id.0, "一次発酵")).await;
         assert!(result.is_ok());
@@ -183,10 +177,7 @@ mod tests {
         let mut trial = Trial::new(ProjectId::new(), None, None);
         trial.complete(None);
         let trial_id = trial.id().clone();
-        uow.trial_repository()
-            .save(&trial, TrialScope::Parameter)
-            .await
-            .unwrap();
+        uow.trial_repository().save(&trial).await.unwrap();
 
         let result = execute(&mut uow, input(trial_id.0, "こね")).await;
 
@@ -203,10 +194,7 @@ mod tests {
         let mut uow = MockUnitOfWork::default();
         let trial = Trial::new(ProjectId::new(), None, None);
         let trial_id = trial.id().clone();
-        uow.trial_repository()
-            .save(&trial, TrialScope::Parameter)
-            .await
-            .unwrap();
+        uow.trial_repository().save(&trial).await.unwrap();
         // テストデータ投入後に永続化だけを一意制約違反で失敗させる
         uow.fail_save_with(RepositoryError::Conflict {
             entity: "step".to_string(),
@@ -237,10 +225,7 @@ mod tests {
         let mut uow = MockUnitOfWork::default();
         let trial = Trial::new(ProjectId::new(), None, None);
         let trial_id = trial.id().clone();
-        uow.trial_repository()
-            .save(&trial, TrialScope::Parameter)
-            .await
-            .unwrap();
+        uow.trial_repository().save(&trial).await.unwrap();
         // テストデータ投入後に永続化だけを失敗させる
         uow.fail_save();
 
@@ -261,10 +246,7 @@ mod tests {
         let mut uow = MockUnitOfWork::default();
         let trial = Trial::new(ProjectId::new(), None, None);
         let trial_id = trial.id().clone();
-        uow.trial_repository()
-            .save(&trial, TrialScope::Parameter)
-            .await
-            .unwrap();
+        uow.trial_repository().save(&trial).await.unwrap();
 
         let result = execute(&mut uow, input(trial_id.0, "")).await;
 

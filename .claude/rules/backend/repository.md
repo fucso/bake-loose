@@ -160,31 +160,49 @@ impl ProjectRepository for PgProjectRepository {
 }
 ```
 
-## 集約スコープによる fetch / save 範囲の制御
+## 集約スコープによる fetch 範囲の制御と、変更履歴による save
 
 複数レイヤーを持つ集約（`Trial` → `Step` → `Parameter` など）のリポジトリは、
-**fetch / save が触れるレイヤーの深さを scope 引数で受け取り、その範囲だけを処理する**。
+**fetch が触れるレイヤーの深さを scope 引数で受け取り、その範囲だけを処理する**。
+**save は scope を受け取らず、集約が記録した変更履歴（change tracking）だけを反映する**。
 これはモデル個別の事情ではなく、リポジトリ層共通の仕様として扱う。
 
 **scope enum の定義**
 
 - scope enum は `src/ports/scope/<集約>_scope.rs` に定義する（例: `ports/scope/trial_scope.rs` の `TrialScope`）。presentation が参照できるのは `ports::scope` 配下だけ
 - 深さの昇順で `PartialOrd` / `Ord` を導出し、`scope < Xxx` で段階を判定できるようにする
-- `Default` は最も深いバリアント（全レイヤー）とし、scope 未指定に相当する呼び出しの後方互換を保つ
+- `Default` は実装しない。find の呼び出し側が必要なレイヤーを明示する
+- scope は find 専用で、save の引数には加えない
 - **各バリアントが含むレイヤーの説明はバリアント側にだけ書く**。
   トレイトメソッドの引数や実装側のコメントで範囲を繰り返さない
 
 **リポジトリ実装での遵守事項**
 
-| 操作 | scope が満たさないレイヤーに対して |
-|------|--------------------------------|
-| find 系 | SELECT を発行しない |
-| save 系 | DELETE / INSERT / UPDATE を発行しない |
+- find 系: scope が満たさないレイヤーに SELECT を発行しない
+- save 系: 後述の変更履歴に対応する INSERT / UPDATE / DELETE だけを発行する
 
-save は「渡された集約のスナップショットを正として DB との差分を洗い替える」方式のため、
-scope の遵守は **部分スコープで取得した集約をそのまま save しても下位レイヤーが消えない**
-ことを支える不変条件になる。scope を判定する早期リターンより前に無条件の
-DELETE / UPSERT を追加しないこと。
+**save は変更履歴だけを反映する**
+
+集約は自身と配下への変更を変更履歴（`Trial::changes()`、`TrialChange`）として記録する。
+`from_raw` で復元した直後は空、`Trial::new` で作った直後は「Trial の追加」だけが記録されている。
+save は履歴を記録順に処理し、変更の種類ごとに必要な書き込みだけを発行する。
+
+| 変更 | 書き込み |
+|------|---------|
+| 追加 | `INSERT`（ID 重複は `map_sqlx_error` の変換に従う）。Step の追加は、その時点の Parameter も一緒に書く |
+| 更新 | `UPDATE`。対象が 0 行なら `RepositoryError::NotFound` |
+| 削除 | `DELETE`。対象が 0 行なら `RepositoryError::NotFound`。Step の削除は `ON DELETE CASCADE` で Parameter も消える |
+
+- 履歴が空なら何も書き込まない
+- **集約に含まれないレコードを消す差分削除（`DELETE ... WHERE NOT (id = ANY(...))`）や、
+  集約の全体を UPSERT する洗い替えを書かない**。DB から消えるのは、ドメインが明示的に削除したものだけにする
+- 更新・削除の対象が無いとき（別リクエストが先に削除したなど）は黙って成功させない
+- 履歴は記録時点で正規化されている（同じ履歴内で追加して削除したものは記録されない、
+  追加済みの Step への更新は記録されない、など）。リポジトリは履歴を順に処理するだけでよい
+
+部分スコープで取得した集約を save しても、取得していないレイヤーは履歴に現れないため、
+構造上データが消えない。write ユースケースが `return_scope` のために下位レイヤーまで
+find しても、それが書き戻されることはない。
 
 **scope を判定する場所**
 
@@ -225,7 +243,7 @@ let steps_by_trial = if scope < TrialScope::Step {
 
 そのため write ユースケースは戻り値に必要なレイヤーを `return_scope` として受け取り、
 find は `read_scope_for_write(write_scope, return_scope)`（= 深い方）で行う。
-save は `write_scope` のまま行うため、戻り値のために読み込んだ下位レイヤーが
+save は集約が記録した変更だけを反映するため、戻り値のために読み込んだ下位レイヤーが
 DB へ書き戻されることはない。
 
 ```rust
@@ -234,12 +252,12 @@ let trial = repo.find_by_id(&trial_id, TrialScope::Trial).await?;
 // ...
 Ok(updated)
 
-// ✅ 戻り値に必要なレイヤーまで find し、save は書き込み範囲のまま
+// ✅ 戻り値に必要なレイヤーまで find する。save は記録された変更だけを反映する
 let trial = repo
     .find_by_id(&trial_id, read_scope_for_write(TrialScope::Trial, return_scope))
     .await?;
 // ...
-save_trial(uow, &updated, TrialScope::Trial).await?;
+save_trial(uow, &updated).await?;
 Ok(updated)
 ```
 
@@ -259,33 +277,14 @@ Ok(updated)
 `add_step` を前例にして `return_scope` なしで追加すると、戻り値から下位レイヤーが黙って
 消える退行がそのまま再発する。
 
-**不変条件: save scope ≤ find scope**
-
-同一の集約に対して、**save の scope は必ずその集約を find した scope 以下**でなければならない。
-find より深い scope で save すると、find していない（＝集約上は空の）レイヤーが
-「削除された」と解釈され、洗い替えの差分削除で DB 上の実データが消える。
-
-この不変条件は **型でも実行時チェックでも強制されていない**。`Trial` は自分がどの scope で
-読まれたかを持たないため、`save` は渡された scope が find 時より深くても検知できない
-（`Trial` で find した集約を `Parameter` で save すると、エラーなしで Step/Parameter が消える）。
-
-現在は、各ユースケースが find には `read_scope_for_write(write_scope, return_scope)`
-（常に `write_scope` 以上）を、save には `write_scope` を **同じ値から別々に指定する**ことで
-満たしているにすぎない。scope の組み立てを変更する際はこの関係を崩さないこと。
-型で強制するには、find の戻り値に読み込み scope を持たせ、save がそこから scope を
-決める形（`ScopedTrial { trial, scope }` など）への変更が必要になる。
-
 **保証の範囲（同時書き込みは対象外）**
 
-この保証は「1 リクエスト内で find した scope 以下で save する」ことだけを担保する。
-use case は find をトランザクション開始（`uow.begin()`）の前に行い、行ロックもバージョン
-チェックも持たないため、find と save の間に別リクエストが commit した変更は防げない。
+change tracking が保証するのは「記録された変更以外のレコードを書き換えない・消さない」ことである。
+find の後に別リクエストが追加した Step は、save で消えない。
 
-- `Step` 以上の save: find 後に別リクエストが追加した Step が洗い替えの差分削除で
-  消える（その Step の Parameter も cascade で消える）
-- 全 scope の save: Trial 本体の upsert が `status` 等を find 時点の値で上書きする
-
-どちらも scope 導入前から存在する lost update で、scope 段階化では解消しない。
+一方、use case は find をトランザクション開始（`uow.begin()`）の前に行い、行ロックもバージョン
+チェックも持たないため、**同じフィールドへの後勝ちの上書き**（lost update）は残る。
+たとえば Trial 本体の更新は、find 時点の値で `name` / `memo` / `status` / `completed_at` を上書きする。
 解消するには find をトランザクション内に移して `SELECT ... FOR UPDATE` で Trial 行を
 ロックするか、楽観ロック（version 列）を導入する。
 
@@ -357,12 +356,13 @@ let mut tx = self.pool.begin().await?;
 - [ ] プレースホルダー使用（SQLインジェクション対策）
 - [ ] UPSERT（ON CONFLICT）で冪等性確保
 - [ ] sqlx エラーは `map_sqlx_error` で変換する（`RepositoryError::Internal` に畳まない）
-- [ ] 複数レイヤーを持つ集約では、scope が満たさないレイヤーのテーブルにクエリを発行していない
+- [ ] 複数レイヤーを持つ集約では、find が scope の満たさないレイヤーのテーブルにクエリを発行していない
 - [ ] scope の分岐は呼び出し側にあり、レイヤー単位のヘルパーがスコープ外バリアントを処理していない
 - [ ] レイヤー単位のヘルパーはスコープ外で呼ばれたことを `debug_assert!` で検知できる
 - [ ] 戻り値に既存の集約を含む write ユースケースは `return_scope` を受け取り、find を `read_scope_for_write` で拡張している（新規作成した実体のみを返す場合は下位レイヤーが元から空のため不要）
-- [ ] 同一集約に対する save の scope が find の scope 以下になっている
-- [ ] テスト用モックの save は、新規挿入パスでも scope 外レイヤーを保存しない（本番より寛容にしない）
+- [ ] save は scope を受け取らず、集約の変更履歴に対応する書き込みだけを発行している（差分削除・洗い替えをしていない）
+- [ ] 更新・削除の対象が無い場合に `RepositoryError` を返している（黙って成功させない）
+- [ ] テスト用モックの save も変更履歴を反映する方式にしている（本番より寛容にしない）
 - [ ] テーブル名は複数形の snake_case、エンティティ名はその単数形
 - [ ] インデックス・制約の名前を明示しない（PostgreSQL のデフォルト名を使い、リネームしない）
 - [ ] 一意性は `CREATE UNIQUE INDEX ON t(col)` で表現する

@@ -22,13 +22,13 @@ use crate::use_case::rollback_on_error;
 
 /// 書き込みユースケースが find に使う scope を決定する
 ///
-/// `write_scope` はそのユースケースが実際に書き込むレイヤー、
+/// `write_scope` はそのユースケースのドメイン操作が読み書きするレイヤー、
 /// `return_scope` は呼び出し元（リゾルバー）が戻り値として必要とするレイヤー。
 /// 書き込みユースケースは find した集約を加工してそのまま返すため、
 /// `write_scope` だけで find すると `return_scope` が要求するレイヤーが
 /// 空のまま返り、GraphQL レスポンスから下位レイヤーが黙って消える。
 ///
-/// save は `write_scope` のまま行うため、戻り値のために読み込んだ下位レイヤーが
+/// save は集約が記録した変更だけを反映するため、戻り値のために読み込んだ下位レイヤーが
 /// DB へ書き戻されることはない（詳細は `.claude/rules/backend/repository.md`）。
 pub(crate) fn read_scope_for_write(
     write_scope: TrialScope,
@@ -40,7 +40,8 @@ pub(crate) fn read_scope_for_write(
 /// 開始済みトランザクション内で Trial を保存し、失敗時はロールバックする
 ///
 /// 書き込みユースケースの「4. 永続化」は必ずこのヘルパーを経由すること。
-/// `scope` はそのユースケースが実際に読み書きするレイヤーの深さに応じて呼び出し側が指定する
+/// 保存されるのは Trial 集約が記録した変更だけで、find で読み込んだレイヤーの範囲に
+/// 関係なく、読み込んでいないレイヤーの既存データが消えることはない
 /// （詳細は `.claude/rules/backend/repository.md`）。
 ///
 /// リポジトリはトランザクションの `Arc` を clone して保持するため、
@@ -52,11 +53,10 @@ pub(crate) fn read_scope_for_write(
 pub(crate) async fn save_trial<U: UnitOfWork>(
     uow: &mut U,
     trial: &Trial,
-    scope: TrialScope,
 ) -> Result<(), RepositoryError> {
     let save_result = {
         let repo = uow.trial_repository();
-        repo.save(trial, scope).await
+        repo.save(trial).await
     };
 
     rollback_on_error(uow, save_result).await

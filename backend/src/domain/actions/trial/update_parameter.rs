@@ -38,18 +38,9 @@ pub fn validate(state: &Trial, command: &Command) -> Result<(), Error> {
 
 /// 状態遷移（validate成功前提）
 pub fn execute(mut state: Trial, command: Command) -> Trial {
-    let step = state
-        .steps_mut()
-        .iter_mut()
-        .find(|s| s.id() == &command.step_id)
+    state
+        .set_parameter_content(&command.step_id, &command.parameter_id, command.content)
         .expect("validated to exist");
-    let parameter = step
-        .parameters_mut()
-        .iter_mut()
-        .find(|p| p.id() == &command.parameter_id)
-        .expect("validated to exist");
-    parameter.set_content(command.content);
-
     state
 }
 
