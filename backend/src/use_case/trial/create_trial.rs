@@ -6,7 +6,6 @@ use crate::domain::actions::trial::create_trial;
 use crate::domain::models::project::ProjectId;
 use crate::domain::models::trial::Trial;
 use crate::ports::project_repository::ProjectRepository;
-use crate::ports::scope::trial_scope::TrialScope;
 use crate::ports::{RepositoryError, UnitOfWork};
 
 use super::save_trial;
@@ -61,11 +60,11 @@ pub async fn execute<U: UnitOfWork>(uow: &mut U, input: Input) -> Result<Trial, 
         .map_err(|e| Error::Infrastructure(format!("{:?}", e)))?;
 
     // 4. 永続化（失敗時のロールバックはヘルパー側で行う）
-    // 新規作成した Trial は Step/Parameter を持たないため Trial で十分。
+    // 新規作成した Trial には「Trial の追加」だけが記録されている。
     // 戻り値も作成直後の Trial（下位レイヤーは元から空）のため return_scope は受け取らない。
     // 既存の集約を返すユースケースでは return_scope が必須になる点に注意
     // （.claude/rules/backend/repository.md「write ユースケースの戻り値スコープ」参照）
-    save_trial(uow, &trial, TrialScope::Trial).await?;
+    save_trial(uow, &trial).await?;
 
     // 5. コミット
     uow.commit()
@@ -80,6 +79,7 @@ mod tests {
     use super::*;
     use crate::domain::models::project::Project;
     use crate::ports::project_repository::ProjectRepository;
+    use crate::ports::scope::trial_scope::TrialScope;
     use crate::ports::trial_repository::TrialRepository;
     use crate::use_case::test::MockUnitOfWork;
 

@@ -41,18 +41,9 @@ mod tests {
         let trial2 = Trial::new(project_id.clone(), Some("B".to_string()), None);
         let other_trial = Trial::new(other_project_id.clone(), Some("Other".to_string()), None);
 
-        uow.trial_repository()
-            .save(&trial1, TrialScope::Parameter)
-            .await
-            .unwrap();
-        uow.trial_repository()
-            .save(&trial2, TrialScope::Parameter)
-            .await
-            .unwrap();
-        uow.trial_repository()
-            .save(&other_trial, TrialScope::Parameter)
-            .await
-            .unwrap();
+        uow.trial_repository().save(&trial1).await.unwrap();
+        uow.trial_repository().save(&trial2).await.unwrap();
+        uow.trial_repository().save(&other_trial).await.unwrap();
 
         let result = execute(&mut uow, project_id.0, TrialScope::Parameter).await;
 

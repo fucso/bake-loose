@@ -1,17 +1,18 @@
-//! Trial 集約の fetch / save 範囲
+//! Trial 集約の fetch 範囲
 
-/// find/save が処理対象とする Trial 集約のレイヤー深さ
+/// find が取得する Trial 集約のレイヤー深さ（save には指定しない）
 ///
 /// 段階的な depth の順序を持つ（`Trial` < `Step` < `Parameter`）。
-/// `Default` は実装しない。save に `Parameter` を暗黙に渡すと全 Step/Parameter を
-/// 洗い替えるため、find/save とも呼び出し側が scope を必ず明示する。
+/// 取得していないレイヤーは空になる。save は集約が記録した変更だけを反映するため、
+/// 部分スコープで取得した集約を save しても、取得していないレイヤーの既存データは消えない。
+/// `Default` は実装しない。呼び出し側が必要なレイヤーを必ず明示する。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum TrialScope {
     /// Trial本体のみ（Step/Parameterは含まない）
     Trial,
     /// Trial + Step（Parameterは含まない）
     Step,
-    /// Trial + Step + Parameter（従来の全量取得・全量保存と同等）
+    /// Trial + Step + Parameter（全量取得）
     Parameter,
 }
 

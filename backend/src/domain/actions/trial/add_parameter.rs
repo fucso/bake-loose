@@ -28,13 +28,12 @@ pub fn validate(state: &Trial, command: &Command) -> Result<(), Error> {
 
 /// 状態遷移（validate成功前提）
 pub fn execute(mut state: Trial, command: Command) -> Trial {
-    let step = state
-        .steps_mut()
-        .iter_mut()
-        .find(|s| s.id() == &command.step_id)
+    state
+        .add_parameter(
+            &command.step_id,
+            Parameter::new(command.step_id.clone(), command.content),
+        )
         .expect("validated to exist");
-    step.add_parameter(Parameter::new(step.id().clone(), command.content));
-
     state
 }
 

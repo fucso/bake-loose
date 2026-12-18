@@ -3,8 +3,9 @@
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use super::parameter::{Parameter, ParameterId};
+use super::parameter::{Parameter, ParameterContent, ParameterId};
 use super::trial::TrialId;
+use crate::domain::errors::trial_error::Error;
 use crate::domain::timezone::JstDateTime;
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -132,9 +133,18 @@ impl Step {
         self.parameters.retain(|p| p.id() != parameter_id);
     }
 
-    /// 既存 Parameter の内容更新に使用する
-    pub fn parameters_mut(&mut self) -> &mut Vec<Parameter> {
-        &mut self.parameters
+    /// 既存 Parameter の内容を差し替える。該当IDが存在しない場合は `ParameterNotFound`
+    pub fn set_parameter_content(
+        &mut self,
+        parameter_id: &ParameterId,
+        content: ParameterContent,
+    ) -> Result<(), Error> {
+        self.parameters
+            .iter_mut()
+            .find(|p| p.id() == parameter_id)
+            .ok_or(Error::ParameterNotFound)?
+            .set_content(content);
+        Ok(())
     }
 
     /// completed_at が未指定の場合は現在時刻を採用する
@@ -292,7 +302,7 @@ mod tests {
     }
 
     #[test]
-    fn test_parameters_mut_allows_mutating_parameter_by_id() {
+    fn test_set_parameter_content_replaces_content_by_id() {
         use super::super::parameter::{Parameter, ParameterContent};
 
         let mut step = Step::new(TrialId::new(), "こね".to_string(), 0, None);
@@ -305,14 +315,13 @@ mod tests {
         let parameter_id = parameter.id().clone();
         step.add_parameter(parameter);
 
-        let target = step
-            .parameters_mut()
-            .iter_mut()
-            .find(|p| p.id() == &parameter_id)
-            .unwrap();
-        target.set_content(ParameterContent::Text {
-            value: "更新後のメモ".to_string(),
-        });
+        step.set_parameter_content(
+            &parameter_id,
+            ParameterContent::Text {
+                value: "更新後のメモ".to_string(),
+            },
+        )
+        .unwrap();
 
         assert_eq!(
             step.parameters()[0].content(),

@@ -49,7 +49,7 @@ pub async fn execute<U: UnitOfWork>(
     return_scope: TrialScope,
 ) -> Result<Trial, Error> {
     // 1. Trial を取得
-    // 書き込むのは status/completed_at のみ（Trial）だが、戻り値として
+    // ドメイン操作に必要なのは Trial 本体のみだが、戻り値として
     // 要求されたレイヤーは併せて取得する
     let trial_id = TrialId(input.trial_id);
     let trial = match uow
@@ -77,8 +77,8 @@ pub async fn execute<U: UnitOfWork>(
         .map_err(|e| Error::Infrastructure(format!("{:?}", e)))?;
 
     // 4. 永続化（失敗時のロールバックはヘルパー側で行う）
-    // Trial: 戻り値のために下位レイヤーまで取得していても DB へは書き戻さない
-    save_trial(uow, &completed, TrialScope::Trial).await?;
+    // 記録された変更だけが保存される。戻り値のために下位レイヤーまで取得していても書き戻さない
+    save_trial(uow, &completed).await?;
 
     // 5. コミット
     uow.commit()
@@ -104,10 +104,7 @@ mod tests {
         let mut uow = MockUnitOfWork::default();
         let trial = in_progress_trial();
         let trial_id = trial.id().clone();
-        uow.trial_repository()
-            .save(&trial, TrialScope::Parameter)
-            .await
-            .unwrap();
+        uow.trial_repository().save(&trial).await.unwrap();
 
         let input = Input {
             trial_id: trial_id.0,
@@ -148,10 +145,7 @@ mod tests {
         ));
         trial.add_step(step);
         let trial_id = trial.id().clone();
-        uow.trial_repository()
-            .save(&trial, TrialScope::Parameter)
-            .await
-            .unwrap();
+        uow.trial_repository().save(&trial).await.unwrap();
 
         let input = Input {
             trial_id: trial_id.0,
@@ -172,10 +166,7 @@ mod tests {
         let mut uow = MockUnitOfWork::default();
         let trial = in_progress_trial();
         let trial_id = trial.id().clone();
-        uow.trial_repository()
-            .save(&trial, TrialScope::Parameter)
-            .await
-            .unwrap();
+        uow.trial_repository().save(&trial).await.unwrap();
 
         let completed_at = JstDateTime::now().into_fixed_offset();
         let input = Input {
@@ -212,10 +203,7 @@ mod tests {
         let mut trial = in_progress_trial();
         trial.complete(None);
         let trial_id = trial.id().clone();
-        uow.trial_repository()
-            .save(&trial, TrialScope::Parameter)
-            .await
-            .unwrap();
+        uow.trial_repository().save(&trial).await.unwrap();
 
         let input = Input {
             trial_id: trial_id.0,
@@ -235,10 +223,7 @@ mod tests {
         let mut uow = MockUnitOfWork::default();
         let trial = in_progress_trial();
         let trial_id = trial.id().clone();
-        uow.trial_repository()
-            .save(&trial, TrialScope::Parameter)
-            .await
-            .unwrap();
+        uow.trial_repository().save(&trial).await.unwrap();
         // テストデータ投入後に永続化だけを失敗させる
         uow.fail_save();
 

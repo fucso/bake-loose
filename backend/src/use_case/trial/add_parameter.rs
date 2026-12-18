@@ -74,7 +74,7 @@ pub async fn execute<U: UnitOfWork>(uow: &mut U, input: Input) -> Result<Trial, 
         .map_err(|e| Error::Infrastructure(format!("{:?}", e)))?;
 
     // 4. 永続化（失敗時のロールバックはヘルパー側で行う）
-    save_trial(uow, &trial, TrialScope::Parameter).await?;
+    save_trial(uow, &trial).await?;
 
     // 5. コミット
     uow.commit()
@@ -105,10 +105,7 @@ mod tests {
         let trial_id = trial.id().clone();
 
         let mut uow = MockUnitOfWork::default();
-        uow.trial_repository()
-            .save(&trial, TrialScope::Parameter)
-            .await
-            .unwrap();
+        uow.trial_repository().save(&trial).await.unwrap();
 
         let input = Input {
             trial_id: trial_id.0,
@@ -164,10 +161,7 @@ mod tests {
         let trial_id = trial.id().clone();
 
         let mut uow = MockUnitOfWork::default();
-        uow.trial_repository()
-            .save(&trial, TrialScope::Parameter)
-            .await
-            .unwrap();
+        uow.trial_repository().save(&trial).await.unwrap();
 
         let input = Input {
             trial_id: trial_id.0,
@@ -191,10 +185,7 @@ mod tests {
         let trial_id = trial.id().clone();
 
         let mut uow = MockUnitOfWork::default();
-        uow.trial_repository()
-            .save(&trial, TrialScope::Parameter)
-            .await
-            .unwrap();
+        uow.trial_repository().save(&trial).await.unwrap();
 
         let input = Input {
             trial_id: trial_id.0,
@@ -222,10 +213,7 @@ mod tests {
         let trial_id = trial.id().clone();
 
         let mut uow = MockUnitOfWork::default();
-        uow.trial_repository()
-            .save(&trial, TrialScope::Parameter)
-            .await
-            .unwrap();
+        uow.trial_repository().save(&trial).await.unwrap();
         // テストデータ投入後に永続化だけを失敗させる
         uow.fail_save();
 
