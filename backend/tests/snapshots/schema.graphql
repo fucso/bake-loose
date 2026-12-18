@@ -1,0 +1,128 @@
+input AddStepInput {
+	name: String!
+	startedAt: DateTime
+}
+
+input CreateProjectInput {
+	name: String!
+}
+
+input CreateTrialInput {
+	projectId: ID!
+	name: String
+	memo: String
+}
+
+"""
+Implement the DateTime<FixedOffset> scalar
+
+The input/output is a string in RFC3339 format.
+"""
+scalar DateTime
+
+"""
+A scalar that can represent any JSON value.
+"""
+scalar JSON
+
+type MutationRoot {
+	createProject(input: CreateProjectInput!): Project!
+	createTrial(input: CreateTrialInput!): Trial!
+	updateTrial(id: ID!, input: UpdateTrialInput!): Trial!
+	completeTrial(id: ID!, completedAt: DateTime): Trial!
+	addStep(trialId: ID!, input: AddStepInput!): Step!
+	updateStep(trialId: ID!, stepId: ID!, input: UpdateStepInput!): Step!
+	addParameter(trialId: ID!, stepId: ID!, content: JSON!): Parameter!
+	removeParameter(trialId: ID!, stepId: ID!, parameterId: ID!): Step!
+	updateParameter(trialId: ID!, stepId: ID!, parameterId: ID!, content: JSON!): Parameter!
+	completeStep(trialId: ID!, stepId: ID!, completedAt: DateTime): Step!
+}
+
+type Parameter {
+	id: ID!
+	parameterType: ParameterType!
+	content: JSON!
+}
+
+enum ParameterType {
+	KEY_VALUE
+	DURATION
+	TIME_MARKER
+	TEXT
+}
+
+type Project {
+	id: ID!
+	name: String!
+}
+
+type QueryRoot {
+	project(id: ID!): Project
+	projects: [Project!]!
+	trial(id: ID!): Trial
+	trialsByProject(projectId: ID!): [Trial!]!
+}
+
+type Step {
+	id: ID!
+	name: String!
+	position: Int!
+	"""
+	開始日時（JST）
+	"""
+	startedAt: DateTime
+	"""
+	完了日時（JST）
+	"""
+	completedAt: DateTime
+	isCompleted: Boolean!
+	parameters: [Parameter!]!
+}
+
+type Trial {
+	id: ID!
+	projectId: ID!
+	name: String
+	memo: String
+	status: TrialStatus!
+	"""
+	完了日時（JST）
+	"""
+	completedAt: DateTime
+	steps: [Step!]!
+}
+
+enum TrialStatus {
+	IN_PROGRESS
+	COMPLETED
+}
+
+input UpdateStepInput {
+	name: String
+	startedAt: DateTime
+}
+
+"""
+未指定（undefined）のフィールドは変更なし、null 指定でクリアする。
+"""
+input UpdateTrialInput {
+	name: String
+	memo: String
+}
+
+"""
+Directs the executor to include this field or fragment only when the `if` argument is true.
+"""
+directive @include(if: Boolean!) on FIELD | FRAGMENT_SPREAD | INLINE_FRAGMENT
+"""
+Directs the executor to skip this field or fragment when the `if` argument is true.
+"""
+directive @skip(if: Boolean!) on FIELD | FRAGMENT_SPREAD | INLINE_FRAGMENT
+"""
+Provides a scalar specification URL for specifying the behavior of custom scalar types.
+"""
+directive @specifiedBy(url: String!) on SCALAR
+schema {
+	query: QueryRoot
+	mutation: MutationRoot
+}
