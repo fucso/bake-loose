@@ -1,7 +1,7 @@
 import { Link } from "react-router-dom"
 
 import { TrialStatusBadge } from "@/components/trials/TrialStatusBadge"
-import { formatDateTime } from "@/lib/date"
+import { formatDateTime } from "@/lib/datetime"
 import { FALLBACK_TRIAL_NAME, type TrialStatus } from "@/lib/trial"
 import { cn } from "@/lib/utils"
 
