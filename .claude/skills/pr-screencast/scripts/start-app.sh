@@ -44,9 +44,13 @@ fi
 
 # setsid でプロセスグループを分け、stop-app.sh がグループごと止められるようにする
 log "Auth エミュレーター、backend、frontend をバックグラウンドで起動"
-(cd "$APP/docker/firebase-emulator" && \
+# firebase.json のあるディレクトリで起動する必要があるので、サブシェルで cd してから（&& でつながずに）起動する
+(
+  cd "$APP/docker/firebase-emulator"
   setsid "$FIREBASE_TOOLS/node_modules/.bin/firebase" emulators:start --only auth --project "$FIREBASE_PROJECT_ID" \
-    > "$STATE/auth-emulator.log" 2>&1 < /dev/null & echo $! > "$STATE/auth-emulator.pid")
+    > "$STATE/auth-emulator.log" 2>&1 < /dev/null &
+  echo $! > "$STATE/auth-emulator.pid"
+)
 DATABASE_URL="$DATABASE_URL" SERVER_PORT="$BACKEND_PORT" RUST_LOG=info \
   FIREBASE_PROJECT_ID="$FIREBASE_PROJECT_ID" FIREBASE_AUTH_EMULATOR_HOST="$AUTH_EMULATOR_HOST" \
   setsid "$CARGO_TARGET_DIR/debug/bake-loose" > "$STATE/backend.log" 2>&1 < /dev/null &
