@@ -175,6 +175,7 @@ pub struct AddStepInput {
     pub started_at: Option<DateTime<FixedOffset>>,
 }
 
+/// `started_at` は未指定（undefined）で変更なし、null 指定でクリアする。
 #[derive(InputObject)]
 pub struct UpdateStepInput {
     pub name: Option<String>,

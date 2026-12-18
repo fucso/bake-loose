@@ -3,6 +3,7 @@ use crate::domain::validators::trial::{trial_name_validator, trial_status_valida
 
 pub use crate::domain::errors::trial_error::Error;
 
+/// name/memo は `None`: 変更なし / `Some(None)`: クリア / `Some(Some(v))`: 設定。
 pub struct Command {
     pub name: Option<Option<String>>,
     pub memo: Option<Option<String>>,
