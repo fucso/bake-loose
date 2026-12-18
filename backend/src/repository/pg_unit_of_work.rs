@@ -13,6 +13,7 @@ use crate::ports::UnitOfWork;
 use super::executor::PgExecutor;
 use super::project_repo::PgProjectRepository;
 use super::trial_repo::PgTrialRepository;
+use super::user_repo::PgUserRepository;
 
 /// PostgreSQL 用の UnitOfWork 実装
 ///
@@ -42,6 +43,7 @@ impl PgUnitOfWork {
 impl UnitOfWork for PgUnitOfWork {
     type ProjectRepo = PgProjectRepository;
     type TrialRepo = PgTrialRepository;
+    type UserRepo = PgUserRepository;
 
     fn project_repository(&mut self) -> Self::ProjectRepo {
         PgProjectRepository::new(self.executor())
@@ -49,6 +51,10 @@ impl UnitOfWork for PgUnitOfWork {
 
     fn trial_repository(&mut self) -> Self::TrialRepo {
         PgTrialRepository::new(self.executor())
+    }
+
+    fn user_repository(&mut self) -> Self::UserRepo {
+        PgUserRepository::new(self.executor())
     }
 
     async fn begin(&mut self) -> Result<(), RepositoryError> {
