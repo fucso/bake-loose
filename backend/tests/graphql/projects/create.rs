@@ -3,7 +3,10 @@
 use sqlx::PgPool;
 use uuid::Uuid;
 
-use crate::graphql::schema::{execute_graphql, execute_graphql_with_errors};
+use crate::graphql::schema::{
+    execute_graphql, execute_graphql_as, execute_graphql_with_errors,
+    execute_graphql_with_errors_as, user_a, user_b,
+};
 
 fn build_mutation(name: &str) -> String {
     format!(
@@ -72,4 +75,42 @@ async fn test_returns_error_for_duplicate_name(pool: PgPool) {
         error.extensions.as_ref().unwrap().get("code"),
         Some(&async_graphql::Value::from("DUPLICATE_ERROR"))
     );
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn test_another_user_can_create_project_with_the_same_name(pool: PgPool) {
+    let query = build_mutation("同じ名前");
+    execute_graphql_as(pool.clone(), &user_a(), &query).await;
+
+    let data = execute_graphql_as(pool.clone(), &user_b(), &query).await;
+
+    assert_eq!(data["createProject"]["name"], "同じ名前");
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn test_same_user_cannot_create_project_with_the_same_name(pool: PgPool) {
+    let query = build_mutation("同じ名前");
+    execute_graphql_as(pool.clone(), &user_a(), &query).await;
+
+    let response = execute_graphql_with_errors_as(pool, &user_a(), &query).await;
+
+    assert_eq!(response.errors.len(), 1);
+    assert_eq!(
+        response.errors[0].extensions.as_ref().unwrap().get("code"),
+        Some(&async_graphql::Value::from("DUPLICATE_ERROR"))
+    );
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn test_created_project_belongs_to_the_logged_in_user(pool: PgPool) {
+    execute_graphql_as(pool.clone(), &user_a(), &build_mutation("A の Project")).await;
+
+    let mine = execute_graphql_as(pool.clone(), &user_a(), "{ projects { name } }").await;
+    let theirs = execute_graphql_as(pool, &user_b(), "{ projects { name } }").await;
+
+    assert_eq!(
+        mine,
+        serde_json::json!({ "projects": [{ "name": "A の Project" }] })
+    );
+    assert_eq!(theirs, serde_json::json!({ "projects": [] }));
 }
