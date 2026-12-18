@@ -10,7 +10,8 @@ use crate::domain::models::project::ProjectId;
 use crate::domain::models::step::Step;
 use crate::domain::models::trial::{Trial, TrialId};
 use crate::ports::error::RepositoryError;
-use crate::ports::trial_repository::{TrialRepository, TrialScope};
+use crate::ports::scope::trial_scope::TrialScope;
+use crate::ports::trial_repository::TrialRepository;
 
 use super::error::map_sqlx_error;
 use super::executor::PgExecutor;
