@@ -5,6 +5,7 @@
 
 pub mod project;
 pub mod trial;
+pub mod user;
 
 #[cfg(test)]
 pub mod test;

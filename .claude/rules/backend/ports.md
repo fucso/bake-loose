@@ -46,6 +46,11 @@ pub trait ProjectRepository: Send + Sync {
 }
 ```
 
+ユーザーのデータを取得するメソッド（`find_by_id` / `find_all*` / `exists_by_name`）は `owner_id: &UserId` を必須の引数にし、
+所有者のデータだけを対象にする。他のユーザーのデータは、存在しない場合と同じ結果（`None` / 空）を返す。
+Trial 以下の所有者は Project を通して決まるため、`TrialRepository` は projects と結合して絞り込む。
+新しい query・mutation を足したら `backend/tests/graphql/ownership.rs` に加える（足し忘れると `every_operation_is_covered` が失敗する）。
+
 複数レイヤーを持つ集約のリポジトリでは、fetch / save が触れるレイヤーの深さを表す
 scope enum を `src/ports/scope/<集約>_scope.rs` に定義し、`find_by_id` / `find_all_by_*` / `save` の引数に加える
 （例: `TrialScope`）。各バリアントが含むレイヤーの説明はバリアント側にだけ書き、

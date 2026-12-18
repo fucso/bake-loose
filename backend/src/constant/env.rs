@@ -13,6 +13,8 @@
 //! |--------|------|------------|------|
 //! | DATABASE_URL | Yes | - | PostgreSQL 接続URL |
 //! | SERVER_PORT | No | 8080 | サーバーのポート番号 |
+//! | FIREBASE_PROJECT_ID | Yes | - | Firebase の project ID（ID トークンの `iss`・`aud` の検証に使う） |
+//! | FIREBASE_AUTH_EMULATOR_HOST | No | - | 設定すると署名なしのエミュレーターのトークンを受け入れる。project ID が `demo-` で始まるときにだけ有効 |
 
 use std::sync::OnceLock;
 
@@ -26,6 +28,16 @@ pub struct Env {
     /// サーバーのポート番号
     /// 環境変数: SERVER_PORT（オプション、デフォルト: 8080）
     pub server_port: u16,
+
+    /// Firebase の project ID
+    /// 環境変数: FIREBASE_PROJECT_ID（必須）
+    pub firebase_project_id: String,
+
+    /// Firebase Auth エミュレーターのトークン（署名なし）を受け入れるモード
+    /// 環境変数: FIREBASE_AUTH_EMULATOR_HOST（オプション。設定されていて空でなければ有効）
+    ///
+    /// project ID が `demo-` で始まらない場合は、有効にしても署名なしのトークンは受け入れない。
+    pub firebase_auth_emulator: bool,
 }
 
 /// 環境変数読み込みエラー
@@ -72,9 +84,26 @@ pub fn load() -> Result<(), LoadError> {
         Err(_) => 8080,
     };
 
+    // FIREBASE_PROJECT_ID（必須）
+    let firebase_project_id =
+        std::env::var("FIREBASE_PROJECT_ID").map_err(|_| LoadError::MissingEnv {
+            name: "FIREBASE_PROJECT_ID",
+        })?;
+    if firebase_project_id.is_empty() {
+        return Err(LoadError::InvalidValue {
+            name: "FIREBASE_PROJECT_ID",
+        });
+    }
+
+    // FIREBASE_AUTH_EMULATOR_HOST（オプション）
+    let firebase_auth_emulator =
+        std::env::var("FIREBASE_AUTH_EMULATOR_HOST").is_ok_and(|host| !host.is_empty());
+
     let env = Env {
         database_url,
         server_port,
+        firebase_project_id,
+        firebase_auth_emulator,
     };
 
     // 競合する可能性があるので、エラーは無視（別スレッドで初期化済み）

@@ -25,7 +25,7 @@ impl TrialQuery {
         let trial_id = parse_uuid(&id)?;
         let scope = trial_scope_from_look_ahead(ctx.look_ahead());
 
-        let result = get_trial::execute(&mut uow, trial_id, scope)
+        let result = get_trial::execute(&mut uow, trial_id, ctx.current_user()?.id(), scope)
             .await
             .map_err(|e| e.to_user_facing().extend())?;
 
@@ -39,9 +39,10 @@ impl TrialQuery {
         let project_id = parse_uuid(&project_id)?;
         let scope = trial_scope_from_look_ahead(ctx.look_ahead());
 
-        let result = list_trials_by_project::execute(&mut uow, project_id, scope)
-            .await
-            .map_err(|e| e.to_user_facing().extend())?;
+        let result =
+            list_trials_by_project::execute(&mut uow, project_id, ctx.current_user()?.id(), scope)
+                .await
+                .map_err(|e| e.to_user_facing().extend())?;
 
         Ok(result.into_iter().map(Trial::from).collect())
     }
