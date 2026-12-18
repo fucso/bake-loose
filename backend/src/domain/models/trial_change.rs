@@ -35,6 +35,11 @@ pub enum TrialChange {
 }
 
 impl TrialChange {
+    /// 削除の変更か
+    pub fn is_removal(&self) -> bool {
+        matches!(self, Self::StepRemoved(_) | Self::ParameterRemoved { .. })
+    }
+
     /// この変更が指す Step
     fn step_id(&self) -> Option<&StepId> {
         match self {
@@ -81,8 +86,12 @@ impl ChangeLog {
 
     pub(super) fn step_removed(&mut self, step_id: &StepId) {
         let was_added = self.0.contains(&TrialChange::StepAdded(step_id.clone()));
+        // 削除 → 同じ ID で再追加 → 再削除、のように永続化済みの Step が履歴にある場合は、
+        // 削除を残す
+        let was_persisted =
+            !was_added || self.0.contains(&TrialChange::StepRemoved(step_id.clone()));
         self.0.retain(|change| change.step_id() != Some(step_id));
-        if !was_added {
+        if was_persisted {
             self.0.push(TrialChange::StepRemoved(step_id.clone()));
         }
     }

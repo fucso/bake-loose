@@ -99,19 +99,24 @@ impl TrialRepository for PgTrialRepository {
     }
 
     async fn save(&self, trial: &Trial) -> Result<(), RepositoryError> {
-        for change in trial.changes() {
+        // 削除を先に処理する。追加と削除が混在しても、最終状態で有効な集約なら
+        // 一意制約（steps の trial_id, position）に途中で違反しない
+        let removals = trial.changes().iter().filter(|c| c.is_removal());
+        let others = trial.changes().iter().filter(|c| !c.is_removal());
+        for change in removals.chain(others) {
             match change {
                 TrialChange::TrialAdded => self.insert_trial(trial).await?,
                 TrialChange::TrialUpdated => self.update_trial(trial).await?,
                 TrialChange::StepAdded(step_id) => {
                     let step = Self::step_of(trial, step_id)?;
-                    self.insert_step(step).await?;
+                    self.insert_step(trial.id(), step).await?;
                     for parameter in step.parameters() {
-                        self.insert_parameter(parameter).await?;
+                        self.insert_parameter(step_id, parameter).await?;
                     }
                 }
                 TrialChange::StepUpdated(step_id) => {
-                    self.update_step(Self::step_of(trial, step_id)?).await?
+                    self.update_step(trial.id(), Self::step_of(trial, step_id)?)
+                        .await?
                 }
                 TrialChange::StepRemoved(step_id) => {
                     // 配下の Parameter は ON DELETE CASCADE で消える
@@ -129,7 +134,7 @@ impl TrialRepository for PgTrialRepository {
                     parameter_id,
                 } => {
                     let parameter = Self::parameter_of(trial, step_id, parameter_id)?;
-                    self.insert_parameter(parameter).await?
+                    self.insert_parameter(step_id, parameter).await?
                 }
                 TrialChange::ParameterUpdated {
                     step_id,
@@ -256,7 +261,7 @@ impl PgTrialRepository {
         .await
     }
 
-    async fn insert_step(&self, step: &Step) -> Result<(), RepositoryError> {
+    async fn insert_step(&self, trial_id: &TrialId, step: &Step) -> Result<(), RepositoryError> {
         self.executor
             .execute(
                 sqlx::query(
@@ -266,7 +271,7 @@ impl PgTrialRepository {
                     "#,
                 )
                 .bind(step.id().0)
-                .bind(step.trial_id().0)
+                .bind(trial_id.0)
                 .bind(step.name())
                 .bind(step.position())
                 .bind(step.started_at().copied().map(|d| d.into_fixed_offset()))
@@ -277,7 +282,7 @@ impl PgTrialRepository {
         Ok(())
     }
 
-    async fn update_step(&self, step: &Step) -> Result<(), RepositoryError> {
+    async fn update_step(&self, trial_id: &TrialId, step: &Step) -> Result<(), RepositoryError> {
         self.expect_one_row(
             sqlx::query(
                 r#"
@@ -291,14 +296,18 @@ impl PgTrialRepository {
             .bind(step.started_at().copied().map(|d| d.into_fixed_offset()))
             .bind(step.completed_at().copied().map(|d| d.into_fixed_offset()))
             .bind(step.id().0)
-            .bind(step.trial_id().0),
+            .bind(trial_id.0),
             "step",
             step.id().0,
         )
         .await
     }
 
-    async fn insert_parameter(&self, parameter: &Parameter) -> Result<(), RepositoryError> {
+    async fn insert_parameter(
+        &self,
+        step_id: &StepId,
+        parameter: &Parameter,
+    ) -> Result<(), RepositoryError> {
         self.executor
             .execute(
                 sqlx::query(
@@ -308,7 +317,7 @@ impl PgTrialRepository {
                     "#,
                 )
                 .bind(parameter.id().0)
-                .bind(parameter.step_id().0)
+                .bind(step_id.0)
                 .bind(sqlx::types::Json(parameter.content().clone())),
             )
             .await
@@ -866,6 +875,45 @@ mod tests {
             result,
             Err(RepositoryError::NotFound { entity, .. }) if entity == "parameter"
         ));
+    }
+
+    /// 追加と削除が混在し、最終状態では position が重複しない集約を保存できる
+    /// （削除を先に処理するため、一意制約に途中で違反しない）。
+    #[sqlx::test(migrations = "./migrations")]
+    async fn test_save_replaces_step_at_same_position(pool: PgPool) {
+        let repo = PgTrialRepository::new(PgExecutor::from_pool(pool.clone()));
+        let trial = seed_full_trial(&repo, &pool).await;
+        let old_id = trial.steps()[0].id().clone();
+
+        let mut view = reload(&repo, &trial, TrialScope::Step).await;
+        let new_step = Step::new(trial.id().clone(), "置き換え".to_string(), 0, None);
+        let new_id = new_step.id().clone();
+        view.add_step(new_step);
+        view.remove_step(&old_id).unwrap();
+        repo.save(&view).await.unwrap();
+
+        let found = reload(&repo, &trial, TrialScope::Parameter).await;
+        assert_eq!(found.steps().len(), 1);
+        assert_eq!(found.steps()[0].id(), &new_id);
+    }
+
+    /// 追加した Parameter は、渡した Step の下に保存される。
+    #[sqlx::test(migrations = "./migrations")]
+    async fn test_save_writes_parameter_under_the_step_it_was_added_to(pool: PgPool) {
+        let repo = PgTrialRepository::new(PgExecutor::from_pool(pool.clone()));
+        let trial = seed_full_trial(&repo, &pool).await;
+        let step_id = trial.steps()[0].id().clone();
+
+        let mut view = reload(&repo, &trial, TrialScope::Step).await;
+        view.add_parameter(
+            &step_id,
+            Parameter::new(StepId::new(), text("別の step_id")),
+        )
+        .unwrap();
+        repo.save(&view).await.unwrap();
+
+        let found = reload(&repo, &trial, TrialScope::Parameter).await;
+        assert_eq!(found.steps()[0].parameters().len(), 2);
     }
 
     /// 追加が ID の重複で失敗した場合は `map_sqlx_error` の変換（Conflict）に従う。

@@ -60,6 +60,29 @@ fn with_parameters(step: &Step, parameters: Vec<Parameter>) -> Step {
     )
 }
 
+fn with_trial_id(step: &Step, trial_id: &TrialId, parameters: Vec<Parameter>) -> Step {
+    Step::from_raw(
+        step.id().clone(),
+        trial_id.clone(),
+        step.name().to_string(),
+        step.position(),
+        step.started_at().copied(),
+        step.completed_at().copied(),
+        parameters,
+    )
+}
+
+/// steps の `UNIQUE (trial_id, position)` に対応する
+fn require_unique_position(steps: &[Step], step: &Step) -> Result<(), RepositoryError> {
+    if steps.iter().any(|s| s.position() == step.position()) {
+        return Err(RepositoryError::Conflict {
+            entity: "step".to_string(),
+            field: "trial_id_position".to_string(),
+        });
+    }
+    Ok(())
+}
+
 fn not_found(entity: &str, id: Uuid) -> RepositoryError {
     RepositoryError::NotFound {
         entity: entity.to_string(),
@@ -119,7 +142,10 @@ fn edit_parameters(
 /// 呼び出し側が渡した Trial の内容のうち、変更履歴にないものは保存しない。
 fn apply_changes(trials: &mut Vec<Trial>, incoming: &Trial) -> Result<(), RepositoryError> {
     let trial_id = incoming.id();
-    for change in incoming.changes() {
+    // `PgTrialRepository::save` と同じく、削除を先に処理する
+    let removals = incoming.changes().iter().filter(|c| c.is_removal());
+    let others = incoming.changes().iter().filter(|c| !c.is_removal());
+    for change in removals.chain(others) {
         match change {
             TrialChange::TrialAdded => {
                 if trials.iter().any(|t| t.id() == trial_id) {
@@ -142,7 +168,8 @@ fn apply_changes(trials: &mut Vec<Trial>, incoming: &Trial) -> Result<(), Reposi
                     if steps.iter().any(|s| s.id() == step_id) {
                         return Err(conflict("step"));
                     }
-                    steps.push(step.clone());
+                    require_unique_position(steps, step)?;
+                    steps.push(with_trial_id(step, trial_id, step.parameters().to_vec()));
                     Ok(())
                 })?;
             }
@@ -151,11 +178,18 @@ fn apply_changes(trials: &mut Vec<Trial>, incoming: &Trial) -> Result<(), Reposi
                     .step(step_id)
                     .ok_or_else(|| missing_in_aggregate("step", step_id.0))?;
                 edit_steps(trials, trial_id, |steps| {
-                    let stored = steps
-                        .iter_mut()
-                        .find(|s| s.id() == step_id)
+                    let index = steps
+                        .iter()
+                        .position(|s| s.id() == step_id)
                         .ok_or_else(|| not_found("step", step_id.0))?;
-                    *stored = with_parameters(step, stored.parameters().to_vec());
+                    let others: Vec<Step> = steps
+                        .iter()
+                        .filter(|s| s.id() != step_id)
+                        .cloned()
+                        .collect();
+                    require_unique_position(&others, step)?;
+                    steps[index] =
+                        with_trial_id(step, trial_id, steps[index].parameters().to_vec());
                     Ok(())
                 })?;
             }
@@ -182,7 +216,11 @@ fn apply_changes(trials: &mut Vec<Trial>, incoming: &Trial) -> Result<(), Reposi
                         if parameters.iter().any(|p| p.id() == parameter_id) {
                             return Err(conflict("parameter"));
                         }
-                        parameters.push(parameter.clone());
+                        parameters.push(Parameter::from_raw(
+                            parameter.id().clone(),
+                            step_id.clone(),
+                            parameter.content().clone(),
+                        ));
                         Ok(())
                     })
                 })?;
@@ -201,7 +239,11 @@ fn apply_changes(trials: &mut Vec<Trial>, incoming: &Trial) -> Result<(), Reposi
                             .iter_mut()
                             .find(|p| p.id() == parameter_id)
                             .ok_or_else(|| not_found("parameter", parameter_id.0))?;
-                        *stored = parameter.clone();
+                        *stored = Parameter::from_raw(
+                            parameter.id().clone(),
+                            step_id.clone(),
+                            parameter.content().clone(),
+                        );
                         Ok(())
                     })
                 })?;
@@ -779,6 +821,38 @@ mod tests {
             let result = other.trial_repository().save(&view).await;
 
             assert!(matches!(result, Err(RepositoryError::NotFound { .. })));
+        }
+
+        #[tokio::test]
+        async fn test_save_returns_conflict_when_step_position_is_duplicated() {
+            let mut uow = MockUnitOfWork::default();
+            let (trial, _) = saved(&mut uow).await;
+
+            let mut view = find(&mut uow, trial.id(), TrialScope::Step).await;
+            view.add_step(Step::new(trial.id().clone(), "重複".to_string(), 0, None));
+            let result = uow.trial_repository().save(&view).await;
+
+            assert!(matches!(result, Err(RepositoryError::Conflict { .. })));
+        }
+
+        #[tokio::test]
+        async fn test_save_replaces_step_at_same_position() {
+            let mut uow = MockUnitOfWork::default();
+            let (trial, step_id) = saved(&mut uow).await;
+
+            let mut view = find(&mut uow, trial.id(), TrialScope::Step).await;
+            view.add_step(Step::new(
+                trial.id().clone(),
+                "置き換え".to_string(),
+                0,
+                None,
+            ));
+            view.remove_step(&step_id).unwrap();
+            uow.trial_repository().save(&view).await.unwrap();
+
+            let found = find(&mut uow, trial.id(), TrialScope::Parameter).await;
+            assert_eq!(found.steps().len(), 1);
+            assert_eq!(found.steps()[0].name(), "置き換え");
         }
 
         #[tokio::test]

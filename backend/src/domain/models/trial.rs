@@ -484,6 +484,18 @@ mod tests {
     }
 
     #[test]
+    fn test_remove_readd_remove_persisted_step_keeps_step_removed() {
+        let (mut trial, step_id, _) = restored_trial_with_step_and_parameter();
+        let step = trial.step(&step_id).unwrap().clone();
+
+        trial.remove_step(&step_id).unwrap();
+        trial.add_step(step);
+        trial.remove_step(&step_id).unwrap();
+
+        assert_eq!(trial.changes(), &[TrialChange::StepRemoved(step_id)]);
+    }
+
+    #[test]
     fn test_add_parameter_records_parameter_added() {
         let (mut trial, step_id, _) = restored_trial_with_step_and_parameter();
         let parameter = Parameter::new(
