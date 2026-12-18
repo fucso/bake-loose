@@ -5,10 +5,8 @@ paths: backend/src/use_case/**/*.rs
 # Use Case Layer
 
 - 依存は domain と ports だけ。`cargo test`（`backend/tests/layer_dependencies.rs`）が検査する。
-- ファイル名は呼び出すドメインアクションと同じにする。
-- ビジネスロジックと入力バリデーションは domain の Action に任せる。ここに書くのは、DB への問い合わせが要る検証（重複チェックなど）と、Action の呼び出しと、永続化の流れだけ。
+- ビジネスロジックと入力バリデーションは domain の Action に任せる。ここに書くのは、DB への問い合わせが要る検証（重複チェックなど。Action を呼ぶ前に行う）と、Action の呼び出しと、永続化の流れだけ。
 - リポジトリは `UnitOfWork` 経由で使う。個別のリポジトリを引数で受け取らない。
-- DB への問い合わせが要る検証は、Action を呼ぶ前に行う。
 
 ## トランザクション
 

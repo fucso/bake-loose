@@ -140,24 +140,15 @@ docker compose exec frontend pnpm lint
 
 ## データベースマイグレーション
 
-### SQLx CLI コマンド
-
 ```bash
 # マイグレーション作成
-sqlx migrate add <migration_name>
+docker compose exec backend sqlx migrate add <migration_name>
 
 # マイグレーション実行
-sqlx migrate run
+docker compose exec backend sqlx migrate run
 
 # マイグレーション状態確認
-sqlx migrate info
-```
-
-### Docker 環境での実行
-
-```bash
-# コンテナ内でマイグレーション実行
-docker compose exec backend sqlx migrate run
+docker compose exec backend sqlx migrate info
 ```
 
 ## テスト

@@ -24,7 +24,6 @@ paths: backend/src/repository/**/*.rs
 
 - scope が満たさない階層には、find で SELECT を、save で DELETE / INSERT / UPDATE を発行しない。save は渡されたスナップショットで DB を洗い替えるので、浅い scope で読んだ集約を save しても下位の階層が消えない。この性質が崩れるので、scope の判定より前に無条件の DELETE / UPSERT を書かない。
 - scope の分岐は階層を扱うかどうかを決める呼び出し側に置く（`if scope < TrialScope::Step { … }`）。階層ごとのヘルパーにスコープ外のバリアントの処理を持たせない。
-- `TrialScope` の `Default` は実装しない。呼び出し側が明示する。
 
 **不変条件: save scope ≤ find scope**
 
