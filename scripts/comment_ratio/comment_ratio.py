@@ -2,7 +2,7 @@
 """コードコメントの比率を計測する。
 
 対象は backend（src・tests）と frontend（src）。
-比率は「空行を除いた行数に対する、コメントだけの行の割合」。コードと同じ行にある行末コメントは数えない。
+比率は「空行を除いた行数に対する、コメントを含む行の割合」。行末コメントのある行は、行数にもコメント行数にも数える。
 結果はディレクトリ別、テストコード・非テストコード別に出す。計測結果で終了コードは変わらない。
 
 使い方:
@@ -119,22 +119,19 @@ def scan_rust(text):
     return result
 
 
-def scan_ts(text, is_tsx):
+def scan_ts(text):
     """各行の (コードを含むか, コメントを含むか) を返す。"""
     n = len(text)
     i = 0
     in_block = False
-    line_code = []
+    line_code = False
     line_comment = False
     result = []
 
     def end_line():
         nonlocal line_code, line_comment
-        code = "".join(line_code)
-        if is_tsx and line_comment:
-            code = code.replace("{", "").replace("}", "")
-        result.append((bool(code), line_comment))
-        line_code = []
+        result.append((line_code, line_comment))
+        line_code = False
         line_comment = False
 
     while i < n:
@@ -166,7 +163,7 @@ def scan_ts(text, is_tsx):
         if c in " \t\r":
             i += 1
             continue
-        line_code.append(c)
+        line_code = True
         if c in "\"'`":
             quote = c
             i += 1
@@ -177,7 +174,7 @@ def scan_ts(text, is_tsx):
                     if quote != "`":
                         break
                     end_line()
-                    line_code.append(c)
+                    line_code = True
                 i += 1
             i += 1
             continue
@@ -211,18 +208,17 @@ def classify_rust(path, text):
         elif stripped.startswith("#[cfg(test)]"):
             is_test = True
             pending = True
-        rows.append((not has_code and has_comment, not stripped, is_test))
+        rows.append((has_comment, not stripped, is_test))
     return rows
 
 
 def classify_ts(path, text):
-    is_tsx = path.suffix == ".tsx"
     is_test = bool(TS_TEST_FILE.search(path.name)) or "__tests__" in path.parts
     lines = text.split("\n")
-    scanned = scan_ts(text, is_tsx)
+    scanned = scan_ts(text)
     return [
-        (not code and comment, not lines[idx].strip(), is_test)
-        for idx, (code, comment) in enumerate(scanned)
+        (comment, not lines[idx].strip(), is_test)
+        for idx, (_code, comment) in enumerate(scanned)
     ]
 
 
@@ -333,7 +329,7 @@ def render_markdown(stats, base_stats):
         header = ["ディレクトリ", "非テスト", "増減", "テスト", "増減"]
     out = [MARKER, "## コメント比率", ""]
     out.append(
-        f"空行を除いた行数に対する、コメントだけの行の割合。目安は {GUIDE_RATIO:.0f}% 未満（{GUIDE_RATIO:.0f}% 以上に ⚠️）。"
+        f"空行を除いた行数に対する、コメントを含む行の割合（行末コメントのある行も数える）。目安は {GUIDE_RATIO:.0f}% 未満（{GUIDE_RATIO:.0f}% 以上に ⚠️）。"
         "この数値で CI は失敗しない。"
     )
     out.append("")
