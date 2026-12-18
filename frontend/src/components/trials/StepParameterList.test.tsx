@@ -95,7 +95,6 @@ describe('StepParameterList', () => {
 
     fireEvent.click(screen.getByRole('button', { name: '強力粉 を削除' }))
 
-    // 確認中はまだ削除しない
     expect(operations).toHaveLength(0)
     expect(screen.getByText('削除しますか？')).toBeInTheDocument()
 

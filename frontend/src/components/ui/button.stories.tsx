@@ -62,7 +62,6 @@ export const Disabled: Story = {
   },
 }
 
-/** すべての variant を一覧表示し、パターンを網羅する */
 export const AllVariants: Story = {
   render: () => (
     <div className="flex flex-wrap items-center gap-3">
@@ -76,7 +75,6 @@ export const AllVariants: Story = {
   ),
 }
 
-/** すべての size を一覧表示し、パターンを網羅する */
 export const AllSizes: Story = {
   render: () => (
     <div className="flex flex-wrap items-center gap-3">
