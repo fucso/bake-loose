@@ -1,7 +1,3 @@
-//! Trial GraphQL 型
-//!
-//! ドメインモデルの Trial/Step/Parameter をラップした GraphQL 型。
-
 use async_graphql::{Enum, InputObject, Json, MaybeUndefined, Object, ID};
 use chrono::{DateTime, FixedOffset};
 
@@ -9,7 +5,6 @@ use crate::domain::models::parameter::{Parameter as DomainParameter, ParameterCo
 use crate::domain::models::step::Step as DomainStep;
 use crate::domain::models::trial::{Trial as DomainTrial, TrialStatus as DomainTrialStatus};
 
-/// GraphQL 用の TrialStatus 型
 #[derive(Enum, Copy, Clone, Eq, PartialEq)]
 pub enum TrialStatus {
     InProgress,
@@ -25,10 +20,6 @@ impl From<DomainTrialStatus> for TrialStatus {
     }
 }
 
-/// GraphQL 用の ParameterType 型
-///
-/// `content` の JSON を解析しなくてもパラメーターの種別を判別できるようにするための型。
-/// `ParameterContent` のバリアントと1対1で対応する。
 #[derive(Enum, Copy, Clone, Debug, Eq, PartialEq)]
 pub enum ParameterType {
     KeyValue,
@@ -49,22 +40,18 @@ impl From<&ParameterContent> for ParameterType {
     }
 }
 
-/// ドメインモデルを直接公開せず、ラッパー型として定義する。
 pub struct Parameter(pub DomainParameter);
 
 #[Object]
 impl Parameter {
-    /// パラメーターID
     async fn id(&self) -> ID {
         ID(self.0.id().0.to_string())
     }
 
-    /// パラメーターの種別
     async fn parameter_type(&self) -> ParameterType {
         ParameterType::from(self.0.content())
     }
 
-    /// パラメーターの内容（JSONスカラーとして入出力）
     async fn content(&self) -> Json<ParameterContent> {
         Json(self.0.content().clone())
     }
@@ -76,22 +63,18 @@ impl From<DomainParameter> for Parameter {
     }
 }
 
-/// ドメインモデルを直接公開せず、ラッパー型として定義する。
 pub struct Step(pub DomainStep);
 
 #[Object]
 impl Step {
-    /// StepID
     async fn id(&self) -> ID {
         ID(self.0.id().0.to_string())
     }
 
-    /// Step名
     async fn name(&self) -> &str {
         self.0.name()
     }
 
-    /// Trial内での位置（0始まり）
     async fn position(&self) -> i16 {
         self.0.position()
     }
@@ -109,12 +92,10 @@ impl Step {
             .map(|d| d.into_fixed_offset())
     }
 
-    /// 完了済みかどうか
     async fn is_completed(&self) -> bool {
         self.0.is_completed()
     }
 
-    /// この Step に紐づく Parameter 一覧
     async fn parameters(&self) -> Vec<Parameter> {
         self.0
             .parameters()
@@ -131,32 +112,26 @@ impl From<DomainStep> for Step {
     }
 }
 
-/// ドメインモデルを直接公開せず、ラッパー型として定義する。
 pub struct Trial(pub DomainTrial);
 
 #[Object]
 impl Trial {
-    /// TrialID
     async fn id(&self) -> ID {
         ID(self.0.id().0.to_string())
     }
 
-    /// 紐づくプロジェクトID
     async fn project_id(&self) -> ID {
         ID(self.0.project_id().0.to_string())
     }
 
-    /// Trial名
     async fn name(&self) -> Option<&str> {
         self.0.name()
     }
 
-    /// メモ
     async fn memo(&self) -> Option<&str> {
         self.0.memo()
     }
 
-    /// ステータス
     async fn status(&self) -> TrialStatus {
         (*self.0.status()).into()
     }
@@ -169,7 +144,6 @@ impl Trial {
             .map(|d| d.into_fixed_offset())
     }
 
-    /// この Trial に紐づく Step 一覧
     async fn steps(&self) -> Vec<Step> {
         self.0.steps().iter().cloned().map(Step::from).collect()
     }
@@ -181,7 +155,6 @@ impl From<DomainTrial> for Trial {
     }
 }
 
-/// Trial作成時の入力
 #[derive(InputObject)]
 pub struct CreateTrialInput {
     pub project_id: ID,
@@ -189,8 +162,6 @@ pub struct CreateTrialInput {
     pub memo: Option<String>,
 }
 
-/// Trial更新時の入力
-///
 /// 未指定（undefined）のフィールドは変更なし、null 指定でクリアする。
 #[derive(InputObject)]
 pub struct UpdateTrialInput {
@@ -198,18 +169,12 @@ pub struct UpdateTrialInput {
     pub memo: MaybeUndefined<String>,
 }
 
-/// Step追加時の入力
-///
-/// パラメーターの追加は行わない（`addParameter` mutation で行う）
 #[derive(InputObject)]
 pub struct AddStepInput {
     pub name: String,
     pub started_at: Option<DateTime<FixedOffset>>,
 }
 
-/// Step更新時の入力
-///
-/// `started_at` は未指定（undefined）で変更なし、null 指定でクリアする。
 #[derive(InputObject)]
 pub struct UpdateStepInput {
     pub name: Option<String>,

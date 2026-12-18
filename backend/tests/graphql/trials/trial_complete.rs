@@ -1,5 +1,3 @@
-//! `completeTrial` mutation tests
-
 use serde_json::json;
 use sqlx::PgPool;
 

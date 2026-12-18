@@ -1,5 +1,3 @@
-//! TrialRow DBモデル
-
 use chrono::{DateTime, Utc};
 use sqlx::FromRow;
 use uuid::Uuid;
@@ -23,10 +21,7 @@ pub struct TrialRow {
 }
 
 impl TrialRow {
-    /// Step一覧と合わせてドメインモデルに変換する
-    ///
-    /// `status` が未知の値の場合はデータ破損の兆候のため、
-    /// 無言で `InProgress` 扱いにせずエラーとして返す。
+    /// 未知の `status` はデータ破損の兆候のため、`InProgress` 扱いにせずエラーとして返す
     pub fn into_domain(self, steps: Vec<Step>) -> Result<Trial, RepositoryError> {
         let status = match self.status.as_str() {
             "in_progress" => TrialStatus::InProgress,

@@ -1,5 +1,3 @@
-//! Trial 関連のユースケースエラー -> GraphQL エラー変換
-
 use async_graphql::ErrorExtensions;
 
 use crate::domain::errors::trial_error;
@@ -10,22 +8,13 @@ use crate::use_case::trial::{
     list_trials_by_project, remove_parameter, update_parameter, update_step, update_trial,
 };
 
-/// Infrastructure エラーをログに残しつつ共通の内部エラーへ変換する
-///
-/// 複数のユースケースエラーで同一の変換ロジックを繰り返さないための共通部品。
 fn internal_error(e: &str) -> GraphQLError {
     log::error!("Infrastructure error: {}", e);
     GraphQLError::new("内部エラーが発生しました", "INTERNAL_ERROR")
 }
 
-/// 外部キー違反で見つからなかった参照先を、エンティティ名に応じたメッセージへ振り分ける
-///
-/// 参照先は Trial とは限らず、例えば `parameters_step_id_fkey` の違反なら Step が
-/// 並行して削除されている。一律に Trial のメッセージを返すと、
-/// 実際に消えたのは Step なのに「Trialが見つかりません」と誤って案内してしまう。
-///
-/// 全ユースケースで同じ振り分けを繰り返さないよう、ここに集約する。
-/// 未知のエンティティ名は内部名を露出させないため汎用メッセージへ倒す。
+/// 外部キー違反の参照先は Trial とは限らない（`parameters_step_id_fkey` なら Step が並行削除されている）。
+/// 未知のエンティティ名は内部名を露出させず汎用メッセージにする。
 fn reference_not_found(entity: &str) -> GraphQLError {
     match entity {
         "trial" => not_found("Trial"),
@@ -266,8 +255,6 @@ mod tests {
         (entity.to_string(), field.to_string())
     }
 
-    /// 競合エラーは CONFLICT コードでユーザーにリトライを促す
-    ///
     /// 制約の詳細（entity / field）はユーザー向けメッセージには出さず、ログにのみ残す。
     #[test]
     fn test_conflict_maps_to_conflict_code() {
@@ -306,7 +293,6 @@ mod tests {
         );
     }
 
-    /// 外部キー違反で消えたのが Step なら Step のメッセージを返す
     #[test]
     fn test_reference_not_found_for_step_returns_step_message() {
         let error = add_parameter::Error::ReferenceNotFound {
@@ -320,7 +306,6 @@ mod tests {
         );
     }
 
-    /// 参照先のエンティティ名ごとに対応するメッセージへ振り分ける
     #[test]
     fn test_reference_not_found_dispatches_by_entity() {
         assert_eq!(
@@ -341,7 +326,6 @@ mod tests {
         );
     }
 
-    /// 未知のエンティティ名は内部名を露出させず汎用メッセージに倒す
     #[test]
     fn test_reference_not_found_falls_back_to_generic_message() {
         assert_eq!(
@@ -350,7 +334,6 @@ mod tests {
         );
     }
 
-    /// 集約ルートが見つからない NotFound は Trial のメッセージを返す
     #[test]
     fn test_not_found_still_maps_to_trial_message() {
         assert_eq!(
@@ -359,7 +342,6 @@ mod tests {
         );
     }
 
-    /// ドメインエラーはどのユースケースから返っても同じメッセージ・コードに変換される
     #[test]
     fn test_domain_error_maps_to_same_message_regardless_of_use_case() {
         let expected = GraphQLError::new("Trialは既に完了しています", "VALIDATION_ERROR");
@@ -380,7 +362,6 @@ mod tests {
         );
     }
 
-    /// NotFound 系のドメインエラーは NOT_FOUND コードになる
     #[test]
     fn test_domain_not_found_errors_map_to_not_found_code() {
         assert_eq!(
@@ -393,7 +374,6 @@ mod tests {
         );
     }
 
-    /// Infrastructure エラーは INTERNAL_ERROR を返す
     #[test]
     fn test_infrastructure_still_maps_to_internal_error() {
         assert_eq!(

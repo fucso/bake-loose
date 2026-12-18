@@ -1,7 +1,3 @@
-//! list_trials_by_project ユースケース
-//!
-//! プロジェクトに紐づくTrial一覧を取得する。
-
 use uuid::Uuid;
 
 use crate::domain::models::project::ProjectId;

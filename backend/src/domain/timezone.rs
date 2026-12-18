@@ -1,10 +1,4 @@
-//! JST（日本標準時）関連のドメインモデル
-//!
-//! このアプリケーションは日本語圏での利用を想定しているため、
-//! ドメインで扱う日時（Step の開始・完了日時等）は JST に統一する。
-//!
-//! `chrono::DateTime<FixedOffset>` を直接扱うのはこのモジュールに限定し、
-//! 他のモジュールは `JstDateTime` を経由して日時を扱う。
+//! `chrono::DateTime<FixedOffset>` を直接扱うのはこのモジュールに限定し、他は `JstDateTime` を経由する。
 
 use chrono::{DateTime, FixedOffset, Utc};
 use serde::{Deserialize, Serialize};
@@ -14,7 +8,6 @@ fn jst_offset() -> FixedOffset {
     FixedOffset::east_opt(9 * 3600).expect("JST offset (+09:00) is always valid")
 }
 
-/// アプリケーション内の日時はすべてこの型を通して扱う。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct JstDateTime(DateTime<FixedOffset>);
 
@@ -27,12 +20,10 @@ impl JstDateTime {
         Self(dt.with_timezone(&jst_offset()))
     }
 
-    /// GraphQL入力など、外部から受け取ったオフセット付き日時をJSTへ正規化する境界で使用する。
     pub fn from_fixed_offset(dt: DateTime<FixedOffset>) -> Self {
         Self(dt.with_timezone(&jst_offset()))
     }
 
-    /// GraphQLスカラーへの変換・DB永続化のバインドなど、外部境界専用。
     pub fn into_fixed_offset(self) -> DateTime<FixedOffset> {
         self.0
     }
