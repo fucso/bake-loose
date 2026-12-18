@@ -101,6 +101,7 @@ impl Step {
         self.completed_at.is_some()
     }
 
+    /// `None` を渡すと開始日時を未設定に戻す（`update_step` で開始日時をクリアするために使う）。
     pub fn start(&mut self, started_at: Option<JstDateTime>) {
         self.started_at = started_at;
     }

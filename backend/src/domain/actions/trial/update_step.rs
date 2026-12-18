@@ -10,6 +10,7 @@ pub use crate::domain::errors::trial_error::Error;
 pub struct Command {
     pub step_id: StepId,
     pub name: Option<String>,
+    /// `None`: 変更なし / `Some(None)`: クリア / `Some(Some(t))`: t に設定
     pub started_at: Option<Option<JstDateTime>>,
 }
 
