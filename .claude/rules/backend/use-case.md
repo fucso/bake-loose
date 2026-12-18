@@ -5,7 +5,7 @@ paths: backend/src/use_case/**/*.rs
 # Use Case Layer
 
 - 依存は domain と ports だけ。`cargo test`（`backend/tests/layer_dependencies.rs`）が検査する。
-- 1 ユースケース 1 ファイルにし、ファイル名はドメインアクションと同じにする。
+- ファイル名は呼び出すドメインアクションと同じにする。
 - ビジネスロジックと入力バリデーションは domain の Action に任せる。ここに書くのは、DB への問い合わせが要る検証（重複チェックなど）と、Action の呼び出しと、永続化の流れだけ。
 - リポジトリは `UnitOfWork` 経由で使う。個別のリポジトリを引数で受け取らない。
 - DB への問い合わせが要る検証は、Action を呼ぶ前に行う。
@@ -15,9 +15,8 @@ paths: backend/src/use_case/**/*.rs
 - 書き込みでは、`begin()` を `save` の直前に呼ぶ。find と Action はトランザクションの外で行う。読み取り専用では `begin()` を呼ばない。
 - `rollback()` を呼ぶのは `begin()` の後のエラーだけ。`begin()` の前のエラーでは呼ばない。
 - 永続化は `save_project` / `save_trial` ヘルパー経由にし、リポジトリの `save()` を直接呼ばない。ヘルパーは、リポジトリの生存範囲を閉じてから `rollback()` を呼ぶ。リポジトリが生きたまま `rollback()` すると、`Arc::try_unwrap` が失敗して ROLLBACK が発行されない。この失敗はコンパイルエラーにならない。
-- 書き込みユースケースは `impl From<RepositoryError> for Error` を持つ（ヘルパーの `?` が使う）。
-  - `Conflict` を別のエラーに畳み込むときは、`entity` と `field` をログに残すか、`field` で分岐する。黙って捨てない。
-  - 外部キー違反（`NotFound`）は、参照先が決まるなら `ProjectNotFound` のような具体的な種類にする。決まらなければ `ReferenceNotFound { entity }` にする。
+- `RepositoryError` からの変換では、`Conflict` を別のエラーに畳み込むときに `entity` と `field` をログに残すか、`field` で分岐する。黙って捨てない。
+- 外部キー違反（`NotFound`）は、参照先が決まるなら `ProjectNotFound` のような具体的な種類にする。決まらなければ `ReferenceNotFound { entity }` にする。
 
 ## scope
 

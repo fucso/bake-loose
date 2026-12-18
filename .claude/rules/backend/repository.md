@@ -5,7 +5,7 @@ paths: backend/src/repository/**/*.rs
 # Repository Layer
 
 - ports のトレイトを実装し、SQL とドメインモデル ↔ DB モデル（`*Row`）の変換だけを担う。ビジネスロジック・バリデーション・トランザクション境界（`begin`）を持たない。
-- ドメインモデルを `FromRow` にしない。復元は `Row` から `from_raw()` で行う（`from_raw` を呼んでよいのは repository 層だけ。検査あり）。
+- ドメインモデルを `FromRow` にしない。復元は `Row` から `from_raw()` で行う（`from_raw` を呼んでよいのは repository 層だけ）。
 - SQL はプレースホルダ（`$1`）で値を渡し、`format!` で値を埋め込まない。ORDER BY の列名は `SortColumn::as_sql_column()` 経由にする。
 - sqlx のエラーは `map_sqlx_error` で `RepositoryError` に変換する。`Internal` に畳まない。
 - Pool と Transaction の分岐は `PgExecutor` の中に閉じる。リポジトリに分岐を書かない。新しいクエリの形が要るなら `PgExecutor` にメソッドを足す。

@@ -8,7 +8,7 @@ paths: backend/src/domain/**/*.rs
 - 日時は `timezone.rs` の `JstDateTime` で扱う。
 - ID は NewType（`ProjectId(pub Uuid)` など）。
 - モデルのミューテーションメソッドにバリデーションを入れない。バリデーションは Action の `validate` で行う。
-- `from_raw()` は repository 層の復元専用。Action・use_case から呼ばない（検査あり）。
+- `from_raw()` は repository 層の復元専用。Action・use_case から呼ばない。
 - 親子のある集約は親→子→孫の順に構築する。子は親の ID を引数に取る。
 - 1 つの Action が操作するのは、独立したライフサイクルを持たない範囲までにする。複数の集約にまたがる流れは use_case が Action を順に呼んで組み立てる。use_case は Action の `Command` を再定義せずそのまま使う。
 
