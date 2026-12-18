@@ -6,7 +6,7 @@ use crate::domain::actions::trial::create_trial;
 use crate::domain::models::project::ProjectId;
 use crate::domain::models::trial::Trial;
 use crate::ports::project_repository::ProjectRepository;
-use crate::ports::trial_repository::TrialScope;
+use crate::ports::scope::trial_scope::TrialScope;
 use crate::ports::{RepositoryError, UnitOfWork};
 
 use super::save_trial;

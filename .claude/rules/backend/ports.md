@@ -11,6 +11,7 @@ paths: backend/src/ports/**/*.rs
 ## TrialScope
 
 - 複数階層の集約（Trial → Step → Parameter）の find / save は、触れる階層の深さを `TrialScope` で受け取る。
+- scope enum は `src/ports/scope/<集約>_scope.rs` に置く（例: `TrialScope`）。presentation が参照できるのは `ports::scope` 配下だけ。
 - バリアントの意味はバリアント側のドキュメントコメントにだけ書く。
 - `Default` は実装しない。呼び出し側が scope を明示する。
 - 運用の不変条件は `repository.md` の「集約スコープ」を参照。

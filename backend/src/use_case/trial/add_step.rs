@@ -8,7 +8,8 @@ use uuid::Uuid;
 use crate::domain::actions::trial::add_step;
 use crate::domain::models::trial::{Trial, TrialId};
 use crate::domain::timezone::JstDateTime;
-use crate::ports::trial_repository::{TrialRepository, TrialScope};
+use crate::ports::scope::trial_scope::TrialScope;
+use crate::ports::trial_repository::TrialRepository;
 use crate::ports::{RepositoryError, UnitOfWork};
 
 use super::save_trial;
