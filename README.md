@@ -26,6 +26,7 @@ bake-loose は、パン・ピザといった複雑な調理における技術習
 | Frontend | Vite + React / TypeScript |
 | Backend | Rust (Axum) + GraphQL (Async-GraphQL) |
 | Database | PostgreSQL |
+| Auth (開発用) | Firebase Authentication Emulator |
 | Infrastructure | Docker Compose |
 
 ## 環境構築手順
@@ -53,6 +54,7 @@ docker compose up --build
 | Frontend | http://localhost:3000 | React SPA |
 | Backend | http://localhost:8080 | Axum API サーバー |
 | Database | localhost:5432 | PostgreSQL |
+| Firebase Auth Emulator | http://localhost:9099 | Firebase Authentication のエミュレーター（Google ログインを外部ネットワークなしで模擬） |
 
 ### 環境変数
 
@@ -64,6 +66,12 @@ docker compose up --build
 | `DATABASE_URL` | backend | postgres://bakeloose:bakeloose@db:5432/bakeloose | 接続文字列 |
 | `RUST_LOG` | backend | debug | ログレベル |
 | `VITE_API_URL` | frontend | http://localhost:8080 | Backend API URL |
+| `FIREBASE_PROJECT_ID` | backend | demo-bake-loose | Firebase の project ID（`demo-` 始まりのエミュレーター専用の値） |
+| `FIREBASE_AUTH_EMULATOR_HOST` | backend | firebase-emulator:9099 | コンテナ内から見た Auth エミュレーターの接続先 |
+| `VITE_FIREBASE_PROJECT_ID` | frontend | demo-bake-loose | Firebase の project ID（`demo-` 始まりのエミュレーター専用の値） |
+| `VITE_FIREBASE_AUTH_EMULATOR_HOST` | frontend | localhost:9099 | ブラウザから見た Auth エミュレーターの接続先。未設定なら実在の Firebase に接続する |
+| `VITE_FIREBASE_API_KEY` | frontend | （未設定時は `demo-api-key`） | Firebase Web の API キー。エミュレーター接続時は不要 |
+| `VITE_FIREBASE_AUTH_DOMAIN` | frontend | （未設定） | Firebase Auth のドメイン。実在の project に接続するときだけ設定する |
 
 ## 開発方法
 

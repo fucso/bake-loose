@@ -3,10 +3,12 @@
 //! サーバーの起動処理を行う。
 
 use std::net::SocketAddr;
+use std::sync::Arc;
 
 use bake_loose::constant::{env, load_env, EnvLoadError};
 use bake_loose::create_app;
 use bake_loose::infrastructure::database;
+use bake_loose::infrastructure::firebase_auth::TokenVerifier;
 
 fn env_load_error_message(e: &EnvLoadError) -> String {
     match e {
@@ -43,7 +45,16 @@ async fn main() {
     };
 
     // アプリケーションの構築
-    let app = create_app(pool);
+    let verifier = Arc::new(TokenVerifier::new(
+        env().firebase_project_id.clone(),
+        env().firebase_auth_emulator,
+    ));
+    if env().firebase_auth_emulator && !env().firebase_project_id.starts_with("demo-") {
+        tracing::warn!(
+            "FIREBASE_AUTH_EMULATOR_HOST is set but the project ID does not start with 'demo-'; unsigned tokens are rejected"
+        );
+    }
+    let app = create_app(pool, verifier);
 
     // サーバー起動
     let addr = SocketAddr::from(([0, 0, 0, 0], env().server_port));
