@@ -110,8 +110,6 @@ mod tests {
         assert_eq!(saved.steps().len(), 1);
     }
 
-    /// Step で find/save しても、既存 Step に紐づく Parameter が
-    /// 消えないことを確認する回帰テスト
     #[tokio::test]
     async fn test_execute_with_with_steps_scope_does_not_lose_existing_parameters() {
         use crate::domain::models::parameter::{Parameter, ParameterContent};
@@ -216,7 +214,7 @@ mod tests {
         assert_eq!(uow.commit_count(), 0);
     }
 
-    /// 一意制約違反以外の永続化エラーは従来どおり Infrastructure のまま
+    /// 一意制約違反以外の永続化エラーは Infrastructure になる
     #[tokio::test]
     async fn test_execute_rolls_back_when_save_fails() {
         let mut uow = MockUnitOfWork::default();

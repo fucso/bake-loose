@@ -287,7 +287,7 @@ fn locate_parse_error(sql: &str) -> Loc {
     Loc { line: 1, col: 1 }
 }
 
-/// SQL 全体から違反の候補を抽出する。解析エラーも違反にする。
+/// 解析エラーも違反にする。
 fn extract(sql: &str) -> Vec<Hit> {
     let parsed = match pg_query::parse(sql, pg_query::ParserOptions::default()) {
         Ok(p) => p,
