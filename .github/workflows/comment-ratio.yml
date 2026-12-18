@@ -1,0 +1,62 @@
+name: Comment Ratio
+
+on:
+  pull_request:
+
+concurrency:
+  group: comment-ratio-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  report:
+    name: Report
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout head
+        uses: actions/checkout@v4
+
+      - name: Checkout base
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: base
+
+      - name: Measure base
+        run: python3 scripts/comment_ratio/comment_ratio.py --root base --format json > base.json
+
+      - name: Measure head
+        run: python3 scripts/comment_ratio/comment_ratio.py --format markdown --base base.json > comment-ratio.md
+
+      - name: Add to job summary
+        run: cat comment-ratio.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Create or update PR comment
+        if: github.event.pull_request.head.repo.full_name == github.repository
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          comment_id=$(gh api --paginate "repos/$REPO/issues/$PR_NUMBER/comments" \
+            --jq '[.[] | select(.body | startswith("<!-- comment-ratio -->"))][0].id // empty' | head -n 1)
+          if [ -n "$comment_id" ]; then
+            gh api -X PATCH "repos/$REPO/issues/comments/$comment_id" -F body=@comment-ratio.md
+          else
+            gh api -X POST "repos/$REPO/issues/$PR_NUMBER/comments" -F body=@comment-ratio.md
+          fi
+
+  test:
+    name: Test script
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Run tests
+        run: python3 -m unittest discover -s scripts/comment_ratio -v
