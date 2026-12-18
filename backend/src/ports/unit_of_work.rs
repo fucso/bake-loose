@@ -5,6 +5,7 @@
 use crate::ports::error::RepositoryError;
 use crate::ports::project_repository::ProjectRepository;
 use crate::ports::trial_repository::TrialRepository;
+use crate::ports::user_repository::UserRepository;
 
 /// トランザクション管理とリポジトリアクセスを提供する。
 ///
@@ -38,6 +39,8 @@ pub trait UnitOfWork: Send + Sync {
 
     type TrialRepo: TrialRepository;
 
+    type UserRepo: UserRepository;
+
     /// トランザクションが開始されている場合はトランザクション内で操作し、
     /// そうでなければ pool を直接使用する。
     ///
@@ -49,6 +52,12 @@ pub trait UnitOfWork: Send + Sync {
     ///
     /// 注: 呼び出すたびに新しいリポジトリインスタンスを返す。
     fn trial_repository(&mut self) -> Self::TrialRepo;
+
+    /// トランザクションが開始されている場合はトランザクション内で操作し、
+    /// そうでなければ pool を直接使用する。
+    ///
+    /// 注: 呼び出すたびに新しいリポジトリインスタンスを返す。
+    fn user_repository(&mut self) -> Self::UserRepo;
 
     /// 書き込み操作を行う前に呼び出す。
     /// 読み取り専用の場合は呼び出し不要。
