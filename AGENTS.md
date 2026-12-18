@@ -409,8 +409,8 @@ docker compose exec backend bash -c "cargo clippy -- -D warnings"
 
 ```
 integration/
-├── scenarios/*.spec.ts   # 画面ごとのシナリオ
-├── support/              # shot（撮影）・seed（GraphQL で前提データ投入）・db（DB 初期化）
+├── scenarios/*.spec.ts   # 画面ごとのシナリオ（projects / project-detail / trial-detail）
+├── support/              # shot（撮影）・seed（GraphQL で前提データ投入）・graphql（応答の保留・失敗の差し込み）・db（DB 初期化）
 └── scripts/run.sh        # DB・backend・frontend を起動して撮影し、片付ける
 ```
 
@@ -434,4 +434,7 @@ RUNS=5 integration/scripts/run.sh
 - ショットには `shot(page, "<画面>/<状態>")` で固定の名前を付ける。名前は後続の比較の鍵なので、変えると別のショット扱いになる
 - 各シナリオは `beforeEach` で `resetDb()` を呼び、`support/seed.ts` で前提データを入れる
 - 表示に出る日時は、サーバー時刻（作成日時など）ではなく、シードで固定値を渡したものだけを撮る
-- 撮影の決定性は `playwright.config.ts`（ロケール・タイムゾーン・モーション削減・Service Worker 無効）と `support/shot.ts`（ポインター退避・フォント読み込み待ち・アニメーション無効）で担保している
+  - UI から完了した直後の完了日時のようにサーバー時刻が出てしまう箇所は、`shot(page, name, { mask: [...] })` で塗りつぶす
+- 読み込み中・取得失敗・送信失敗の画面は、`support/graphql.ts` の `holdOperation` / `abortOperation` / `rejectOperation` で応答を差し替えて撮る
+- 画面 × 状態の網羅は、空 / データあり / 記録中 / 完了済み / 入力エラー / 確認ダイアログ / 読み込み中 / 取得失敗 / 見つからない、の観点で確認する
+- 撮影の決定性は `playwright.config.ts`（ロケール・タイムゾーン・モーション削減・Service Worker 無効）と `support/shot.ts`（ポインター退避・フォント読み込み待ち・2 フレーム待ち・アニメーション無効）で担保している。Chromium のラスタライズは単一スレッドに固定している（固定しないと角丸の端が回ごとに 1〜2 階調ずれる）
