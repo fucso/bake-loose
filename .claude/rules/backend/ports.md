@@ -46,31 +46,31 @@ pub trait ProjectRepository: Send + Sync {
 }
 ```
 
-複数レイヤーを持つ集約のリポジトリでは、fetch / save が触れるレイヤーの深さを表す
-scope enum を `src/ports/scope/<集約>_scope.rs` に定義し、`find_by_id` / `find_all_by_*` / `save` の引数に加える
-（例: `TrialScope`）。各バリアントが含むレイヤーの説明はバリアント側にだけ書き、
-メソッドの引数コメントで繰り返さない。仕様の詳細は `repository.md` の
-「集約スコープによる fetch / save 範囲の制御」を参照。
+複数レイヤーを持つ集約のリポジトリでは、fetch が触れるレイヤーの深さを表す
+scope enum を `src/ports/scope/<集約>_scope.rs` に定義し、`find_by_id` / `find_all_by_*` の引数に加える
+（例: `TrialScope`）。**scope は find 専用で、`save` には渡さない**
+（save は集約が記録した変更履歴だけを反映する）。各バリアントが含むレイヤーの説明は
+バリアント側にだけ書き、メソッドの引数コメントで繰り返さない。仕様の詳細は `repository.md` の
+「集約スコープによる fetch 範囲の制御と、変更履歴による save」を参照。
 
 ```rust
 // src/ports/scope/trial_scope.rs
 
-/// find/save が処理対象とする Trial 集約のレイヤー深さ
+/// find が取得する Trial 集約のレイヤー深さ（save には指定しない）
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum TrialScope {
     /// Trial本体のみ（Step/Parameterは含まない）
     Trial,
     /// Trial + Step（Parameterは含まない）
     Step,
-    /// Trial + Step + Parameter（従来の全量取得・全量保存と同等）
+    /// Trial + Step + Parameter（全量取得）
     Parameter,
 }
 ```
 
 バリアント名は集約の階層名（到達する depth）をそのまま使う。階層が増えても
 「何と何を含むか」を表す熟語（`WithSteps` など）の命名コストが発生しない。
-`Default` は実装しない。save に最深の scope を暗黙に渡すと全レイヤーを洗い替えるため、
-find/save とも呼び出し側が scope を明示する。
+`Default` は実装しない。find の呼び出し側が必要なレイヤーを明示する。
 
 ## エラー型
 
