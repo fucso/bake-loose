@@ -26,7 +26,7 @@ type StepFormModalProps = {
   onSubmit: (values: StepFormValues) => void | Promise<void>
 }
 
-/** 追加・編集で共通の入力モーダル。ミューテーションの実行は呼び出し元に委ねる */
+/** ミューテーションの実行は呼び出し元に委ねる */
 const StepFormModal = ({
   open,
   onOpenChange,

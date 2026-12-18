@@ -1,3 +1,4 @@
+// GraphQL の enum は SCREAMING_SNAKE_CASE だが、content（JSON スカラー）内のタグはバックエンドの serde 表現のまま snake_case で返る
 type TrialStatus = "IN_PROGRESS" | "COMPLETED"
 
 type DurationUnit = "day" | "hour" | "minute" | "second"

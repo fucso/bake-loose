@@ -203,7 +203,6 @@ const buildTimed = (state: ParameterFormState): BuildParameterContentResult => {
     : { ok: true, content: { type: "time_marker", at: duration, note } }
 }
 
-
 const buildParameterContent = (state: ParameterFormState): BuildParameterContentResult => {
   switch (state.parameterType) {
     case "KEY_VALUE":

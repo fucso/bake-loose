@@ -114,7 +114,10 @@ type ParameterSheetProps = {
   onBusyChange?: (busy: boolean) => void
 }
 
-/** 追加・編集のボトムシート。初期状態は生成時に確定するため、開くときにマウントし閉じるときにアンマウントすること */
+/**
+ * 追加・編集のボトムシート。初期状態は生成時に確定するため、開くときにマウントし閉じるときにアンマウントすること。
+ * 編集時は種別を変更できない（バックエンドが ParameterContent のバリアント変更を拒否するため）。
+ */
 const ParameterSheet = ({
   open,
   onOpenChange,
