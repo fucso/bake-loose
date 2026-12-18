@@ -18,7 +18,7 @@ use syn::{Attribute, Expr, Item, ItemUse, UseTree};
 
 const RULE_DOMAIN: &str = "domain-deps";
 const RULE_CHRONO: &str = "chrono-only-timezone";
-const RULE_FROM_RAW: &str = "from-raw-repository-only";
+const RULE_REPOSITORY_MODELS: &str = "repository-models-internal";
 const RULE_USE_CASE: &str = "use-case-deps";
 const RULE_PORTS: &str = "ports-deps";
 const RULE_INFRASTRUCTURE: &str = "infrastructure-no-crate";
@@ -262,7 +262,6 @@ fn check_source(
             continue;
         }
         let first = r.segments[0].as_str();
-        let last = r.segments.last().map(String::as_str).unwrap_or("");
         let path_text = r.segments.join("::");
 
         // crate:: 配下のどの層を指しているか
@@ -279,12 +278,16 @@ fn check_source(
             );
         }
 
-        // from_raw は repository 層からだけ呼ぶ
-        if last == "from_raw" && layer != "repository" {
+        // repository/models は repository 層の中だけから参照する
+        if layer != "repository"
+            && first == "crate"
+            && r.segments.get(1).map(String::as_str) == Some("repository")
+            && r.segments.get(2).map(String::as_str) == Some("models")
+        {
             push(
                 r.line,
-                RULE_FROM_RAW,
-                format!("`{path_text}`: from_raw は repository 層からだけ呼ぶ"),
+                RULE_REPOSITORY_MODELS,
+                format!("`{path_text}`: repository/models は repository 層の中だけから参照する"),
             );
         }
 
@@ -590,27 +593,47 @@ mod checker {
     }
 
     #[test]
-    fn from_raw_only_in_repository() {
-        let src = "fn f() {\n    let _ = Project::from_raw(a, b);\n}\n";
-        assert!(rules("repository/models/x.rs", src).is_empty());
-        assert_eq!(rules("use_case/x.rs", src), vec![(2, RULE_FROM_RAW)]);
-        assert_eq!(rules("presentation/x.rs", src), vec![(2, RULE_FROM_RAW)]);
-        assert_eq!(rules("domain/x.rs", src), vec![(2, RULE_FROM_RAW)]);
-    }
-
-    #[test]
-    fn from_raw_as_function_value_and_in_macro_is_detected() {
-        let src = "fn f() {\n    let _ = rows.map(Step::from_raw);\n    let _ = vec![Step::from_raw(a)];\n}\n";
+    fn repository_models_are_internal_to_repository() {
+        let src = "use crate::repository::models::trial_row::TrialRow;\n";
+        assert!(rules("repository/trial_repo.rs", src).is_empty());
         assert_eq!(
             rules("use_case/x.rs", src),
-            vec![(2, RULE_FROM_RAW), (3, RULE_FROM_RAW)]
+            vec![(1, RULE_REPOSITORY_MODELS), (1, RULE_USE_CASE)]
+        );
+        assert_eq!(
+            rules("presentation/x.rs", src),
+            vec![(1, RULE_PRESENTATION), (1, RULE_REPOSITORY_MODELS)]
+        );
+        assert_eq!(
+            rules("domain/x.rs", src),
+            vec![(1, RULE_DOMAIN), (1, RULE_REPOSITORY_MODELS)]
         );
     }
 
     #[test]
-    fn from_raw_definition_is_not_a_call() {
-        let src = "impl Step {\n    pub fn from_raw() -> Self { todo!() }\n}\n";
-        assert!(rules("domain/models/step.rs", src).is_empty());
+    fn repository_models_inline_path_and_group_are_detected() {
+        let src = "use crate::repository::{models::x, PgUnitOfWork};\nfn f() { let _ = crate::repository::models::y::z(); }\n";
+        assert_eq!(
+            rules("presentation/x.rs", src),
+            vec![
+                (1, RULE_PRESENTATION),
+                (1, RULE_REPOSITORY_MODELS),
+                (2, RULE_PRESENTATION),
+                (2, RULE_REPOSITORY_MODELS)
+            ]
+        );
+    }
+
+    #[test]
+    fn repository_other_modules_are_not_models() {
+        let src = "use crate::repository::PgUnitOfWork;\n";
+        assert!(rules("presentation/x.rs", src).is_empty());
+    }
+
+    #[test]
+    fn from_raw_is_not_restricted_by_name() {
+        let src = "fn f() { let _ = Project::from_raw(a, b); }\n";
+        assert!(rules("use_case/x.rs", src).is_empty());
     }
 
     #[test]
