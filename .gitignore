@@ -12,3 +12,6 @@
 
 # IDDUE workflow
 .iddue/
+
+# Rust build output
+/backend/target/

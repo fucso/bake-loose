@@ -15,7 +15,8 @@ pub mod update_step;
 pub mod update_trial;
 
 use crate::domain::models::trial::Trial;
-use crate::ports::trial_repository::{TrialRepository, TrialScope};
+use crate::ports::scope::trial_scope::TrialScope;
+use crate::ports::trial_repository::TrialRepository;
 use crate::ports::{RepositoryError, UnitOfWork};
 use crate::use_case::rollback_on_error;
 

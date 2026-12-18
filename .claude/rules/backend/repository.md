@@ -168,7 +168,7 @@ impl ProjectRepository for PgProjectRepository {
 
 **scope enum の定義**
 
-- scope enum は ports 層の該当リポジトリトレイトと同じファイルに定義する（例: `TrialScope`）
+- scope enum は `src/ports/scope/<集約>_scope.rs` に定義する（例: `ports/scope/trial_scope.rs` の `TrialScope`）。presentation が参照できるのは `ports::scope` 配下だけ
 - 深さの昇順で `PartialOrd` / `Ord` を導出し、`scope < Xxx` で段階を判定できるようにする
 - `Default` は最も深いバリアント（全レイヤー）とし、scope 未指定に相当する呼び出しの後方互換を保つ
 - **各バリアントが含むレイヤーの説明はバリアント側にだけ書く**。
