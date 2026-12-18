@@ -17,7 +17,7 @@ type Story = StoryObj<typeof meta>
 
 const withAuth = (signIn: () => Promise<void>): Story['decorators'] => [
   (Story) => (
-    <AuthContext.Provider value={{ loading: false, uid: null, signIn, signOut: async () => {} }}>
+    <AuthContext.Provider value={{ loading: false, uid: null, signedOutByUser: false, signIn, signOut: async () => {} }}>
       <MemoryRouter initialEntries={['/login']}>
         <Story />
       </MemoryRouter>

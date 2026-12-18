@@ -8,6 +8,7 @@ import { RequireAuth } from './RequireAuth'
 const auth = (overrides: Partial<AuthState>): AuthState => ({
   loading: false,
   uid: null,
+  signedOutByUser: false,
   signIn: async () => {},
   signOut: async () => {},
   ...overrides,
@@ -15,8 +16,8 @@ const auth = (overrides: Partial<AuthState>): AuthState => ({
 
 const LoginProbe = () => {
   const location = useLocation()
-  const from = (location.state as { from: { pathname: string } }).from.pathname
-  return <p>login (from {from})</p>
+  const from = (location.state as { from?: { pathname: string } } | null)?.from?.pathname
+  return <p>login (from {from ?? 'none'})</p>
 }
 
 const renderAt = (state: AuthState, path: string) =>
@@ -37,6 +38,11 @@ describe('RequireAuth', () => {
   it('未ログインなら開こうとした URL を引き継いで /login に移る', () => {
     renderAt(auth({}), '/projects/1')
     expect(screen.getByText('login (from /projects/1)')).toBeInTheDocument()
+  })
+
+  it('ログアウト直後は開いていた URL を引き継がずに /login に移る', () => {
+    renderAt(auth({ signedOutByUser: true }), '/projects/1')
+    expect(screen.getByText('login (from none)')).toBeInTheDocument()
   })
 
   it('ログイン中なら子ルートを表示する', () => {

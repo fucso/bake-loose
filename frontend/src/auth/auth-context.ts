@@ -5,6 +5,8 @@ export type AuthState = {
   loading: boolean
   /** ログイン中ユーザーの uid。未ログインなら null */
   uid: string | null
+  /** 利用者がログアウトした直後なら true。以前開いていた画面へ戻さないために使う */
+  signedOutByUser: boolean
   signIn: () => Promise<void>
   signOut: () => Promise<void>
 }

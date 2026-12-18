@@ -9,6 +9,7 @@ import LoginPage from './LoginPage'
 const auth = (overrides: Partial<AuthState>): AuthState => ({
   loading: false,
   uid: null,
+  signedOutByUser: false,
   signIn: async () => {},
   signOut: async () => {},
   ...overrides,
@@ -43,6 +44,12 @@ describe('LoginPage', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Google でログイン' }))
 
     expect(await screen.findByRole('alert')).toHaveTextContent('ログインに失敗しました')
+  })
+
+  it('ログイン状態の判定中はログインボタンを出さずローディングを表示する', () => {
+    renderLogin(auth({ loading: true }), ['/login'])
+    expect(screen.getByRole('status')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Google でログイン' })).not.toBeInTheDocument()
   })
 
   it('ログイン済みなら開こうとしていた URL に戻る', () => {
