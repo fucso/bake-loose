@@ -66,6 +66,7 @@ fn conflict_field(constraint: Option<&str>, entity: &str) -> String {
 fn foreign_key_violation(constraint: Option<&str>, entity: &str) -> RepositoryError {
     let not_found = |referenced: &str| RepositoryError::NotFound {
         entity: referenced.to_string(),
+        // PostgreSQL のエラーは欠落している行の値を構造化された形で返さないため特定しない
         id: UNKNOWN.to_string(),
     };
 

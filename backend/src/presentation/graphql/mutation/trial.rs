@@ -173,7 +173,6 @@ impl TrialMutation {
             started_at: to_double_option(input.started_at),
         };
 
-        // 戻り値は Step のため、`parameters` が選択されていれば Parameter まで取得する
         let return_scope = step_scope_from_look_ahead(ctx.look_ahead());
 
         let trial = update_step::execute(&mut uow, use_case_input, return_scope)

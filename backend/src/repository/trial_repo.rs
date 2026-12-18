@@ -285,8 +285,6 @@ mod tests {
     use crate::domain::models::trial::TrialStatus;
     use sqlx::PgPool;
 
-    /// テスト用の Project 行を投入する（Trial の外部キー制約を満たすため）
-    ///
     /// name は一意制約があるため、id を含めて衝突を避ける
     async fn insert_test_project(pool: &PgPool, id: Uuid) {
         sqlx::query(
@@ -736,7 +734,7 @@ mod tests {
 
         repo.save(&trial, TrialScope::Parameter).await.unwrap();
 
-        // delete_step ユースケース同様、Step で find した（parameters が空の）Trial から Step を取り除く
+        // Step で find した（parameters が空の）Trial から Step を取り除く
         let mut with_steps_view = repo
             .find_by_id(trial.id(), TrialScope::Step)
             .await

@@ -1,3 +1,4 @@
+//! 日本語圏での利用を想定し、ドメインの日時は JST に統一する。
 //! `chrono::DateTime<FixedOffset>` を直接扱うのはこのモジュールに限定し、他は `JstDateTime` を経由する。
 
 use chrono::{DateTime, FixedOffset, Utc};
