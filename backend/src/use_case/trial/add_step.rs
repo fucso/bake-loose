@@ -47,7 +47,7 @@ pub async fn execute<U: UnitOfWork>(uow: &mut U, input: Input) -> Result<Trial, 
     // Parameter は不要（Step）。
     // presentation 層が戻り値として返すのは追加直後の Step（Parameter は元から空）のため
     // return_scope は受け取らない。既存の集約を返すユースケースでは return_scope が必須
-    // （.claude/rules/backend/repository.md「write ユースケースの戻り値スコープ」参照）
+    // （.claude/rules/backend/repository.md「集約スコープ」参照）
     let trial_id = TrialId(input.trial_id);
     let trial = match uow
         .trial_repository()

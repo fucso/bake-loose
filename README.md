@@ -2,31 +2,9 @@
 
 パン・ピザ作りの試行錯誤を記録・分析するパーソナルラボノート
 
-## システム概要
+## 概要
 
-bake-loose は、パン・ピザといった複雑な調理における技術習得のための試行錯誤の履歴を構造的に記録・分析するアプリケーションです。
-
-### 目的
-
-- 料理の PDCA サイクルを回し、個人の技術レベルを科学的に向上させる
-- クックパッドなどの結果共有ではなく、プロセス管理と内省に特化
-
-### 主要機能
-
-| 機能 | 説明 |
-|------|------|
-| **Project** | 調理テーマ（例: カンパーニュ、ナポリピッツァ）を管理 |
-| **Trial** | 各プロジェクトに対する試行を記録（加水率、発酵温度、捏ね時間など） |
-| **Feedback** | 試行ごとの評価を記録（複数人・時間経過による変化も対応） |
-
-### 技術スタック
-
-| レイヤー | 技術 |
-|---------|------|
-| Frontend | Vite + React / TypeScript |
-| Backend | Rust (Axum) + GraphQL (Async-GraphQL) |
-| Database | PostgreSQL |
-| Infrastructure | Docker Compose |
+パン・ピザ作りの試行錯誤の履歴を構造的に記録・分析するアプリケーション。開発は Docker Compose で行う。
 
 ## 環境構築手順
 
@@ -66,30 +44,6 @@ docker compose up --build
 | `VITE_API_URL` | frontend | http://localhost:8080 | Backend API URL |
 
 ## 開発方法
-
-### ディレクトリ構成
-
-```
-bake-loose/
-├── compose.yaml
-├── backend/
-│   ├── Dockerfile
-│   ├── Cargo.toml
-│   └── src/
-│       ├── main.rs
-│       ├── lib.rs
-│       ├── domain/           # モデル・アクション（純粋）
-│       ├── use_case/         # ビジネスフロー
-│       ├── ports/            # リポジトリトレイト
-│       ├── repository/       # ports実装（SQL・スキーマ）
-│       ├── infrastructure/   # DB接続
-│       └── presentation/     # GraphQL
-└── frontend/
-    ├── Dockerfile
-    ├── package.json
-    └── src/
-        └── ...
-```
 
 ### 開発サーバーの起動
 
@@ -142,8 +96,6 @@ docker compose down -v
 
 ### Backend 開発
 
-Backend は Rust + Axum で構築されています。
-
 ```bash
 # コンテナ内でビルド確認
 docker compose exec backend cargo build
@@ -175,8 +127,6 @@ docker compose exec backend cargo clippy -- -D warnings
 
 ### Frontend 開発
 
-Frontend は Vite + React + TypeScript で構築されています。
-
 ```bash
 # コンテナ内で依存関係追加
 docker compose exec frontend pnpm add <package>
@@ -188,72 +138,17 @@ docker compose exec frontend pnpm tsc --noEmit
 docker compose exec frontend pnpm lint
 ```
 
-## アーキテクチャ
-
-ドメインモデルを中心に据え、外側のレイヤーに依存しない設計を採用。
-
-### レイヤー構成
-
-| 層 | 責務 |
-|----|------|
-| **presentation** | GraphQLリゾルバー |
-| **use_case** | ビジネスフローのオーケストレーション |
-| **ports** | リポジトリトレイト（境界の抽象化） |
-| **repository** | portsの実装（SQL・スキーマ） |
-| **infrastructure** | DB接続など純粋な技術機能 |
-| **domain** | モデルとアクション（純粋なビジネスロジック） |
-
-### 呼び出しの流れ（実行時）
-
-```mermaid
-flowchart LR
-    presentation --> use_case --> ports --> repository --> infrastructure
-    use_case --> domain
-```
-
-### 依存の方向（コンパイル時）
-
-```mermaid
-flowchart LR
-    presentation --> use_case
-    use_case --> ports
-    use_case --> domain
-    ports --> domain
-    repository --> infrastructure
-    repository --> ports
-```
-
-詳細は [AGENTS.md](./AGENTS.md) を参照。
-
 ## データベースマイグレーション
-
-### ディレクトリ構成
-
-```
-backend/migrations/
-├── 20240101000000_create_projects.sql
-├── 20240101000001_create_trials.sql
-└── 20240101000002_create_feedbacks.sql
-```
-
-### SQLx CLI コマンド
 
 ```bash
 # マイグレーション作成
-sqlx migrate add <migration_name>
+docker compose exec backend sqlx migrate add <migration_name>
 
 # マイグレーション実行
-sqlx migrate run
+docker compose exec backend sqlx migrate run
 
 # マイグレーション状態確認
-sqlx migrate info
-```
-
-### Docker 環境での実行
-
-```bash
-# コンテナ内でマイグレーション実行
-docker compose exec backend sqlx migrate run
+docker compose exec backend sqlx migrate info
 ```
 
 ## テスト
