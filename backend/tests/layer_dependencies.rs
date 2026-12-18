@@ -31,13 +31,16 @@ const DOMAIN_EXTERNAL: &[&str] = &["std", "core", "alloc", "serde", "uuid", "chr
 const PORTS_FORBIDDEN: &[&str] = &["sqlx", "axum"];
 
 /// presentation が依存してよい `crate::` 配下のパス（接頭辞一致）
+///
+/// `ports::scope` は、presentation が組み立てて use_case に渡す scope 型（`TrialScope` など）の置き場。
+/// scope を増やしてもここは変えない。それ以外の個別のパスを足すときは、
+/// 層の境界の例外が増えることを意味する。
 const PRESENTATION_ALLOWED: &[&[&str]] = &[
     &["presentation"],
     &["use_case"],
     &["domain"],
     &["repository", "PgUnitOfWork"],
-    &["ports", "trial_repository", "TrialScope"],
-    &["ports", "TrialScope"],
+    &["ports", "scope"],
 ];
 
 #[derive(Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -748,7 +751,16 @@ mod checker {
                         "use crate::domain::models::trial::Trial;",
                         "use crate::presentation::graphql::common::parse_uuid;",
                         "use crate::repository::PgUnitOfWork;",
-                        "use crate::ports::trial_repository::TrialScope;",
+                        "use crate::ports::scope::trial_scope::TrialScope;",
+                    ],
+                    error: None,
+                },
+                Case {
+                    name: "ports::scope 配下は scope が増えても許可",
+                    file: "presentation/graphql/x.rs",
+                    srcs: &[
+                        "use crate::ports::scope::project_scope::ProjectScope;",
+                        "use crate::ports::scope::trial_scope::TrialScope;",
                     ],
                     error: None,
                 },
@@ -758,12 +770,14 @@ mod checker {
                     srcs: &[
                         "use crate::repository::trial_repo::TrialRepo;",
                         "use crate::ports::UnitOfWork;",
+                        "use crate::ports::trial_repository::TrialRepository;",
                         "use crate::infrastructure::database::connect;",
                     ],
                     error: Some(&[
                         (1, RULE_PRESENTATION),
                         (2, RULE_PRESENTATION),
                         (3, RULE_PRESENTATION),
+                        (4, RULE_PRESENTATION),
                     ]),
                 },
             ],

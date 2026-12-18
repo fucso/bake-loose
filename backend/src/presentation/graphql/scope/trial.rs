@@ -7,7 +7,7 @@
 
 use async_graphql::Lookahead;
 
-use crate::ports::trial_repository::TrialScope;
+use crate::ports::scope::trial_scope::TrialScope;
 
 /// `Trial` を返すフィールドの selection set から `TrialScope` を組み立てる
 ///

@@ -5,7 +5,8 @@
 use uuid::Uuid;
 
 use crate::domain::models::trial::{Trial, TrialId};
-use crate::ports::trial_repository::{TrialRepository, TrialScope};
+use crate::ports::scope::trial_scope::TrialScope;
+use crate::ports::trial_repository::TrialRepository;
 use crate::ports::UnitOfWork;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
