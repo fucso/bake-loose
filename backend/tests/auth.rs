@@ -206,6 +206,60 @@ async fn test_health_check_does_not_require_token(pool: PgPool) {
     assert_eq!(response.status(), StatusCode::OK);
 }
 
+#[sqlx::test(migrations = "./migrations")]
+async fn test_rejects_unsigned_token_with_overlong_sub(pool: PgPool) {
+    let app = app(pool.clone(), PROJECT_ID, true);
+    let long = unsigned_token(&valid_claims(&"a".repeat(129)));
+    assert_rejected(&app, &pool, Some(&bearer(&long))).await;
+
+    let max = unsigned_token(&valid_claims(&"a".repeat(128)));
+    let (status, _) = call(&app, Some(&bearer(&max))).await;
+    assert_eq!(status, StatusCode::OK);
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn test_rejects_signed_token_with_overlong_sub(pool: PgPool) {
+    let app = app(pool.clone(), PROJECT_ID, false);
+    let token = signed_token(&valid_claims(&"a".repeat(129)));
+    assert_rejected(&app, &pool, Some(&bearer(&token))).await;
+}
+
+/// 接続は受けるが応答しない JWKS サーバー
+async fn hanging_jwks_server() -> String {
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}/jwks", listener.local_addr().unwrap());
+    tokio::spawn(async move {
+        let mut held = Vec::new();
+        while let Ok((socket, _)) = listener.accept().await {
+            held.push(socket);
+        }
+    });
+    url
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn test_jwks_fetch_timeout_returns_error_in_bounded_time(pool: PgPool) {
+    let url = hanging_jwks_server().await;
+    let verifier = TokenVerifier::with_jwks_url(
+        PROJECT_ID.to_string(),
+        false,
+        url,
+        std::time::Duration::from_millis(300),
+    );
+    let app = create_app(pool.clone(), Arc::new(verifier));
+    let token = bearer(&signed_token(&valid_claims("uid-1")));
+
+    let started = std::time::Instant::now();
+    let results = futures_join(&app, &token, 4).await;
+
+    assert!(
+        started.elapsed() < std::time::Duration::from_secs(3),
+        "鍵の取得が詰まっても有限時間で応答する"
+    );
+    assert!(results.iter().all(|s| !s.is_success()));
+    assert_eq!(user_count(&pool).await, 0);
+}
+
 fn base64_url(s: &str) -> String {
     use base64::engine::general_purpose::URL_SAFE_NO_PAD;
     use base64::Engine;
