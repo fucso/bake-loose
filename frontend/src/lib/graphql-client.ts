@@ -1,6 +1,5 @@
 import { cacheExchange, createClient, fetchExchange } from 'urql'
 
-/** ログイン中なら ID トークンを返し、未ログインなら null を返す */
 export type GetIdToken = () => Promise<string | null>
 
 export const createGraphqlClient = (getIdToken: GetIdToken) =>

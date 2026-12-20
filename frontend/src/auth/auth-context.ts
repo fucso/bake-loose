@@ -1,9 +1,7 @@
 import { createContext, useContext } from 'react'
 
 export type AuthState = {
-  /** ログイン状態の判定が終わるまで true */
   loading: boolean
-  /** ログイン中ユーザーの uid。未ログインなら null */
   uid: string | null
   /** 利用者がログアウトした直後なら true。以前開いていた画面へ戻さないために使う */
   signedOutByUser: boolean
