@@ -2,6 +2,7 @@
 .env
 !.env.*.sample
 !.env.sample
+!.env.example
 
 # Ignore all logfiles and tempfiles.
 /log/*
