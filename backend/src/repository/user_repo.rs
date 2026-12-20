@@ -1,5 +1,3 @@
-//! PgUserRepository 実装
-
 use async_trait::async_trait;
 
 use crate::domain::models::user::User;
@@ -10,7 +8,6 @@ use super::error::map_sqlx_error;
 use super::executor::PgExecutor;
 use super::models::UserRow;
 
-/// PostgreSQL 用の UserRepository 実装
 #[derive(Clone)]
 pub struct PgUserRepository {
     executor: PgExecutor,

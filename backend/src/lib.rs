@@ -39,7 +39,6 @@ pub struct HealthResponse {
 /// アプリケーションの Router を構築する
 ///
 /// GraphQL エンドポイント、ヘルスチェックエンドポイントを含む Router を返す。
-/// GraphQL の POST は、`Authorization: Bearer <ID トークン>` を検証してから処理する。
 pub fn create_app(pool: PgPool, verifier: Arc<TokenVerifier>) -> Router {
     let schema = build_schema(pool.clone());
     let auth = AuthState { pool, verifier };
@@ -74,7 +73,6 @@ struct AuthState {
     verifier: Arc<TokenVerifier>,
 }
 
-/// 認証できないリクエストを GraphQL の処理に入る前に拒否し、できたものにはユーザーを付ける
 async fn authenticate(State(auth): State<AuthState>, mut req: Request, next: Next) -> Response {
     let Some(token) = bearer_token(&req) else {
         return unauthenticated();

@@ -1,10 +1,5 @@
-//! Firebase ID トークンの検証
-//!
-//! `iss`・`aud`・`exp`・署名を確かめ、`sub`（Firebase のユーザー ID）を返す。
-//!
-//! - 本番のトークンは RS256 で署名されている。Google が公開する JWKS で署名を検証する。
-//! - エミュレーターのトークンには署名がない（`alg: none`）。`FIREBASE_AUTH_EMULATOR_HOST` が
-//!   設定されていて、かつ project ID が `demo-` で始まるときにだけ受け入れる。
+//! 本番のトークンは RS256 署名で、Google が公開する JWKS で検証する。エミュレーターのトークンは
+//! 署名なし（`alg: none`）で、エミュレーター有効かつ project ID が `demo-` で始まるときだけ受け入れる。
 
 use std::collections::HashMap;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
@@ -16,32 +11,24 @@ use jsonwebtoken::{decode, decode_header, Algorithm, DecodingKey, Validation};
 use serde::Deserialize;
 use tokio::sync::RwLock;
 
-/// Google が公開する Firebase ID トークンの署名鍵
 pub const GOOGLE_JWKS_URL: &str =
     "https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com";
 
 /// エミュレーター専用の project ID の接頭辞
 const DEMO_PROJECT_PREFIX: &str = "demo-";
 
-/// 取得済みの鍵をこの時間が過ぎたら取り直す
 const KEYS_TTL: Duration = Duration::from_secs(60 * 60);
 
-/// 鍵の取得を試みる最短の間隔（未知の `kid` を連続して送られても取得を連打しない）
+/// 未知の `kid` を連続して送られても鍵の取得を連打しないための間隔
 const KEYS_REFETCH_COOLDOWN: Duration = Duration::from_secs(60);
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum VerifyError {
-    /// トークンの形式が不正
     Malformed,
-    /// 署名のないトークンを受け入れない設定
     UnsignedNotAllowed,
-    /// 署名が不正、または署名アルゴリズム・鍵が想定外
     InvalidSignature,
-    /// 期限切れ
     Expired,
-    /// `iss`・`aud`・`sub` が想定と違う
     InvalidClaims,
-    /// 署名鍵を取得できない
     KeysUnavailable,
 }
 
@@ -74,12 +61,10 @@ pub struct TokenVerifier {
 }
 
 impl TokenVerifier {
-    /// 本番向け。署名なしトークンの受け入れは、`emulator` が真で project ID が `demo-` で始まるときだけ有効になる。
     pub fn new(project_id: String, emulator: bool) -> Self {
         Self::build(project_id, emulator, Some(GOOGLE_JWKS_URL.to_string()))
     }
 
-    /// 鍵を外部から取得せず、渡した JWKS だけで検証する（テスト用）
     pub fn with_static_keys(project_id: String, emulator: bool, jwks: JwkSet) -> Self {
         let verifier = Self::build(project_id, emulator, None);
         let keys = decoding_keys(&jwks);
@@ -101,7 +86,6 @@ impl TokenVerifier {
         }
     }
 
-    /// トークンを検証し、Firebase のユーザー ID（`sub`）を返す
     pub async fn verify(&self, token: &str) -> Result<String, VerifyError> {
         let header = decode_header_lenient(token)?;
         if header.alg_is_none {

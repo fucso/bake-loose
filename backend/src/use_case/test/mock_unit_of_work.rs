@@ -246,9 +246,6 @@ impl TrialRepository for MockTrialRepository {
     }
 }
 
-/// MockUnitOfWork 内のユーザーを共有するリポジトリ
-///
-/// `PgUserRepository::save_if_absent` と同じく、同じ Firebase のユーザー ID が既にあれば何もしない。
 #[derive(Clone)]
 pub struct MockUserRepository {
     users: Arc<Mutex<Vec<User>>>,

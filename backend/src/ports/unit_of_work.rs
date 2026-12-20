@@ -53,10 +53,6 @@ pub trait UnitOfWork: Send + Sync {
     /// 注: 呼び出すたびに新しいリポジトリインスタンスを返す。
     fn trial_repository(&mut self) -> Self::TrialRepo;
 
-    /// トランザクションが開始されている場合はトランザクション内で操作し、
-    /// そうでなければ pool を直接使用する。
-    ///
-    /// 注: 呼び出すたびに新しいリポジトリインスタンスを返す。
     fn user_repository(&mut self) -> Self::UserRepo;
 
     /// 書き込み操作を行う前に呼び出す。
