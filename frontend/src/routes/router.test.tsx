@@ -22,7 +22,7 @@ describe('routes', () => {
     vi.unstubAllGlobals()
   })
 
-  it.each(['/', '/projects', '/projects/1', '/projects/1/trials/2'])(
+  it.each(['/', '/projects', '/projects/1', '/projects/1/trials/2', '/no-such-page'])(
     '未ログインで %s を開くと /login に移る',
     async (path) => {
       vi.stubGlobal('fetch', vi.fn())

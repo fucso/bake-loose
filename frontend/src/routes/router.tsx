@@ -19,6 +19,7 @@ export const routes: RouteObject[] = [
           { path: 'projects', element: <ProjectsPage /> },
           { path: 'projects/:id', element: <ProjectDetailPage /> },
           { path: 'projects/:id/trials/:trialId', element: <TrialDetailPage /> },
+          { path: '*', element: <Navigate to="/projects" replace /> },
         ],
       },
     ],
