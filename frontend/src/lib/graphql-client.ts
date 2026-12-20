@@ -10,7 +10,7 @@ export const createGraphqlClient = (getIdToken: AuthClient['getIdToken']) =>
       // キャッシュに当たった操作はトークンの取得を待たせないよう、cacheExchange の後ろに置く
       mapExchange({
         onOperation: async (operation) => {
-          const token = await getIdToken()
+          const token = await getIdToken().catch(() => null)
           if (!token) {
             return operation
           }
