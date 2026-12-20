@@ -95,7 +95,7 @@ jobs:
             "${compose[@]}" down
             cp -r "$RUNNER_TEMP/base-src/integration/screenshots/." "$RUNNER_TEMP/base-shots/"
           else
-            echo "merge-base に integration/ が無いため、base のショットは空にする"
+            echo "merge-base に integration/compose.yaml が無いため、base のショットは空にする"
           fi
 
       - name: Report base capture failure
