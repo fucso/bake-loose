@@ -40,10 +40,8 @@ export default meta
 
 type Story = StoryObj<typeof meta>
 
-/** 記録中のTrial。編集と完了の操作が並ぶ */
 export const InProgress: Story = {}
 
-/** name が未設定の場合のフォールバック表示 */
 export const WithoutName: Story = {
   args: {
     trial: { ...trial, name: null, memo: null },

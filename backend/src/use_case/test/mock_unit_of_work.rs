@@ -4,7 +4,8 @@ use tokio::sync::Mutex;
 use crate::domain::models::project::{Project, ProjectId};
 use crate::domain::models::trial::{Trial, TrialId};
 use crate::ports::project_repository::ProjectRepository;
-use crate::ports::trial_repository::{TrialRepository, TrialScope};
+use crate::ports::scope::trial_scope::TrialScope;
+use crate::ports::trial_repository::TrialRepository;
 use crate::ports::{ProjectSort, ProjectSortColumn, RepositoryError, SortDirection, UnitOfWork};
 
 /// モックは常に完全な Trial を持つため、PgTrialRepository と同じ観測結果になるよう scope 外のレイヤーを取り除く

@@ -48,7 +48,6 @@ export const Completed: Story = {
   },
 }
 
-/** name 未設定の Trial はフォールバックラベルを表示する */
 export const Unnamed: Story = {
   args: {
     trial: {

@@ -3,7 +3,7 @@
 
 use async_graphql::Lookahead;
 
-use crate::ports::trial_repository::TrialScope;
+use crate::ports::scope::trial_scope::TrialScope;
 
 /// `steps { parameters { ... } }` まで要求されていれば `Parameter`、
 /// `steps { ... }` のみ（`parameters` 未選択）なら `Step`、
