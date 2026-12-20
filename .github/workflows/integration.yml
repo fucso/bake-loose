@@ -70,7 +70,7 @@ jobs:
         run: |
           docker compose -f integration/compose.yaml up -d --build --wait
           docker compose -f integration/compose.yaml exec -T runner scripts/run.sh
-          docker compose -f integration/compose.yaml down
+          docker compose -f integration/compose.yaml down -v
           rm -rf "$RUNNER_TEMP/head-shots"
           cp -r integration/screenshots "$RUNNER_TEMP/head-shots"
 
@@ -92,7 +92,7 @@ jobs:
             compose=(docker compose -f "$RUNNER_TEMP/base-src/integration/compose.yaml")
             "${compose[@]}" up -d --build --wait
             "${compose[@]}" exec -T runner scripts/run.sh
-            "${compose[@]}" down
+            "${compose[@]}" down -v
             cp -r "$RUNNER_TEMP/base-src/integration/screenshots/." "$RUNNER_TEMP/base-shots/"
           else
             echo "merge-base に integration/compose.yaml が無いため、base のショットは空にする"
