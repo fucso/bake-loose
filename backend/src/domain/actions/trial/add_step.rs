@@ -10,17 +10,12 @@ pub struct Command {
     pub started_at: Option<JstDateTime>,
 }
 
-/// バリデーション
 pub fn validate(state: &Trial, command: &Command) -> Result<(), Error> {
     trial_status_validator::require_in_progress(state)?;
     step_name_validator::validate(&command.name)?;
     Ok(())
 }
 
-/// 状態遷移（validate成功前提）
-///
-/// position は既存 Step 数から自動採番する。
-/// パラメーターの追加は `add_parameter` アクションの責務であり、このアクションのスコープ外。
 pub fn execute(mut state: Trial, command: Command) -> Trial {
     let position = state.steps().len() as i16;
     let step = Step::new(
@@ -33,7 +28,6 @@ pub fn execute(mut state: Trial, command: Command) -> Trial {
     state
 }
 
-/// validate + execute
 pub fn run(state: Trial, command: Command) -> Result<Trial, Error> {
     validate(&state, &command)?;
     Ok(execute(state, command))

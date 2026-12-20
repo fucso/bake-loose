@@ -72,7 +72,6 @@ export const ReadOnly: Story = {
   },
 }
 
-/** パラメーターがまだ記録されていない工程 */
 export const Empty: Story = {
   args: {
     step: { ...step, parameters: [] },

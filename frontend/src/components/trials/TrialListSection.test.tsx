@@ -12,10 +12,7 @@ import {
 } from '../../../test/mocks/urql'
 import { TrialListSection } from './TrialListSection'
 
-/**
- * アプリと同じ cacheExchange を挟み、ネットワークに届いた操作名を記録する Client を生成する。
- * 呼び出しごとに `responses` を読み直すため、テスト中にレスポンスを差し替えられる。
- */
+/** アプリと同じ cacheExchange を挟み、ネットワークに届いた操作名を記録する Client。`responses` は呼び出しごとに読み直す */
 const createCachingClient = (responses: MockQueryResponses, sent: string[]) => {
   const mockExchange = createMockExchange(responses)
   return new Client({

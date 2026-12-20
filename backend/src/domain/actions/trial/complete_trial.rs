@@ -13,9 +13,6 @@ pub fn validate(state: &Trial, _command: &Command) -> Result<(), Error> {
     Ok(())
 }
 
-/// 状態遷移（validate成功前提）
-///
-/// completed_at が未指定の場合は現在時刻を採用する（[`Trial::complete`] に委譲）
 pub fn execute(mut state: Trial, command: Command) -> Trial {
     state.complete(command.completed_at);
     state

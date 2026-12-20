@@ -1,11 +1,8 @@
-//! GraphQL リゾルバー共通のヘルパー
-
 use async_graphql::{ErrorExtensions, Result, ID};
 use uuid::Uuid;
 
 use crate::presentation::graphql::error::GraphQLError;
 
-/// パースに失敗した場合は種別によらず統一されたメッセージ・コードを返す。
 pub fn parse_uuid(id: &ID) -> Result<Uuid> {
     Uuid::parse_str(&id.0)
         .map_err(|_| GraphQLError::new("Invalid UUID format", "VALIDATION_ERROR").extend())

@@ -1,5 +1,3 @@
-//! complete_step ユースケース
-
 use chrono::{DateTime, FixedOffset};
 use uuid::Uuid;
 
@@ -33,23 +31,18 @@ impl From<RepositoryError> for Error {
     fn from(error: RepositoryError) -> Self {
         match error {
             RepositoryError::Conflict { entity, field } => Error::Conflict { entity, field },
-            // 参照先が Trial とは限らない（例: parameters_step_id_fkey なら Step）ため、
-            // エンティティ名を捨てずに presentation 層へ引き渡す
+            // 参照先は Trial とは限らない（例: parameters_step_id_fkey なら Step）ため entity を保持する
             RepositoryError::NotFound { entity, .. } => Error::ReferenceNotFound { entity },
             other => Error::Infrastructure(format!("{:?}", other)),
         }
     }
 }
 
-/// `return_scope` には呼び出し元が戻り値として必要とする Trial のレイヤーを指定する。
 pub async fn execute<U: UnitOfWork>(
     uow: &mut U,
     input: Input,
     return_scope: TrialScope,
 ) -> Result<Trial, Error> {
-    // 1. Trial取得
-    // 書き込むのは Step の completed_at のみ（Step）だが、戻り値として
-    // 要求されたレイヤーは併せて取得する
     let trial_id = TrialId(input.trial_id);
     let trial = match uow
         .trial_repository()
@@ -64,24 +57,18 @@ pub async fn execute<U: UnitOfWork>(
         Err(e) => return Err(Error::Infrastructure(format!("{:?}", e))),
     };
 
-    // 2. ドメインアクション実行
     let command = complete_step::Command {
         step_id: StepId(input.step_id),
         completed_at: input.completed_at.map(JstDateTime::from_fixed_offset),
     };
     let trial = complete_step::run(trial, command).map_err(Error::Domain)?;
 
-    // 3. トランザクション開始
     uow.begin()
         .await
         .map_err(|e| Error::Infrastructure(format!("{:?}", e)))?;
 
-    // 4. 永続化（失敗時のロールバックはヘルパー側で行う）
-    // Step: Parameterには一切アクセスしないため、戻り値のために Parameter まで
-    // 取得していても既存 Parameter は消失せず、書き戻されることもない
     save_trial(uow, &trial, TrialScope::Step).await?;
 
-    // 5. コミット
     uow.commit()
         .await
         .map_err(|e| Error::Infrastructure(format!("{:?}", e)))?;
@@ -144,8 +131,7 @@ mod tests {
         assert!(saved_step.is_completed());
     }
 
-    /// Step で find/save しても、完了対象 Step に紐づく既存の Parameter が
-    /// 消えないことを確認する回帰テスト
+    /// Step で find/save しても既存の Parameter が消えない回帰テスト
     #[tokio::test]
     async fn test_execute_with_with_steps_scope_does_not_lose_existing_parameters() {
         use crate::domain::models::parameter::{Parameter, ParameterContent};
@@ -192,8 +178,7 @@ mod tests {
         assert_eq!(saved_step.parameters().len(), 1);
     }
 
-    /// 戻り値として Parameter が要求された場合、書き込み自体は Step のまま
-    /// 戻り値には Parameter が含まれることを確認する回帰テスト
+    /// 戻り値用に Parameter を要求しても書き込みは Step のままで、結果には Parameter が含まれる
     #[tokio::test]
     async fn test_execute_returns_requested_layers_when_return_scope_is_full() {
         use crate::domain::models::parameter::{Parameter, ParameterContent};

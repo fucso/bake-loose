@@ -1,11 +1,7 @@
-//! Step の存在確認
-
 use crate::domain::errors::trial_error::Error;
 use crate::domain::models::step::StepId;
 use crate::domain::models::trial::Trial;
 
-/// 判定結果のみを返す。実態が必要な場合は呼び出し側（Action の validate）で
-/// `state.steps()` から取得する。
 pub fn require_exists(trial: &Trial, step_id: &StepId) -> Result<(), Error> {
     if trial.steps().iter().any(|step| step.id() == step_id) {
         Ok(())

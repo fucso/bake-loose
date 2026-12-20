@@ -27,7 +27,6 @@ export default meta
 
 type Story = StoryObj<typeof meta>
 
-/** 工程の追加。空のフォームから入力する */
 export const Add: Story = {}
 
 /** 工程の編集。現在の工程名・開始日時が初期値として入る */
