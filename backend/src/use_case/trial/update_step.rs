@@ -174,15 +174,14 @@ mod tests {
 
         let (mut trial, step_id) = trial_with_step();
         trial
-            .add_parameter(
-                &step_id,
-                Parameter::new(
+            .update_step(&step_id, |s| {
+                Ok(s.add_parameter(Parameter::new(
                     step_id.clone(),
                     ParameterContent::Text {
                         value: "打ち粉を追加".to_string(),
                     },
-                ),
-            )
+                )))
+            })
             .unwrap();
         let trial_id = trial.id().clone();
 
@@ -215,15 +214,14 @@ mod tests {
 
         let (mut trial, step_id) = trial_with_step();
         trial
-            .add_parameter(
-                &step_id,
-                Parameter::new(
+            .update_step(&step_id, |s| {
+                Ok(s.add_parameter(Parameter::new(
                     step_id.clone(),
                     ParameterContent::Text {
                         value: "打ち粉を追加".to_string(),
                     },
-                ),
-            )
+                )))
+            })
             .unwrap();
         let trial_id = trial.id().clone();
 

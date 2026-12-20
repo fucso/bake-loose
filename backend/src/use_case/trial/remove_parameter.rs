@@ -90,7 +90,7 @@ mod tests {
             },
         );
         let parameter_id = parameter.id().clone();
-        step.add_parameter(parameter);
+        step = step.with_parameter(parameter);
         trial.add_step(step);
         (trial, step_id, parameter_id)
     }

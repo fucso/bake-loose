@@ -1,8 +1,6 @@
 use super::parameter::ParameterId;
 use super::step::StepId;
 
-/// 記録時に正規化される。`Added` / `Updated` の対象は集約に存在し、`Removed` の対象は永続化済み
-/// （同じ履歴内で追加して削除したものは、どちらも記録されない）。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum TrialChange {
     TrialAdded,
@@ -52,6 +50,28 @@ impl ChangeLog {
         &self.0
     }
 
+    pub(super) fn record(&mut self, change: TrialChange) {
+        match change {
+            TrialChange::TrialAdded => {}
+            TrialChange::TrialUpdated => self.trial_updated(),
+            TrialChange::StepAdded(id) => self.step_added(id),
+            TrialChange::StepUpdated(id) => self.step_updated(&id),
+            TrialChange::StepRemoved(id) => self.step_removed(&id),
+            TrialChange::ParameterAdded {
+                step_id,
+                parameter_id,
+            } => self.parameter_added(&step_id, parameter_id),
+            TrialChange::ParameterUpdated {
+                step_id,
+                parameter_id,
+            } => self.parameter_updated(&step_id, &parameter_id),
+            TrialChange::ParameterRemoved {
+                step_id,
+                parameter_id,
+            } => self.parameter_removed(&step_id, &parameter_id),
+        }
+    }
+
     pub(super) fn trial_updated(&mut self) {
         if !self.0.contains(&TrialChange::TrialAdded)
             && !self.0.contains(&TrialChange::TrialUpdated)
@@ -64,7 +84,7 @@ impl ChangeLog {
         self.0.push(TrialChange::StepAdded(step_id));
     }
 
-    pub(super) fn step_updated(&mut self, step_id: &StepId) {
+    fn step_updated(&mut self, step_id: &StepId) {
         // 追加済み（未永続化）の Step は、保存時に現在の状態で INSERT される
         if !self.has_pending_step(step_id) {
             self.0.push(TrialChange::StepUpdated(step_id.clone()));
@@ -82,7 +102,7 @@ impl ChangeLog {
         }
     }
 
-    pub(super) fn parameter_added(&mut self, step_id: &StepId, parameter_id: ParameterId) {
+    fn parameter_added(&mut self, step_id: &StepId, parameter_id: ParameterId) {
         // 追加済み（未永続化）の Step の Parameter は、Step の INSERT と一緒に書かれる
         if !self.0.contains(&TrialChange::StepAdded(step_id.clone())) {
             self.0.push(TrialChange::ParameterAdded {
@@ -92,7 +112,7 @@ impl ChangeLog {
         }
     }
 
-    pub(super) fn parameter_updated(&mut self, step_id: &StepId, parameter_id: &ParameterId) {
+    fn parameter_updated(&mut self, step_id: &StepId, parameter_id: &ParameterId) {
         if !self.has_pending_parameter(step_id, parameter_id)
             && !self.0.contains(&TrialChange::StepAdded(step_id.clone()))
         {
@@ -103,7 +123,7 @@ impl ChangeLog {
         }
     }
 
-    pub(super) fn parameter_removed(&mut self, step_id: &StepId, parameter_id: &ParameterId) {
+    fn parameter_removed(&mut self, step_id: &StepId, parameter_id: &ParameterId) {
         if self.0.contains(&TrialChange::StepAdded(step_id.clone())) {
             return;
         }

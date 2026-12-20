@@ -93,8 +93,6 @@ impl TrialRepository for PgTrialRepository {
     }
 
     async fn save(&self, trial: &Trial) -> Result<(), RepositoryError> {
-        // 削除を先に処理する。追加と削除が混在しても、最終状態で有効な集約なら
-        // 一意制約（steps の trial_id, position）に途中で違反しない
         let removals = trial.changes().iter().filter(|c| c.is_removal());
         let others = trial.changes().iter().filter(|c| !c.is_removal());
         for change in removals.chain(others) {
@@ -113,7 +111,6 @@ impl TrialRepository for PgTrialRepository {
                         .await?
                 }
                 TrialChange::StepRemoved(step_id) => {
-                    // 配下の Parameter は ON DELETE CASCADE で消える
                     self.expect_one_row(
                         sqlx::query("DELETE FROM steps WHERE id = $1 AND trial_id = $2")
                             .bind(step_id.0)
@@ -442,8 +439,9 @@ mod tests {
             Some("メモ".to_string()),
         );
         let mut step = Step::new(trial.id().clone(), "こね".to_string(), 0, None);
-        step.add_parameter(Parameter::new(
-            step.id().clone(),
+        let step_id = step.id().clone();
+        step = step.with_parameter(Parameter::new(
+            step_id,
             ParameterContent::Text {
                 value: "打ち粉を追加".to_string(),
             },
@@ -564,11 +562,11 @@ mod tests {
         let mut trial = Trial::new(project_id, None, None);
         let mut kept = Step::new(trial.id().clone(), "こね".to_string(), 0, None);
         let kept_id = kept.id().clone();
-        kept.add_parameter(Parameter::new(kept_id.clone(), text("打ち粉を追加")));
+        kept = kept.with_parameter(Parameter::new(kept_id.clone(), text("打ち粉を追加")));
         trial.add_step(kept);
         let mut removed = Step::new(trial.id().clone(), "発酵".to_string(), 1, None);
         let removed_id = removed.id().clone();
-        removed.add_parameter(Parameter::new(removed_id.clone(), text("室温で60分")));
+        removed = removed.with_parameter(Parameter::new(removed_id.clone(), text("室温で60分")));
         trial.add_step(removed);
         repo.save(&trial).await.unwrap();
 
@@ -595,15 +593,16 @@ mod tests {
         let step_id = step.id().clone();
         let removed = Parameter::new(step_id.clone(), text("消す"));
         let removed_id = removed.id().clone();
-        step.add_parameter(removed);
+        step = step.with_parameter(removed);
         let kept = Parameter::new(step_id.clone(), text("残す"));
         let kept_id = kept.id().clone();
-        step.add_parameter(kept);
+        step = step.with_parameter(kept);
         trial.add_step(step);
         repo.save(&trial).await.unwrap();
 
         let mut view = reload(&repo, &trial, TrialScope::Parameter).await;
-        view.remove_parameter(&step_id, &removed_id).unwrap();
+        view.update_step(&step_id, |s| s.remove_parameter(&removed_id))
+            .unwrap();
         repo.save(&view).await.unwrap();
 
         let found = reload(&repo, &trial, TrialScope::Parameter).await;
@@ -619,10 +618,14 @@ mod tests {
         let existing_id = trial.steps()[0].parameters()[0].id().clone();
 
         let mut view = reload(&repo, &trial, TrialScope::Parameter).await;
-        view.set_parameter_content(&step_id, &existing_id, text("更新後"))
-            .unwrap();
-        view.add_parameter(&step_id, Parameter::new(step_id.clone(), text("追加")))
-            .unwrap();
+        view.update_step(&step_id, |s| {
+            s.update_parameter(&existing_id, text("更新後"))
+        })
+        .unwrap();
+        view.update_step(&step_id, |s| {
+            Ok(s.add_parameter(Parameter::new(step_id.clone(), text("追加"))))
+        })
+        .unwrap();
         repo.save(&view).await.unwrap();
 
         let found = reload(&repo, &trial, TrialScope::Parameter).await;
@@ -643,8 +646,9 @@ mod tests {
 
         let mut trial = Trial::new(project_id, Some("焼成温度検証".to_string()), None);
         let mut step = Step::new(trial.id().clone(), "こね".to_string(), 0, None);
-        step.add_parameter(Parameter::new(
-            step.id().clone(),
+        let step_id = step.id().clone();
+        step = step.with_parameter(Parameter::new(
+            step_id,
             ParameterContent::Text {
                 value: "打ち粉を追加".to_string(),
             },
@@ -671,8 +675,9 @@ mod tests {
 
         let mut trial = Trial::new(project_id, None, None);
         let mut step = Step::new(trial.id().clone(), "こね".to_string(), 0, None);
-        step.add_parameter(Parameter::new(
-            step.id().clone(),
+        let step_id = step.id().clone();
+        step = step.with_parameter(Parameter::new(
+            step_id,
             ParameterContent::Text {
                 value: "打ち粉を追加".to_string(),
             },
@@ -735,7 +740,8 @@ mod tests {
 
         let mut view = reload(&repo, &trial, TrialScope::Step).await;
         assert!(view.steps()[0].parameters().is_empty());
-        view.set_step_name(&step_id, "発酵".to_string()).unwrap();
+        view.update_step(&step_id, |s| Ok(s.set_name("発酵".to_string())))
+            .unwrap();
         repo.save(&view).await.unwrap();
 
         let found = reload(&repo, &trial, TrialScope::Parameter).await;
@@ -801,7 +807,8 @@ mod tests {
         let step_id = trial.steps()[0].id().clone();
 
         let mut view = reload(&repo, &trial, TrialScope::Step).await;
-        view.set_step_name(&step_id, "発酵".to_string()).unwrap();
+        view.update_step(&step_id, |s| Ok(s.set_name("発酵".to_string())))
+            .unwrap();
         sqlx::query("DELETE FROM steps WHERE id = $1")
             .bind(step_id.0)
             .execute(&pool)
@@ -824,7 +831,8 @@ mod tests {
         let parameter_id = trial.steps()[0].parameters()[0].id().clone();
 
         let mut view = reload(&repo, &trial, TrialScope::Parameter).await;
-        view.remove_parameter(&step_id, &parameter_id).unwrap();
+        view.update_step(&step_id, |s| s.remove_parameter(&parameter_id))
+            .unwrap();
         sqlx::query("DELETE FROM parameters WHERE id = $1")
             .bind(parameter_id.0)
             .execute(&pool)
@@ -865,10 +873,9 @@ mod tests {
         let step_id = trial.steps()[0].id().clone();
 
         let mut view = reload(&repo, &trial, TrialScope::Step).await;
-        view.add_parameter(
-            &step_id,
-            Parameter::new(StepId::new(), text("別の step_id")),
-        )
+        view.update_step(&step_id, |s| {
+            Ok(s.add_parameter(Parameter::new(StepId::new(), text("別の step_id"))))
+        })
         .unwrap();
         repo.save(&view).await.unwrap();
 
@@ -907,8 +914,9 @@ mod tests {
 
         let mut trial = Trial::new(project_id, Some("更新前".to_string()), None);
         let mut step = Step::new(trial.id().clone(), "こね".to_string(), 0, None);
-        step.add_parameter(Parameter::new(
-            step.id().clone(),
+        let step_id = step.id().clone();
+        step = step.with_parameter(Parameter::new(
+            step_id,
             ParameterContent::Text {
                 value: "打ち粉を追加".to_string(),
             },
@@ -931,7 +939,8 @@ mod tests {
             .await
             .expect("Step の find は parameters テーブルにアクセスしてはならない")
             .unwrap();
-        view.set_step_name(&step_id, "発酵".to_string()).unwrap();
+        view.update_step(&step_id, |s| Ok(s.set_name("発酵".to_string())))
+            .unwrap();
         repo.save(&view)
             .await
             .expect("Step の save は parameters テーブルにアクセスしてはならない");

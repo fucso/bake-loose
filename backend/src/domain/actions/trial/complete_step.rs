@@ -24,7 +24,9 @@ pub fn validate(state: &Trial, command: &Command) -> Result<(), Error> {
 
 pub fn execute(mut state: Trial, command: Command) -> Trial {
     state
-        .complete_step(&command.step_id, command.completed_at)
+        .update_step(&command.step_id, |step| {
+            Ok(step.complete(command.completed_at))
+        })
         .expect("step must exist (validated)");
     state
 }

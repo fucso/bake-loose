@@ -87,7 +87,7 @@ mod tests {
         let step_id = step.id().clone();
         let parameter = Parameter::new(step_id.clone(), content);
         let parameter_id = parameter.id().clone();
-        step.add_parameter(parameter);
+        step = step.with_parameter(parameter);
         trial.add_step(step);
         uow.trial_repository().save(&trial).await.unwrap();
         (trial, step_id, parameter_id)

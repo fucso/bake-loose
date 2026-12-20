@@ -31,12 +31,12 @@ pub fn validate(state: &Trial, command: &Command) -> Result<(), Error> {
 pub fn execute(mut state: Trial, command: Command) -> Trial {
     if let Some(name) = command.name {
         state
-            .set_step_name(&command.step_id, name)
+            .update_step(&command.step_id, |step| Ok(step.set_name(name)))
             .expect("validated to exist");
     }
     if let Some(started_at) = command.started_at {
         state
-            .start_step(&command.step_id, started_at)
+            .update_step(&command.step_id, |step| Ok(step.start(started_at)))
             .expect("validated to exist");
     }
     state

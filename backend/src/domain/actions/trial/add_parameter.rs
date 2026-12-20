@@ -24,11 +24,9 @@ pub fn validate(state: &Trial, command: &Command) -> Result<(), Error> {
 }
 
 pub fn execute(mut state: Trial, command: Command) -> Trial {
+    let parameter = Parameter::new(command.step_id.clone(), command.content);
     state
-        .add_parameter(
-            &command.step_id,
-            Parameter::new(command.step_id.clone(), command.content),
-        )
+        .update_step(&command.step_id, |step| Ok(step.add_parameter(parameter)))
         .expect("validated to exist");
     state
 }

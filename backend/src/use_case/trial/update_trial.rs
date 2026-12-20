@@ -126,8 +126,9 @@ mod tests {
         let mut uow = MockUnitOfWork::default();
         let mut trial = in_progress_trial();
         let mut step = Step::new(trial.id().clone(), "こね".to_string(), 0, None);
-        step.add_parameter(Parameter::new(
-            step.id().clone(),
+        let step_id = step.id().clone();
+        step = step.with_parameter(Parameter::new(
+            step_id,
             ParameterContent::Text {
                 value: "打ち粉を追加".to_string(),
             },
@@ -167,8 +168,9 @@ mod tests {
         let mut uow = MockUnitOfWork::default();
         let mut trial = in_progress_trial();
         let mut step = Step::new(trial.id().clone(), "こね".to_string(), 0, None);
-        step.add_parameter(Parameter::new(
-            step.id().clone(),
+        let step_id = step.id().clone();
+        step = step.with_parameter(Parameter::new(
+            step_id,
             ParameterContent::Text {
                 value: "打ち粉を追加".to_string(),
             },

@@ -1,8 +1,7 @@
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use super::parameter::{Parameter, ParameterContent, ParameterId};
-use super::step::{Step, StepId};
+use super::step::{Step, StepChange, StepId};
 use super::trial_change::{ChangeLog, TrialChange};
 use crate::domain::errors::trial_error::Error;
 use crate::domain::models::project::ProjectId;
@@ -29,8 +28,6 @@ pub enum TrialStatus {
     Completed,
 }
 
-/// 配下の Step / Parameter への変更も Trial のメソッドで行い、変更履歴（[`TrialChange`]）に記録する。
-/// 永続化層は履歴の変更だけを反映する。
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Trial {
     id: TrialId,
@@ -144,55 +141,13 @@ impl Trial {
         Ok(())
     }
 
-    pub fn set_step_name(&mut self, step_id: &StepId, name: String) -> Result<(), Error> {
-        self.update_step(step_id, |step| step.set_name(name))
-    }
-
-    pub fn start_step(
+    pub fn update_step(
         &mut self,
         step_id: &StepId,
-        started_at: Option<JstDateTime>,
+        update: impl FnOnce(&mut Step) -> Result<StepChange, Error>,
     ) -> Result<(), Error> {
-        self.update_step(step_id, |step| step.start(started_at))
-    }
-
-    pub fn complete_step(
-        &mut self,
-        step_id: &StepId,
-        completed_at: Option<JstDateTime>,
-    ) -> Result<(), Error> {
-        self.update_step(step_id, |step| step.complete(completed_at))
-    }
-
-    pub fn add_parameter(&mut self, step_id: &StepId, parameter: Parameter) -> Result<(), Error> {
-        let parameter_id = parameter.id().clone();
-        self.step_mut(step_id)?.add_parameter(parameter);
-        self.changes.parameter_added(step_id, parameter_id);
-        Ok(())
-    }
-
-    pub fn set_parameter_content(
-        &mut self,
-        step_id: &StepId,
-        parameter_id: &ParameterId,
-        content: ParameterContent,
-    ) -> Result<(), Error> {
-        let step = self.step_mut(step_id)?;
-        step.set_parameter_content(parameter_id, content)?;
-        self.changes.parameter_updated(step_id, parameter_id);
-        Ok(())
-    }
-
-    pub fn remove_parameter(
-        &mut self,
-        step_id: &StepId,
-        parameter_id: &ParameterId,
-    ) -> Result<(), Error> {
-        let step = self.step_mut(step_id)?;
-        step.parameter(parameter_id)
-            .ok_or(Error::ParameterNotFound)?;
-        step.remove_parameter(parameter_id);
-        self.changes.parameter_removed(step_id, parameter_id);
+        let change = update(self.step_mut(step_id)?)?;
+        self.changes.record(change.into_inner());
         Ok(())
     }
 
@@ -218,21 +173,12 @@ impl Trial {
             .find(|step| step.id() == step_id)
             .ok_or(Error::StepNotFound)
     }
-
-    fn update_step(
-        &mut self,
-        step_id: &StepId,
-        update: impl FnOnce(&mut Step),
-    ) -> Result<(), Error> {
-        update(self.step_mut(step_id)?);
-        self.changes.step_updated(step_id);
-        Ok(())
-    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::domain::models::parameter::{Parameter, ParameterContent, ParameterId};
 
     #[test]
     fn test_trial_id_new_generates_unique_ids() {
@@ -415,9 +361,11 @@ mod tests {
         let started_at = JstDateTime::now();
 
         trial
-            .set_step_name(&step_id, "ミキシング".to_string())
+            .update_step(&step_id, |s| Ok(s.set_name("ミキシング".to_string())))
             .unwrap();
-        trial.start_step(&step_id, Some(started_at)).unwrap();
+        trial
+            .update_step(&step_id, |s| Ok(s.start(Some(started_at))))
+            .unwrap();
 
         assert_eq!(trial.step(&step_id).unwrap().name(), "ミキシング");
         assert_eq!(
@@ -431,13 +379,14 @@ mod tests {
     fn test_remove_step_records_step_removed_and_drops_pending_child_changes() {
         let (mut trial, step_id, parameter_id) = restored_trial_with_step_and_parameter();
         trial
-            .set_parameter_content(
-                &step_id,
-                &parameter_id,
-                ParameterContent::Text {
-                    value: "変更".to_string(),
-                },
-            )
+            .update_step(&step_id, |s| {
+                s.update_parameter(
+                    &parameter_id,
+                    ParameterContent::Text {
+                        value: "変更".to_string(),
+                    },
+                )
+            })
             .unwrap();
 
         trial.remove_step(&step_id).unwrap();
@@ -453,15 +402,14 @@ mod tests {
         let step_id = step.id().clone();
         trial.add_step(step);
         trial
-            .add_parameter(
-                &step_id,
-                Parameter::new(
+            .update_step(&step_id, |s| {
+                Ok(s.add_parameter(Parameter::new(
                     step_id.clone(),
                     ParameterContent::Text {
                         value: "x".to_string(),
                     },
-                ),
-            )
+                )))
+            })
             .unwrap();
 
         trial.remove_step(&step_id).unwrap();
@@ -492,7 +440,9 @@ mod tests {
         );
         let parameter_id = parameter.id().clone();
 
-        trial.add_parameter(&step_id, parameter).unwrap();
+        trial
+            .update_step(&step_id, |s| Ok(s.add_parameter(parameter)))
+            .unwrap();
 
         assert_eq!(
             trial.changes(),
@@ -507,7 +457,9 @@ mod tests {
     fn test_remove_parameter_records_parameter_removed() {
         let (mut trial, step_id, parameter_id) = restored_trial_with_step_and_parameter();
 
-        trial.remove_parameter(&step_id, &parameter_id).unwrap();
+        trial
+            .update_step(&step_id, |s| s.remove_parameter(&parameter_id))
+            .unwrap();
 
         assert!(trial.step(&step_id).unwrap().parameters().is_empty());
         assert_eq!(
@@ -529,9 +481,13 @@ mod tests {
             },
         );
         let parameter_id = parameter.id().clone();
-        trial.add_parameter(&step_id, parameter).unwrap();
+        trial
+            .update_step(&step_id, |s| Ok(s.add_parameter(parameter)))
+            .unwrap();
 
-        trial.remove_parameter(&step_id, &parameter_id).unwrap();
+        trial
+            .update_step(&step_id, |s| s.remove_parameter(&parameter_id))
+            .unwrap();
 
         assert!(trial.changes().is_empty());
     }
@@ -541,13 +497,14 @@ mod tests {
         let (mut trial, step_id, parameter_id) = restored_trial_with_step_and_parameter();
 
         trial
-            .set_parameter_content(
-                &step_id,
-                &parameter_id,
-                ParameterContent::Text {
-                    value: "更新".to_string(),
-                },
-            )
+            .update_step(&step_id, |s| {
+                s.update_parameter(
+                    &parameter_id,
+                    ParameterContent::Text {
+                        value: "更新".to_string(),
+                    },
+                )
+            })
             .unwrap();
 
         assert_eq!(
@@ -564,12 +521,12 @@ mod tests {
         let (mut trial, step_id, _) = restored_trial_with_step_and_parameter();
 
         assert_eq!(
-            trial.set_step_name(&StepId::new(), "x".to_string()),
+            trial.update_step(&StepId::new(), |s| Ok(s.set_name("x".to_string()))),
             Err(Error::StepNotFound)
         );
         assert_eq!(trial.remove_step(&StepId::new()), Err(Error::StepNotFound));
         assert_eq!(
-            trial.remove_parameter(&step_id, &ParameterId::new()),
+            trial.update_step(&step_id, |s| s.remove_parameter(&ParameterId::new())),
             Err(Error::ParameterNotFound)
         );
         assert!(trial.changes().is_empty());

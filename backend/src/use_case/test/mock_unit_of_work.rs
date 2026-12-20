@@ -606,8 +606,9 @@ mod tests {
         fn trial_with_step_and_parameter() -> (Trial, StepId) {
             let mut trial = Trial::new(ProjectId::new(), Some("元の名前".to_string()), None);
             let mut step = Step::new(trial.id().clone(), "こね".to_string(), 0, None);
-            step.add_parameter(Parameter::new(
-                step.id().clone(),
+            let step_id = step.id().clone();
+            step = step.with_parameter(Parameter::new(
+                step_id,
                 ParameterContent::Text {
                     value: "打ち粉を追加".to_string(),
                 },
@@ -695,7 +696,8 @@ mod tests {
             let (trial, step_id) = saved(&mut uow).await;
 
             let mut view = find(&mut uow, trial.id(), TrialScope::Step).await;
-            view.set_step_name(&step_id, "発酵".to_string()).unwrap();
+            view.update_step(&step_id, |s| Ok(s.set_name("発酵".to_string())))
+                .unwrap();
             uow.trial_repository().save(&view).await.unwrap();
 
             let found = find(&mut uow, trial.id(), TrialScope::Parameter).await;
@@ -740,7 +742,8 @@ mod tests {
             let mut uow = MockUnitOfWork::default();
             let (trial, step_id) = saved(&mut uow).await;
             let mut view = find(&mut uow, trial.id(), TrialScope::Step).await;
-            view.set_step_name(&step_id, "発酵".to_string()).unwrap();
+            view.update_step(&step_id, |s| Ok(s.set_name("発酵".to_string())))
+                .unwrap();
 
             // 別リクエストが先に Trial ごと削除した状況を再現する
             let mut other = MockUnitOfWork::default();

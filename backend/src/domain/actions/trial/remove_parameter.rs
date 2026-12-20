@@ -28,7 +28,9 @@ pub fn validate(state: &Trial, command: &Command) -> Result<(), Error> {
 
 pub fn execute(mut state: Trial, command: Command) -> Trial {
     state
-        .remove_parameter(&command.step_id, &command.parameter_id)
+        .update_step(&command.step_id, |step| {
+            step.remove_parameter(&command.parameter_id)
+        })
         .expect("validated to exist");
     state
 }
@@ -56,7 +58,7 @@ mod tests {
             },
         );
         let parameter_id = parameter.id().clone();
-        step.add_parameter(parameter);
+        step = step.with_parameter(parameter);
         trial.add_step(step);
         (trial, step_id, parameter_id)
     }

@@ -116,8 +116,9 @@ mod tests {
         let mut uow = MockUnitOfWork::default();
         let mut trial = Trial::new(ProjectId::new(), None, None);
         let mut existing_step = Step::new(trial.id().clone(), "こね".to_string(), 0, None);
-        existing_step.add_parameter(Parameter::new(
-            existing_step.id().clone(),
+        let existing_step_id = existing_step.id().clone();
+        existing_step = existing_step.with_parameter(Parameter::new(
+            existing_step_id,
             ParameterContent::Text {
                 value: "打ち粉を追加".to_string(),
             },
