@@ -1,5 +1,3 @@
-//! PgTrialRepository 実装
-
 use std::collections::HashMap;
 
 use async_trait::async_trait;
@@ -18,10 +16,6 @@ use super::error::map_sqlx_error;
 use super::executor::PgExecutor;
 use super::models::{ParameterRow, StepRow, TrialRow};
 
-/// PostgreSQL 用の TrialRepository 実装
-///
-/// `PgExecutor` を使用して、pool 直接または
-/// トランザクション内のどちらでも動作する。
 #[derive(Clone)]
 pub struct PgTrialRepository {
     executor: PgExecutor,
@@ -359,9 +353,6 @@ impl PgTrialRepository {
         Ok(steps_by_trial)
     }
 
-    /// 指定した Trial ID 群に紐づく StepRow を取得する（trial_id, position 順）
-    ///
-    /// `trial_ids` が空の場合は steps テーブルへのクエリを発行しない。
     async fn fetch_step_rows(&self, trial_ids: &[Uuid]) -> Result<Vec<StepRow>, RepositoryError> {
         if trial_ids.is_empty() {
             return Ok(Vec::new());
@@ -378,9 +369,6 @@ impl PgTrialRepository {
             .map_err(|e| map_sqlx_error(e, "step"))
     }
 
-    /// 指定した Step ID 群に紐づく Parameter を step_id ごとにまとめて取得する
-    ///
-    /// `step_ids` が空の場合は parameters テーブルへのクエリを発行しない。
     async fn fetch_parameters_by_step_ids(
         &self,
         step_ids: &[Uuid],
@@ -393,9 +381,8 @@ impl PgTrialRepository {
             .executor
             .fetch_all(
                 sqlx::query_as::<_, ParameterRow>(
-                    // Parameter には順序を表すカラムがないため、登録順（created_at）で
-                    // 決定的に整列する。同一トランザクションで投入され created_at が
-                    // 同値になる場合に備えて id を tie-break に用いる。
+                    // 順序カラムがないため created_at 順。同一トランザクションで
+                    // created_at が同値になり得るので id を tie-break に使う
                     "SELECT * FROM parameters WHERE step_id = ANY($1) ORDER BY step_id, created_at, id",
                 )
                 .bind(step_ids),
@@ -423,8 +410,6 @@ mod tests {
     use crate::domain::models::trial::TrialStatus;
     use sqlx::PgPool;
 
-    /// テスト用の Project 行を投入する（Trial の外部キー制約を満たすため）
-    ///
     /// name は一意制約があるため、id を含めて衝突を避ける
     async fn insert_test_project(pool: &PgPool, id: Uuid) {
         sqlx::query(
@@ -658,10 +643,6 @@ mod tests {
         assert_eq!(contents, vec![text("更新後"), text("追加")]);
     }
 
-    /// Trial+Step+Parameter を Parameter scope で投入したうえで `Trial` で find すると
-    /// steps テーブル・parameters テーブルへのアクセスが発生せず、
-    /// 返される Trial の steps が常に空になることを確認する
-    /// （空になっている＝取得していないことの間接的な証跡）。
     #[sqlx::test(migrations = "./migrations")]
     async fn test_find_by_id_with_trial_only_scope_does_not_fetch_steps(pool: PgPool) {
         let repo = PgTrialRepository::new(PgExecutor::from_pool(pool.clone()));
@@ -690,8 +671,6 @@ mod tests {
         assert!(found.steps().is_empty());
     }
 
-    /// `Step` で find すると Step は取得されるが、既存の Parameter があっても
-    /// 各 Step の parameters は空で返ることを確認する（Parameter を取得していない証跡）。
     #[sqlx::test(migrations = "./migrations")]
     async fn test_find_by_id_with_with_steps_scope_fetches_steps_without_parameters(pool: PgPool) {
         let repo = PgTrialRepository::new(PgExecutor::from_pool(pool.clone()));
@@ -721,7 +700,6 @@ mod tests {
         assert!(found.steps()[0].parameters().is_empty());
     }
 
-    /// find_all_by_project も Trial では steps を取得しない
     #[sqlx::test(migrations = "./migrations")]
     async fn test_find_all_by_project_with_trial_only_scope_does_not_fetch_steps(pool: PgPool) {
         let repo = PgTrialRepository::new(PgExecutor::from_pool(pool.clone()));
@@ -927,10 +905,7 @@ mod tests {
         assert!(matches!(result, Err(RepositoryError::Conflict { .. })));
     }
 
-    /// テーブルを別名に退避し、そのテーブルへのアクセスを必ず失敗させる
-    ///
-    /// 「触れていない」ことを結果の空・不変ではなく、アクセスしたら SQL エラーになる
-    /// ことで直接証明するために使う。
+    /// テーブルを退避してアクセスを SQL エラーにし、「触れていない」ことを直接証明する
     async fn hide_table(pool: &PgPool, table: &str) {
         sqlx::query(&format!("ALTER TABLE {table} RENAME TO {table}_hidden"))
             .execute(pool)
@@ -945,7 +920,6 @@ mod tests {
             .expect("Failed to restore table");
     }
 
-    /// Trial+Step+Parameter を持つ Trial を `Parameter` で保存して返す
     async fn seed_full_trial(repo: &PgTrialRepository, pool: &PgPool) -> Trial {
         let project_id = ProjectId::new();
         insert_test_project(pool, project_id.0).await;
@@ -963,8 +937,6 @@ mod tests {
         trial
     }
 
-    /// `Step` の find / save は parameters テーブルにアクセスしないことを、
-    /// テーブルを退避しても成功することで直接証明する。
     #[sqlx::test(migrations = "./migrations")]
     async fn test_step_scope_find_and_save_do_not_access_parameters_table(pool: PgPool) {
         let repo = PgTrialRepository::new(PgExecutor::from_pool(pool.clone()));
@@ -998,8 +970,6 @@ mod tests {
         assert_eq!(found.steps()[0].parameters().len(), 1);
     }
 
-    /// `Trial` の find / save は steps / parameters テーブルにアクセスしないことを、
-    /// テーブルを退避しても成功することで直接証明する。
     #[sqlx::test(migrations = "./migrations")]
     async fn test_trial_scope_find_and_save_do_not_access_steps_or_parameters_tables(pool: PgPool) {
         let repo = PgTrialRepository::new(PgExecutor::from_pool(pool.clone()));

@@ -1,12 +1,7 @@
 -- テスト用Step / Parameter（trials.sql の Trial 1 に紐づく）
---
--- trials.sql を使う既存テストの期待値を壊さないようフィクスチャを分離している。
--- 利用するテストのみ fixtures("projects.sql", "trials.sql", "steps.sql") の順で読み込むこと。
---
--- Step は position 昇順、Parameter は投入順（= id 昇順）で取得される前提で
--- 完全なJSONによる検証ができるよう、固定UUID・固定日時のみを使用する。
---
--- Parameter は parameterType の全バリアント（text / key_value / duration / time_marker）を含める。
+-- trials.sql を使う既存テストの期待値を壊さないよう分離している。
+-- fixtures("projects.sql", "trials.sql", "steps.sql") の順で読み込むこと。
+-- 完全な JSON で検証できるよう固定 UUID・固定日時のみを使い、Parameter は parameterType の全バリアントを含める。
 
 INSERT INTO steps (id, trial_id, name, position, started_at, completed_at, created_at, updated_at)
 VALUES

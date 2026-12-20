@@ -1,5 +1,3 @@
-//! TrialRepository トレイト
-
 use crate::domain::models::project::ProjectId;
 use crate::domain::models::trial::{Trial, TrialId};
 use crate::ports::error::RepositoryError;

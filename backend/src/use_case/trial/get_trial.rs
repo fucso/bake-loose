@@ -1,7 +1,3 @@
-//! get_trial ユースケース
-//!
-//! IDでTrialを取得する。
-
 use uuid::Uuid;
 
 use crate::domain::models::trial::{Trial, TrialId};

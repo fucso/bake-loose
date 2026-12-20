@@ -1,7 +1,3 @@
-//! テスト用 MockUnitOfWork
-//!
-//! ユースケースのテストで使用する共通モック。
-
 use std::sync::{Arc, Mutex as StdMutex};
 use tokio::sync::Mutex;
 
@@ -272,9 +268,6 @@ fn apply_changes(trials: &mut Vec<Trial>, incoming: &Trial) -> Result<(), Reposi
     Ok(())
 }
 
-/// `save()` を失敗させるエラー設定（リポジトリと UnitOfWork で共有する）
-///
-/// `None` の場合は通常どおり保存される。
 type SaveFailure = Arc<StdMutex<Option<RepositoryError>>>;
 
 /// ロックを await をまたいで保持しないよう、同期関数として切り出している。
@@ -282,37 +275,20 @@ fn save_failure(failure: &SaveFailure) -> Option<RepositoryError> {
     failure.lock().expect("save failure lock poisoned").clone()
 }
 
-/// トランザクションハンドルの共有状態を模したマーカー
-///
-/// `PgUnitOfWork` はトランザクションを `Arc<Mutex<Transaction>>` で保持し、
-/// `xxx_repository()` のたびにその Arc を clone してリポジトリへ渡す。
-/// `commit()` / `rollback()` は `Arc::try_unwrap` でトランザクションを取り出すため、
-/// リポジトリが 1 つでも生存していると `Transaction is still in use` で失敗する
-/// （`repository/pg_unit_of_work.rs`）。
-///
-/// モックが無条件に成功していると「rollback が呼ばれるが失敗する」という
-/// 本番固有の不具合を再現できないため、同型のハンドルで同じ制約をモデル化する。
-///
-/// なお本番では `tx` が `None`（トランザクション外）のとき、リポジトリは
-/// トランザクションではなく pool を保持するため、この Arc を掴まない。
-/// そのためリポジトリへ渡すハンドルは `Option<TxHandle>` とし、
-/// トランザクション中に取得したリポジトリだけがハンドルを保持する。
+/// PgUnitOfWork はトランザクションの Arc を clone してリポジトリへ渡し、
+/// commit/rollback は `Arc::try_unwrap` で取り出すため、リポジトリが生存していると失敗する
+/// （`repository/pg_unit_of_work.rs`）。同型のハンドルでこの制約をモデル化する。
+/// トランザクション外では pool を保持し Arc を掴まないため、リポジトリへ渡すハンドルは Option とする。
 type TxHandle = Arc<()>;
 
 fn transaction_is_free(handle: &TxHandle) -> bool {
     Arc::strong_count(handle) == 1
 }
 
-/// MockUnitOfWork 内のデータを共有するため Arc<Mutex> を使用
 #[derive(Clone)]
 pub struct MockProjectRepository {
     projects: Arc<Mutex<Vec<Project>>>,
-    /// 設定されている場合 `save()` が必ずそのエラーで失敗する
     save_failure: SaveFailure,
-    /// トランザクションハンドル（トランザクション中に取得した場合のみ `Some`）
-    ///
-    /// 保持している間は commit/rollback を失敗させる。
-    /// トランザクション外で取得した場合は本番の pool 相当となり `None`。
     _tx_handle: Option<TxHandle>,
 }
 
@@ -375,16 +351,10 @@ impl ProjectRepository for MockProjectRepository {
     }
 }
 
-/// MockUnitOfWork 内のデータを共有するため Arc<Mutex> を使用
 #[derive(Clone)]
 pub struct MockTrialRepository {
     trials: Arc<Mutex<Vec<Trial>>>,
-    /// 設定されている場合 `save()` が必ずそのエラーで失敗する
     save_failure: SaveFailure,
-    /// トランザクションハンドル（トランザクション中に取得した場合のみ `Some`）
-    ///
-    /// 保持している間は commit/rollback を失敗させる。
-    /// トランザクション外で取得した場合は本番の pool 相当となり `None`。
     _tx_handle: Option<TxHandle>,
 }
 
@@ -448,19 +418,10 @@ impl TrialRepository for MockTrialRepository {
 pub struct MockUnitOfWork {
     projects: Arc<Mutex<Vec<Project>>>,
     trials: Arc<Mutex<Vec<Trial>>>,
-    /// リポジトリと共有する `save()` 失敗設定
     save_failure: SaveFailure,
-    /// `commit()` が呼ばれた回数
     commit_count: usize,
-    /// `rollback()` が呼ばれた回数
     rollback_count: usize,
-    /// `rollback()` が成功した回数
     rollback_success_count: usize,
-    /// 進行中のトランザクションを表すハンドル
-    ///
-    /// 本番の `PgUnitOfWork::tx` に対応し、`Some` の間だけトランザクション中とみなす。
-    /// トランザクション状態を別のフラグで二重管理すると本番と挙動がずれるため、
-    /// このフィールドだけで状態を表す。
     tx_handle: Option<TxHandle>,
 }
 
@@ -479,20 +440,13 @@ impl Default for MockUnitOfWork {
 }
 
 impl MockUnitOfWork {
-    /// 以降のすべての `save()` を内部エラーで失敗させる
-    ///
-    /// 永続化失敗時のロールバック経路を検証するテストで使用する。
-    /// テストデータの投入後に呼び出すこと。
+    /// テストデータの投入後に呼び出すこと
     pub fn fail_save(&mut self) {
         self.fail_save_with(RepositoryError::Internal {
             message: "save failed (mock)".to_string(),
         });
     }
 
-    /// 以降のすべての `save()` を指定したエラーで失敗させる
-    ///
-    /// 一意制約違反（`RepositoryError::Conflict`）など、
-    /// エラー種別ごとのユースケースの振る舞いを検証するテストで使用する。
     pub fn fail_save_with(&mut self, error: RepositoryError) {
         *self
             .save_failure
@@ -508,11 +462,8 @@ impl MockUnitOfWork {
         self.rollback_count
     }
 
-    /// `rollback()` が成功した回数
-    ///
-    /// 「呼ばれた」だけでは不十分で、リポジトリの一時値が生存したまま
-    /// `rollback()` を呼ぶと本番では ROLLBACK が発行されない。
-    /// ロールバック経路のテストではこちらをアサートすること。
+    /// リポジトリが生存したまま rollback() を呼ぶと本番では ROLLBACK が発行されないため、
+    /// ロールバック経路のテストでは呼び出し回数ではなくこちらをアサートすること
     pub fn rollback_success_count(&self) -> usize {
         self.rollback_success_count
     }
@@ -545,17 +496,14 @@ impl UnitOfWork for MockUnitOfWork {
                 message: "Transaction already started".to_string(),
             });
         }
-        // 本番の `self.tx = Some(Arc::new(Mutex::new(tx)))` に対応する。
-        // トランザクションごとに新しいハンドルを作ることで、
-        // 直前のトランザクションで配ったリポジトリの生存に引きずられない。
+        // トランザクションごとに新しいハンドルを作り、直前のトランザクションのリポジトリ生存に引きずられないようにする
         self.tx_handle = Some(Arc::new(()));
         Ok(())
     }
 
     async fn commit(&mut self) -> Result<(), RepositoryError> {
         self.commit_count += 1;
-        // 本番は `self.tx.take()` を先に行うため、
-        // この先どの経路で失敗してもトランザクション状態は解除される
+        // 本番同様に先に tx を take するため、以降どの経路で失敗しても状態は解除される
         let handle = self
             .tx_handle
             .take()
@@ -573,18 +521,14 @@ impl UnitOfWork for MockUnitOfWork {
 
     async fn rollback(&mut self) -> Result<(), RepositoryError> {
         self.rollback_count += 1;
-        // commit と同様、本番は `self.tx.take()` を先に行う。
-        // ROLLBACK の発行に失敗してもトランザクションは破棄済みなので、
-        // その後の commit() は "No transaction to commit" になる
+        // commit と同様に先に take する。ROLLBACK 失敗後の commit() は "No transaction to commit" になる
         let handle = self
             .tx_handle
             .take()
             .ok_or_else(|| RepositoryError::Internal {
                 message: "No transaction to rollback".to_string(),
             })?;
-        // PgUnitOfWork の Arc::try_unwrap 失敗と同じ条件を再現する。
-        // リポジトリの一時値が生存したまま rollback() を呼ぶと、
-        // 本番では明示的な ROLLBACK が発行されない。
+        // PgUnitOfWork の Arc::try_unwrap 失敗と同じ条件を再現する
         if !transaction_is_free(&handle) {
             return Err(RepositoryError::Internal {
                 message: "Transaction is still in use".to_string(),
@@ -602,12 +546,7 @@ mod tests {
 
     /// トランザクション外で取得したリポジトリは commit を妨げない
     ///
-    /// 本番では `tx` が `None` のときリポジトリは pool を保持するため、
-    /// 読み取りのために取得したリポジトリを持ち続けていても
-    /// `commit()` の `Arc::try_unwrap` は失敗しない。
-    /// 以前のモックはハンドルを無条件に clone して渡していたため、
-    /// この読み取り経路まで「Transaction is still in use」で弾いており、
-    /// 本番より厳しい挙動になっていた。
+    /// 本番では tx が None のときリポジトリは pool を保持するため、`Arc::try_unwrap` は失敗しない。
     #[tokio::test]
     async fn test_commit_succeeds_while_repository_obtained_outside_transaction_is_alive() {
         let mut uow = MockUnitOfWork::default();
@@ -627,11 +566,7 @@ mod tests {
 
     /// rollback が失敗してもトランザクション状態は解除される
     ///
-    /// 本番は `self.tx.take()` を先に行うため、ROLLBACK の発行に失敗しても
-    /// トランザクションは破棄され、後続の `commit()` は
-    /// 「No transaction to commit」で失敗する。
-    /// 以前のモックは失敗時にフラグを立てたままにしており、
-    /// ロールバック失敗という再現対象そのものが本番より緩くなっていた。
+    /// 本番は先に tx を take するため、ROLLBACK 失敗後の commit() は「No transaction to commit」で失敗する。
     #[tokio::test]
     async fn test_failed_rollback_clears_transaction_like_production() {
         let mut uow = MockUnitOfWork::default();
@@ -658,8 +593,6 @@ mod tests {
     }
 
     /// トランザクション中に取得したリポジトリが生存していると commit は失敗する
-    ///
-    /// 本番の `Arc::try_unwrap` 失敗に対応する、モックの本来の役割。
     #[tokio::test]
     async fn test_commit_fails_while_repository_obtained_in_transaction_is_alive() {
         let mut uow = MockUnitOfWork::default();

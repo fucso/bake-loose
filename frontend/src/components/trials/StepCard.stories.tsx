@@ -69,7 +69,6 @@ export default meta
 
 type Story = StoryObj<typeof meta>
 
-/** 記録中の工程。パラメーターを展開した状態で表示する */
 export const Current: Story = {}
 
 /** 完了済みの工程。一覧性を優先して畳んだ状態で表示し、記録操作も出さない */
@@ -90,7 +89,6 @@ export const ReadOnly: Story = {
   },
 }
 
-/** パラメーターがまだ記録されていない工程 */
 export const WithoutParameters: Story = {
   args: {
     step: { ...step, parameters: [] },

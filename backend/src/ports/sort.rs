@@ -1,7 +1,3 @@
-//! ソート関連の汎用型
-//!
-//! モデルに依存しない、SQL の並び順を表現するリソース。
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum SortDirection {
     #[default]
@@ -18,7 +14,6 @@ impl SortDirection {
     }
 }
 
-/// 各モデルの SortColumn enum がこのトレイトを実装する。
 pub trait SortColumn: Send + Sync + Copy {
     fn as_sql_column(&self) -> &'static str;
 }
@@ -42,7 +37,6 @@ impl<C: SortColumn> Sort<C> {
         Self::new(column, SortDirection::Desc)
     }
 
-    /// 例: "ORDER BY name ASC", "ORDER BY created_at DESC"
     pub fn to_order_by_clause(&self) -> String {
         format!(
             "ORDER BY {} {}",

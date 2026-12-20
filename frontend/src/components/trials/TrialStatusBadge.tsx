@@ -12,7 +12,6 @@ const STATUS_CLASSES: Record<TrialStatus, string> = {
 }
 
 type TrialStatusBadgeProps = {
-  /** 表示する Trial のステータス */
   status: TrialStatus
   className?: string
 }

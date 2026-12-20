@@ -1,7 +1,4 @@
-//! Step に紐づく既存パラメーターの内容を更新するアクション
-//!
-//! ParameterContent の種類（バリアント）は変更不可。value/amount/unit などの
-//! 末端の値のみを変更できる。種類を変えたい場合は remove_parameter + add_parameter を使う。
+//! 更新できるのは末端の値のみ。バリアントを変えるには remove_parameter + add_parameter を使う。
 
 use crate::domain::models::parameter::{ParameterContent, ParameterId};
 use crate::domain::models::step::StepId;
@@ -19,7 +16,6 @@ pub struct Command {
     pub content: ParameterContent,
 }
 
-/// バリデーション
 pub fn validate(state: &Trial, command: &Command) -> Result<(), Error> {
     trial_status_validator::require_in_progress(state)?;
     step_existence_validator::require_exists(state, &command.step_id)?;
@@ -36,7 +32,6 @@ pub fn validate(state: &Trial, command: &Command) -> Result<(), Error> {
     Ok(())
 }
 
-/// 状態遷移（validate成功前提）
 pub fn execute(mut state: Trial, command: Command) -> Trial {
     state
         .set_parameter_content(&command.step_id, &command.parameter_id, command.content)
@@ -44,7 +39,6 @@ pub fn execute(mut state: Trial, command: Command) -> Trial {
     state
 }
 
-/// validate + execute
 pub fn run(state: Trial, command: Command) -> Result<Trial, Error> {
     validate(&state, &command)?;
     Ok(execute(state, command))

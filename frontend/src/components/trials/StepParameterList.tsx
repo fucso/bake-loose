@@ -12,7 +12,6 @@ import type { Parameter, Step } from "@/lib/trial"
 import { useReportBusy } from "@/lib/use-report-busy"
 
 type RemoveParameterData = {
-  /** `removeParameter` が返すのは削除後の Step */
   removeParameter: {
     id: string
   }
@@ -32,40 +31,23 @@ const REMOVE_PARAMETER_MUTATION = `
   }
 `
 
-/** 入力シートの対象。編集は対象パラメーターを伴う */
 type SheetTarget = { mode: "add" } | { mode: "edit"; parameter: Parameter }
 
-/** 操作ボタンの表記に使う、パラメーターを一意に指す呼び名 */
 const parameterName = (parameter: Parameter): string => {
   const { label, value } = formatParameter(parameter)
   return label ?? value
 }
 
 type StepParameterListProps = {
-  /** 対象の Trial ID */
   trialId: string
-  /** 表示する工程 */
   step: Step
-  /**
-   * パラメーターを記録できるか。
-   * バックエンドは完了済みの Trial・工程へのパラメーター操作を拒否するため、
-   * 記録できない場合は操作 UI 自体を出さない。
-   */
+  /** バックエンドは完了済みの Trial・工程への操作を拒否するため、記録できない場合は操作 UI を出さない */
   editable: boolean
-  /** 操作を無効にする（同じ工程の別の記録操作の送信中など、並走させたくない場合） */
   disabled?: boolean
-  /** 追加・編集・削除に成功したときのハンドラ */
   onChanged: () => void
-  /** 追加・編集・削除の送信中かどうかが変化したときのハンドラ */
   onBusyChange?: (busy: boolean) => void
 }
 
-/**
- * 工程1件に紐づくパラメーターの一覧表示と記録操作（追加・編集・削除）を担う。
- *
- * 記録操作は工程カードの中で完結させ、画面遷移なしに記録を続けられるようにする。
- * 削除は取り消せないため、同じ行でもう一度確認してから実行する。
- */
 const StepParameterList = ({
   trialId,
   step,

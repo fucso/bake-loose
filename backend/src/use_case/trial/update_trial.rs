@@ -1,7 +1,3 @@
-//! update_trial ユースケース
-//!
-//! trial_id で Trial を取得し update_trial ドメインアクションを適用・保存する。
-
 use uuid::Uuid;
 
 use crate::domain::actions::trial::update_trial;
@@ -32,15 +28,13 @@ impl From<RepositoryError> for Error {
     fn from(error: RepositoryError) -> Self {
         match error {
             RepositoryError::Conflict { entity, field } => Error::Conflict { entity, field },
-            // 参照先が Trial とは限らない（例: parameters_step_id_fkey なら Step）ため、
-            // エンティティ名を捨てずに presentation 層へ引き渡す
+            // 参照先は Trial とは限らない（例: parameters_step_id_fkey なら Step）ため entity を保持する
             RepositoryError::NotFound { entity, .. } => Error::ReferenceNotFound { entity },
             other => Error::Infrastructure(format!("{:?}", other)),
         }
     }
 }
 
-/// `return_scope` には呼び出し元が戻り値として必要とする Trial のレイヤーを指定する。
 pub async fn execute<U: UnitOfWork>(
     uow: &mut U,
     input: Input,
@@ -63,14 +57,12 @@ pub async fn execute<U: UnitOfWork>(
         Err(e) => return Err(Error::Infrastructure(format!("{:?}", e))),
     };
 
-    // 2. ドメインアクション実行
     let command = update_trial::Command {
         name: input.name,
         memo: input.memo,
     };
     let updated = update_trial::run(trial, command).map_err(Error::Domain)?;
 
-    // 3. トランザクション開始
     uow.begin()
         .await
         .map_err(|e| Error::Infrastructure(format!("{:?}", e)))?;
@@ -80,7 +72,6 @@ pub async fn execute<U: UnitOfWork>(
     // それが DB へ書き戻されることはない
     save_trial(uow, &updated).await?;
 
-    // 5. コミット
     uow.commit()
         .await
         .map_err(|e| Error::Infrastructure(format!("{:?}", e)))?;
@@ -132,8 +123,7 @@ mod tests {
         assert_eq!(saved.memo(), Some("新しいメモ"));
     }
 
-    /// Trial で find/save しても、対象 Trial に紐づく既存の Step/Parameter が
-    /// 消えないことを確認する回帰テスト（Issue #64 の主目的）
+    /// Trial で find/save しても既存の Step/Parameter が消えない回帰テスト
     #[tokio::test]
     async fn test_execute_with_trial_only_scope_does_not_lose_existing_steps_and_parameters() {
         use crate::domain::models::parameter::{Parameter, ParameterContent};
@@ -174,9 +164,7 @@ mod tests {
         assert_eq!(saved.steps()[0].parameters().len(), 1);
     }
 
-    /// 戻り値として Step/Parameter が要求された場合、書き込み自体は Trial のまま
-    /// 戻り値には下位レイヤーが含まれることを確認する
-    /// （部分スコープの write が GraphQL レスポンスから Step を消す退行の回帰テスト）
+    /// 戻り値用に Step/Parameter を要求しても書き込みは Trial のままで、結果には下位レイヤーが含まれる
     #[tokio::test]
     async fn test_execute_returns_requested_layers_when_return_scope_is_full() {
         use crate::domain::models::parameter::{Parameter, ParameterContent};

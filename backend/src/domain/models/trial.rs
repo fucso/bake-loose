@@ -1,5 +1,3 @@
-//! Trial ドメインモデル
-
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
@@ -219,7 +217,6 @@ impl Trial {
         self.changes.trial_updated();
     }
 
-    /// completed_at が未指定の場合は現在時刻を採用する
     pub fn complete(&mut self, completed_at: Option<JstDateTime>) {
         self.status = TrialStatus::Completed;
         self.completed_at = Some(completed_at.unwrap_or_else(JstDateTime::now));
