@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { GoogleAuthProvider, onAuthStateChanged, signInWithPopup, type Auth } from 'firebase/auth'
 import { AuthContext, type AuthContextValue, type AuthState } from './auth-context'
-import { firebaseAuth } from './firebase'
+import { getFirebaseAuth } from './firebase'
 
 const POPUP_CANCELLED_CODES = ['auth/popup-closed-by-user', 'auth/cancelled-popup-request']
 
@@ -16,7 +16,7 @@ type AuthProviderProps = {
   children: ReactNode
 }
 
-export const AuthProvider = ({ auth = firebaseAuth, children }: AuthProviderProps) => {
+export const AuthProvider = ({ auth = getFirebaseAuth(), children }: AuthProviderProps) => {
   const [state, setState] = useState<AuthState>({ status: 'loading' })
 
   useEffect(

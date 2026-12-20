@@ -29,7 +29,6 @@ type Story = StoryObj<typeof meta>
 
 export const Default: Story = {}
 
-/** メニューを開くと「ログアウト」だけが表示される */
 export const Open: Story = {
   play: async ({ canvasElement }) => {
     await userEvent.click(within(canvasElement).getByRole('button', { name: 'アカウント' }))

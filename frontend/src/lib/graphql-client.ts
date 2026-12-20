@@ -1,5 +1,5 @@
 import { cacheExchange, createClient, fetchExchange } from 'urql'
-import { firebaseAuth } from './firebase'
+import { getFirebaseAuth } from './firebase'
 
 type GraphqlClientOptions = {
   getIdToken: () => Promise<string | null>
@@ -23,5 +23,5 @@ export const createGraphqlClient = ({
   })
 
 export const graphqlClient = createGraphqlClient({
-  getIdToken: async () => (await firebaseAuth.currentUser?.getIdToken()) ?? null,
+  getIdToken: async () => (await getFirebaseAuth().currentUser?.getIdToken()) ?? null,
 })

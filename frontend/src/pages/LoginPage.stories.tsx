@@ -28,7 +28,6 @@ type Story = StoryObj<typeof meta>
 
 export const Default: Story = {}
 
-/** 認証状態の確認中はボタンの代わりにスピナーを表示する */
 export const Loading: Story = {
   decorators: [
     (Story) => (

@@ -58,7 +58,6 @@ export default defineConfig({
   },
   test: {
     environment: 'jsdom',
-    env: { VITE_FIREBASE_AUTH_EMULATOR_HOST: 'localhost:9099' },
     setupFiles: ['./test/test-setup.ts'],
   },
 })

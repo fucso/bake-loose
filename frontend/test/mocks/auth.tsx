@@ -8,10 +8,6 @@ type FakeAuthProviderProps = {
   children: ReactNode
 }
 
-/**
- * ネットワークに触れず `signIn` / `signOut` で状態が遷移する認証状態の差し替え。
- * テストと Storybook で `AuthProvider` の代わりに使う。
- */
 export const FakeAuthProvider = ({
   initialStatus = 'signedOut',
   onSignIn,
