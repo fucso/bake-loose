@@ -4,6 +4,7 @@ import LoginPage from '../pages/LoginPage'
 import ProjectsPage from '../pages/ProjectsPage'
 import ProjectDetailPage from '../pages/ProjectDetailPage'
 import TrialDetailPage from '../pages/TrialDetailPage'
+import NotFound from './NotFound'
 import RequireAuth from './RequireAuth'
 
 export const router = createBrowserRouter([
@@ -11,6 +12,7 @@ export const router = createBrowserRouter([
   {
     element: <RequireAuth />,
     children: [
+      { path: '*', element: <NotFound /> },
       {
         path: '/',
         element: <RootLayout />,
