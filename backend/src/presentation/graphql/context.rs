@@ -1,7 +1,3 @@
-//! GraphQL Context 拡張
-//!
-//! Context にヘルパー関数を追加する。
-
 use async_graphql::{Context, Result};
 use sqlx::PgPool;
 

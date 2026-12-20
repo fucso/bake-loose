@@ -1,5 +1,3 @@
-//! PgProjectRepository 実装
-
 use async_trait::async_trait;
 
 use crate::domain::models::project::{Project, ProjectId};
@@ -10,10 +8,6 @@ use super::error::map_sqlx_error;
 use super::executor::PgExecutor;
 use super::models::ProjectRow;
 
-/// PostgreSQL 用の ProjectRepository 実装
-///
-/// `PgExecutor` を使用して、pool 直接または
-/// トランザクション内のどちらでも動作する。
 #[derive(Clone)]
 pub struct PgProjectRepository {
     executor: PgExecutor,

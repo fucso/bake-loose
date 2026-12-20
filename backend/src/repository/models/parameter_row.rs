@@ -1,5 +1,3 @@
-//! ParameterRow DBモデル
-
 use chrono::{DateTime, Utc};
 use sqlx::types::Json;
 use sqlx::FromRow;

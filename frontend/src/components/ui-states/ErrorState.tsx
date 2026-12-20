@@ -4,11 +4,8 @@ import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 
 type ErrorStateProps = {
-  /** 表示するエラーメッセージ */
   message: string
-  /** 再試行ハンドラ。指定しない場合は再試行ボタンを表示しない */
   onRetry?: () => void
-  /** 再試行ボタンのラベル */
   retryLabel?: string
   className?: string
 }

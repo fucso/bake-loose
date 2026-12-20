@@ -1,7 +1,3 @@
-//! bake-loose バックエンド エントリーポイント
-//!
-//! サーバーの起動処理を行う。
-
 use std::net::SocketAddr;
 use std::sync::Arc;
 
@@ -23,16 +19,13 @@ fn env_load_error_message(e: &EnvLoadError) -> String {
 
 #[tokio::main]
 async fn main() {
-    // ロギングの初期化
     tracing_subscriber::fmt::init();
 
-    // 環境変数の読み込み
     if let Err(e) = load_env() {
         tracing::error!("Failed to load environment: {}", env_load_error_message(&e));
         std::process::exit(1);
     }
 
-    // DB接続プールの作成
     let pool = match database::create_pool(&env().database_url).await {
         Ok(pool) => {
             tracing::info!("Database connection pool created");
@@ -56,7 +49,6 @@ async fn main() {
     }
     let app = create_app(pool, verifier);
 
-    // サーバー起動
     let addr = SocketAddr::from(([0, 0, 0, 0], env().server_port));
     tracing::info!("Starting server on {}", addr);
 

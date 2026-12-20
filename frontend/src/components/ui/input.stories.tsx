@@ -18,17 +18,14 @@ export default meta
 
 type Story = StoryObj<typeof meta>
 
-/** 標準のテキスト入力 */
 export const Default: Story = {}
 
-/** 値が入っている状態 */
 export const Filled: Story = {
   args: {
     defaultValue: '強力粉',
   },
 }
 
-/** 送信中など操作を受け付けない状態 */
 export const Disabled: Story = {
   args: {
     defaultValue: '強力粉',
@@ -36,7 +33,7 @@ export const Disabled: Story = {
   },
 }
 
-/** 数値入力。モバイルで数字キーパッドが出るよう inputMode を指定する */
+// モバイルで数字キーパッドが出るよう inputMode を指定する
 export const Decimal: Story = {
   args: {
     inputMode: 'decimal',

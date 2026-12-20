@@ -53,10 +53,7 @@ const UUID_FORMS = [
 ]
 const SIMPLE_UUID = /^[0-9a-fA-F]{32}$/
 
-/**
- * URL の trialId をバックエンドが返す正規形（小文字・ハイフン区切り）へそろえる。
- * UUID として解釈できない値は null を返す。
- */
+// バックエンドが返す正規形（小文字・ハイフン区切り）へそろえる。UUID でなければ null
 const normalizeTrialId = (raw: string | undefined): string | null => {
   if (raw === undefined) {
     return null
@@ -74,12 +71,6 @@ const normalizeTrialId = (raw: string | undefined): string | null => {
   return null
 }
 
-/**
- * Trial 詳細（記録ワークベンチ）。
- *
- * 1つの Trial に紐づく工程・パラメーターを時系列で俯瞰し、Trial 自体・工程・パラメーターの
- * 記録操作を行う。記録操作の成功後は本画面で再取得し、タイムライン全体へ反映する。
- */
 const TrialDetailPage = () => {
   const { id, trialId } = useParams<{ id: string; trialId: string }>()
   // URL は手で書き換えられる。UUID でない値はバックエンドが GraphQL エラーを返すだけで

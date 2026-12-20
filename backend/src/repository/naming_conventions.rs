@@ -1,80 +1,36 @@
-//! DB スキーマ命名規約
-//!
-//! 本モジュールは「一般的によく使われる名前」ではなく、
-//! **このプロジェクトが定めたスキーマ命名規約** を Rust 側の定数・ヘルパーとして表現する。
-//! `backend/migrations/` の SQL では **名前は一切明示せず PostgreSQL のデフォルト名を使う**。
-//!
-//! 規約の本文は `.claude/rules/backend/repository.md` の「スキーマ命名規約」を参照。
-//!
-//! # 規約の要点
-//!
-//! - テーブル名は複数形の snake_case（`projects` / `trials` / `steps` / `parameters`）。
-//!   Rust 側のエンティティ名はその単数形（`project` / `trial` / `step` / `parameter`）。
-//! - 主キー: `{table}_pkey`（PostgreSQL のデフォルト名をそのまま使う）
-//! - 一意制約: `{table}_{columns}_key`（PostgreSQL のデフォルト名をそのまま使う）
-//! - 外部キー: `{table}_{column}_fkey`（PostgreSQL のデフォルト名をそのまま使う。
-//!   `{table}` は常に **参照する側** のテーブル）
-//! - 外部キーのカラム名: `{参照先テーブルの単数形}_id`
-//! - インデックス: `{table}_{columns}_idx`（PostgreSQL のデフォルト名をそのまま使う）。
-//!   一意性は `CREATE UNIQUE INDEX` で表現し、名前では表現しない。
-//!
-//! `map_sqlx_error` はこの規約を前提に制約名からエンティティ名・フィールド名を復元する。
-//! 規約から外れた名前を付けてもコンパイルは通るため、エラー分類だけが静かに劣化する点に注意。
+//! 制約名・インデックス名は PostgreSQL のデフォルト名を使うというスキーマ命名規約
+//! （`.claude/rules/backend/repository.md`）を表す。
+//! 規約から外れてもコンパイルは通るが、`map_sqlx_error` のエラー分類だけが静かに劣化する。
 
-/// インデックス名の接尾辞（PostgreSQL のデフォルト）
 pub(crate) const INDEX_SUFFIX: &str = "_idx";
 
-/// 主キー制約名の接尾辞（PostgreSQL のデフォルト）
 pub(crate) const PRIMARY_KEY_SUFFIX: &str = "_pkey";
 
-/// 一意制約名の接尾辞（PostgreSQL のデフォルト）
 pub(crate) const UNIQUE_CONSTRAINT_SUFFIX: &str = "_key";
 
-/// 外部キー制約名の接尾辞（PostgreSQL のデフォルト）
 pub(crate) const FOREIGN_KEY_SUFFIX: &str = "_fkey";
 
-/// 外部キーのカラム名の接尾辞
-///
-/// 外部キーのカラム名は `{参照先テーブルの単数形}_id` とするため、
-/// この接尾辞を取り除くと参照先のエンティティ名が得られる。
+/// 外部キーのカラム名は `{参照先テーブルの単数形}_id`
 pub(crate) const FOREIGN_KEY_COLUMN_SUFFIX: &str = "_id";
 
-/// 単数形のエンティティ名から、制約名に現れるテーブル接頭辞を組み立てる
-///
-/// 規約上テーブル名は常に複数形のため、`{entity}s_` のみを生成する。
 pub(crate) fn table_prefix(entity: &str) -> String {
     format!("{entity}s_")
 }
 
-/// テーブル名に相当する接頭辞（`steps_`）を取り除く
-///
-/// 規約上テーブル名は常に複数形であるため、**複数形の接頭辞のみ** を対象とする。
-/// 単数形（`step_`）も許容すると、`step_notes` のような別テーブルの制約名
-/// `step_notes_step_id_fkey` がエンティティ `step` の接頭辞として誤って一致し、
-/// 誤ったエンティティ名（`notes_step`）を導いてしまう。
-///
-/// 一致しない場合は `None` を返す。
+/// 複数形の接頭辞（`steps_`）のみを対象とする。単数形（`step_`）も許容すると、
+/// 別テーブルの `step_notes_step_id_fkey` が `step` に誤一致して `notes_step` を導いてしまう
 pub(crate) fn strip_table_prefix_opt<'a>(name: &'a str, entity: &str) -> Option<&'a str> {
     name.strip_prefix(table_prefix(entity).as_str())
 }
 
-/// テーブル名に相当する接頭辞（`steps_`）を取り除く
-///
-/// 一致しない場合は元の文字列をそのまま返す。
 pub(crate) fn strip_table_prefix<'a>(name: &'a str, entity: &str) -> &'a str {
     strip_table_prefix_opt(name, entity).unwrap_or(name)
 }
 
-/// インデックス名の接尾辞（`_idx`）を取り除く
-///
-/// 一致しない場合は元の文字列をそのまま返す。
 pub(crate) fn strip_index_suffix(name: &str) -> &str {
     name.strip_suffix(INDEX_SUFFIX).unwrap_or(name)
 }
 
-/// 一意制約名の接尾辞（`_key`）を取り除く
-///
-/// 一致しない場合は元の文字列をそのまま返す。
 pub(crate) fn strip_unique_suffix(name: &str) -> &str {
     name.strip_suffix(UNIQUE_CONSTRAINT_SUFFIX).unwrap_or(name)
 }
@@ -102,12 +58,7 @@ mod tests {
         );
     }
 
-    /// 単数形の接頭辞（`step_`）は取り除かない
-    ///
-    /// 規約上テーブル名は常に複数形のため、単数形に一致させる必要はない。
-    /// むしろ単数形を許容すると、別テーブル `step_notes` の制約名
-    /// `step_notes_step_id_fkey` がエンティティ `step` の接頭辞として誤って一致し、
-    /// 誤ったエンティティ名（`notes_step`）を導いてしまう。
+    /// 単数形の接頭辞（`step_`）は取り除かない（`step_notes_step_id_fkey` の誤一致を防ぐ）
     #[test]
     fn test_strip_table_prefix_does_not_match_singular_prefix() {
         assert_eq!(strip_table_prefix_opt("step_notes_step_id", "step"), None);
