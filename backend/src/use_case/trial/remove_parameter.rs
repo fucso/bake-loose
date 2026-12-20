@@ -4,7 +4,8 @@ use crate::domain::actions::trial::remove_parameter;
 use crate::domain::models::parameter::ParameterId;
 use crate::domain::models::step::StepId;
 use crate::domain::models::trial::{Trial, TrialId};
-use crate::ports::trial_repository::{TrialRepository, TrialScope};
+use crate::ports::scope::trial_scope::TrialScope;
+use crate::ports::trial_repository::TrialRepository;
 use crate::ports::{RepositoryError, UnitOfWork};
 
 use super::save_trial;

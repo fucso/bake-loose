@@ -33,7 +33,6 @@ export default meta
 
 type Story = StoryObj<typeof meta>
 
-/** 押すと工程の入力フォームが開く */
 export const Default: Story = {}
 
 /** 追加に失敗した場合、入力フォームを開いたままエラーメッセージを表示する */

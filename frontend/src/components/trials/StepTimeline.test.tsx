@@ -115,7 +115,6 @@ describe('StepTimeline', () => {
       buildStep({ id: 'b', position: 1, name: '一次発酵' }),
     ])
 
-    // 完了済みの工程は編集・完了ができないため、記録操作は記録中の工程の分だけになる
     expect(screen.getAllByRole('button', { name: '工程を編集' })).toHaveLength(1)
     expect(screen.getAllByRole('button', { name: '工程を完了にする' })).toHaveLength(1)
   })

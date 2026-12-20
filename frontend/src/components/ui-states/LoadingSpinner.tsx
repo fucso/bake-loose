@@ -3,7 +3,6 @@ import { Loader2 } from "lucide-react"
 import { cn } from "@/lib/utils"
 
 type LoadingSpinnerProps = {
-  /** ローディング中に表示するメッセージ */
   message?: string
   className?: string
 }
