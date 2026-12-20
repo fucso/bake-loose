@@ -1,4 +1,4 @@
-// Firebase Auth エミュレーターに偽の Google アカウントでログインする。同じ sub は常に同じユーザー（localId）になる。
+// Firebase Auth エミュレーターに偽の Google アカウントでログインする。同じ sub は、エミュレーターを起動している間は同じユーザー（localId）になる。再起動すると別の localId になる。
 import { fileURLToPath } from "node:url"
 
 export const AUTH_EMULATOR_HOST = process.env.FIREBASE_AUTH_EMULATOR_HOST ?? "localhost:9099"

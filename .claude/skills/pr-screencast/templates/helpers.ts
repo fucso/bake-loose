@@ -17,25 +17,25 @@ export const shot = async (page: Page, name: string, caption: string) => {
   appendFileSync(join(OUT, "shots.jsonl"), JSON.stringify({ file, caption }) + "\n")
 }
 
-// 1 回の実行で同じユーザーとして動くよう、ログインは最初の 1 回だけ行う（同じ sub は常に同じユーザーになる）
+// 1 回の実行で同じユーザーとして動くよう、ログインは最初の 1 回だけ行う（エミュレーターを起動し直さない限り、同じ sub は同じユーザーになる）
 let session: Promise<Awaited<ReturnType<typeof signIn>>> | undefined
 const emulatorSession = () => (session ??= signIn())
 
 /**
  * page.goto の前に呼ぶ。Firebase Web SDK が IndexedDB に保存するログイン状態を、ページの読み込み前に書き込む。
+ * 書き込みはタブごとに 1 回だけ行う。ログアウト後のリロードや page.goto でログイン状態に戻らないようにするため。
  * /login の画面操作を撮るときは呼ばない。
  */
 export const login = async (context: BrowserContext) => {
   const record = persistedUserRecord(await emulatorSession())
   await context.addInitScript((record) => {
+    if (sessionStorage.getItem("screencast-login-written")) return
+    sessionStorage.setItem("screencast-login-written", "1")
     const open = indexedDB.open("firebaseLocalStorageDb", 1)
     open.onupgradeneeded = () => open.result.createObjectStore("firebaseLocalStorage", { keyPath: "fbase_key" })
     open.onsuccess = () => {
       const store = open.result.transaction("firebaseLocalStorage", "readwrite").objectStore("firebaseLocalStorage")
-      const existing = store.get(record.fbase_key)
-      existing.onsuccess = () => {
-        if (!existing.result) store.put(record)
-      }
+      store.put(record)
     }
   }, record)
 }
