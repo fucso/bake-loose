@@ -15,7 +15,6 @@ pub type ProjectSort = Sort<ProjectSortColumn>;
 
 #[async_trait::async_trait]
 pub trait ProjectRepository: Send + Sync {
-    /// `owner_id` のユーザーが所有する Project だけを対象にする。他のユーザーの Project は存在しない場合と同じく `None` を返す。
     async fn find_by_id(
         &self,
         id: &ProjectId,
@@ -28,7 +27,6 @@ pub trait ProjectRepository: Send + Sync {
         sort: ProjectSort,
     ) -> Result<Vec<Project>, RepositoryError>;
 
-    /// 名前の重複は所有者ごとに判定する。
     async fn exists_by_name(&self, owner_id: &UserId, name: &str) -> Result<bool, RepositoryError>;
 
     async fn save(&self, project: &Project) -> Result<(), RepositoryError>;

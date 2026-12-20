@@ -6,14 +6,9 @@ pub struct Env {
 
     pub server_port: u16,
 
-    /// Firebase の project ID
-    /// 環境変数: FIREBASE_PROJECT_ID（必須）
     pub firebase_project_id: String,
 
-    /// Firebase Auth エミュレーターのトークン（署名なし）を受け入れるモード
-    /// 環境変数: FIREBASE_AUTH_EMULATOR_HOST（オプション。設定されていて空でなければ有効）
-    ///
-    /// project ID が `demo-` で始まらない場合は、有効にしても署名なしのトークンは受け入れない。
+    /// 真でも、署名なしのトークンを受け入れるのは project ID が `demo-` で始まるときだけ
     pub firebase_auth_emulator: bool,
 }
 
@@ -48,7 +43,6 @@ pub fn load() -> Result<(), LoadError> {
         Err(_) => 8080,
     };
 
-    // FIREBASE_PROJECT_ID（必須）
     let firebase_project_id =
         std::env::var("FIREBASE_PROJECT_ID").map_err(|_| LoadError::MissingEnv {
             name: "FIREBASE_PROJECT_ID",
@@ -59,7 +53,6 @@ pub fn load() -> Result<(), LoadError> {
         });
     }
 
-    // FIREBASE_AUTH_EMULATOR_HOST（オプション）
     let firebase_auth_emulator =
         std::env::var("FIREBASE_AUTH_EMULATOR_HOST").is_ok_and(|host| !host.is_empty());
 

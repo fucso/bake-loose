@@ -1,11 +1,5 @@
-//! 所有者による絞り込みのテスト
-//!
-//! ユーザー A が、ユーザー B の Project・Trial・Step・Parameter の ID を指定してすべての
-//! query・mutation を呼んでも、存在しない ID を指定した場合と同じ応答になり、B のデータが変わらないことを確かめる。
-//!
-//! 新しく query・mutation を足すと `every_operation_is_covered` が失敗する。
-//! 足した操作を `ID_OPERATIONS`（ID を取る操作）または `OWN_DATA_OPERATIONS`（ID を取らない操作）に加え、
-//! 他人のデータを変えないことを確かめるテストを書くこと。
+//! ユーザー A が B の ID を指定してすべての query・mutation を呼んでも、存在しない ID と同じ応答になり、B のデータが変わらないことを確かめる。
+//! query・mutation を足したら `ID_OPERATIONS` か `OWN_DATA_OPERATIONS` に加える（`every_operation_is_covered` が検査する）。
 
 use std::collections::BTreeSet;
 
@@ -17,7 +11,6 @@ use uuid::Uuid;
 
 use crate::graphql::schema::{execute_graphql_as, execute_graphql_with_errors_as, user_a, user_b};
 
-/// 操作の対象にする ID
 struct Ids {
     project: String,
     trial: String,
@@ -36,8 +29,7 @@ impl Ids {
     }
 }
 
-/// ID を取る操作。`build` は、その操作を呼ぶ GraphQL 文書を作る。
-/// 戻り値の型に依らず成否を見られるよう、選択は `__typename` だけにする。
+/// 戻り値の型に依らず成否を見られるよう、`build` が作る文書の選択は `__typename` だけにする
 struct Operation {
     field: &'static str,
     build: fn(&Ids) -> String,
@@ -144,13 +136,9 @@ const ID_OPERATIONS: &[Operation] = &[
     },
 ];
 
-/// ID を取らず、呼んだユーザー自身のデータだけを返す・作る操作
-///
-/// - `projects`: `tests/graphql/projects/list.rs` で、自分の Project だけが返ることを確かめている
-/// - `createProject`: `tests/graphql/projects/create.rs` で、所有者と名前の一意性を確かめている
+/// 自分のデータだけを返す・作る操作。所有者の扱いは `tests/graphql/projects/{list,create}.rs` で確かめている
 const OWN_DATA_OPERATIONS: &[&str] = &["projects", "createProject"];
 
-/// B の Project・Trial・Step・Parameter を作る
 async fn seed_victim(pool: &PgPool) -> Ids {
     let b = user_b();
     let project = execute_graphql_as(
@@ -202,7 +190,6 @@ async fn seed_victim(pool: &PgPool) -> Ids {
     }
 }
 
-/// B から見た B のデータの全体
 async fn snapshot_of_b(pool: &PgPool, ids: &Ids) -> Value {
     let query = format!(
         r#"{{
@@ -218,7 +205,6 @@ async fn snapshot_of_b(pool: &PgPool, ids: &Ids) -> Value {
     execute_graphql_as(pool.clone(), &user_b(), &query).await
 }
 
-/// 応答の `data` と、エラーの `message`・`code` を比べられる形にする
 fn comparable(response: &async_graphql::Response) -> Value {
     let errors: Vec<Value> = response
         .errors
@@ -278,7 +264,7 @@ async fn other_users_ids_get_the_same_response_as_nonexistent_ids(pool: PgPool) 
     );
 }
 
-/// 上のテストの操作が、他人の ID ではなく B 自身の ID なら成功する（呼び出しの書き方が正しい）
+/// 上のテストの GraphQL 文書が正しいことを、所有者 B 自身で呼んで確かめる
 #[sqlx::test(migrations = "./migrations")]
 async fn operations_succeed_for_the_owner(pool: PgPool) {
     let victim = seed_victim(&pool).await;
@@ -297,7 +283,6 @@ async fn operations_succeed_for_the_owner(pool: PgPool) {
     }
 }
 
-/// スキーマの query・mutation が、すべてこのファイルのテストの対象になっている
 #[sqlx::test(migrations = "./migrations")]
 async fn every_operation_is_covered(pool: PgPool) {
     let schema = build_schema(pool);

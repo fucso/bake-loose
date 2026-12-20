@@ -16,12 +16,11 @@ pub(crate) mod test_support {
 
     use crate::domain::models::user::UserId;
 
-    /// リポジトリのテストで使う、固定のログイン中ユーザー
     pub fn test_owner() -> UserId {
         UserId(Uuid::from_u128(1))
     }
 
-    /// `users` に行を投入する（Project の外部キー制約を満たすため）。同じ `id` なら何もしない
+    /// Project の外部キー制約を満たすため
     pub async fn insert_user(pool: &PgPool, id: &UserId) {
         sqlx::query(
             "INSERT INTO users (id, firebase_uid) VALUES ($1, $2) ON CONFLICT (id) DO NOTHING",
@@ -33,7 +32,7 @@ pub(crate) mod test_support {
         .expect("Failed to insert test user");
     }
 
-    /// `owner_id` が所有する Project 行を投入する。name は一意制約があるため id を含めて衝突を避ける
+    /// name の一意制約に当たらないよう、name に id を含める
     pub async fn insert_project_owned_by(pool: &PgPool, id: Uuid, owner_id: &UserId) {
         insert_user(pool, owner_id).await;
         sqlx::query("INSERT INTO projects (id, owner_id, name) VALUES ($1, $2, $3)")

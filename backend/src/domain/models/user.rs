@@ -1,5 +1,3 @@
-//! User ドメインモデル
-
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
@@ -18,9 +16,6 @@ impl Default for UserId {
     }
 }
 
-/// ユーザー（Firebase Authentication のアカウントに対応する）
-///
-/// 保存するのは識別子だけで、メールアドレスや表示名は持たない。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct User {
     id: UserId,
@@ -28,7 +23,6 @@ pub struct User {
 }
 
 impl User {
-    /// 新しいユーザーを作成する（ID は自動生成）
     pub fn new(firebase_uid: String) -> Self {
         Self {
             id: UserId::new(),

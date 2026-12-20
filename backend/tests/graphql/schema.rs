@@ -16,7 +16,7 @@ pub fn user_b() -> User {
     User::from_raw(UserId(USER_B_ID), "firebase-uid-b".to_string())
 }
 
-/// ユーザーが `users` にいなければ作る（認証ミドルウェアが初回リクエストで作るのと同じ状態にする）
+/// 認証ミドルウェアが初回リクエストで作るのと同じ状態にする
 async fn ensure_user(pool: &PgPool, user: &User) {
     sqlx::query("INSERT INTO users (id, firebase_uid) VALUES ($1, $2) ON CONFLICT DO NOTHING")
         .bind(user.id().0)
@@ -26,7 +26,6 @@ async fn ensure_user(pool: &PgPool, user: &User) {
         .expect("Failed to ensure test user");
 }
 
-/// 認証を通ったリクエストと同じ形（リクエストを送ったユーザーを持つ）のリクエストを作る
 fn authenticated_request(query: &str, user: &User) -> Request {
     Request::new(query).data(user.clone())
 }

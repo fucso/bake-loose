@@ -1,5 +1,3 @@
-//! UserRepository トレイト
-
 use crate::domain::models::user::User;
 use crate::ports::error::RepositoryError;
 
@@ -10,8 +8,6 @@ pub trait UserRepository: Send + Sync {
         firebase_uid: &str,
     ) -> Result<Option<User>, RepositoryError>;
 
-    /// 同じ Firebase のユーザー ID のユーザーがまだいない場合だけ保存する
-    ///
-    /// 同じ ID の保存が同時に走っても、ユーザーは 1 件しかできない（後から来た保存は何もしない）。
+    /// 同じ `firebase_uid` の保存が同時に走っても 1 件しか作らない（後から来た保存は何もしない）
     async fn save_if_absent(&self, user: &User) -> Result<(), RepositoryError>;
 }

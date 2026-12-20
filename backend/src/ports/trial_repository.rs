@@ -6,7 +6,6 @@ use crate::ports::scope::trial_scope::TrialScope;
 
 #[async_trait::async_trait]
 pub trait TrialRepository: Send + Sync {
-    /// `owner_id` のユーザーが所有する Project の Trial だけを対象にする。他のユーザーの Trial は存在しない場合と同じく `None` を返す。
     async fn find_by_id(
         &self,
         id: &TrialId,

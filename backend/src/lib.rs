@@ -65,7 +65,6 @@ struct AuthState {
     verifier: Arc<TokenVerifier>,
 }
 
-/// 認証できないリクエストを GraphQL の処理に入る前に拒否し、できたものにはユーザーを付ける
 async fn authenticate(State(auth): State<AuthState>, mut req: Request, next: Next) -> Response {
     let Some(token) = bearer_token(&req) else {
         return unauthenticated();

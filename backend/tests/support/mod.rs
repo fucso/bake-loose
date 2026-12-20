@@ -1,7 +1,4 @@
-//! 認証テスト用のトークン生成
-//!
-//! `firebase_test_key.pem` はテスト専用の使い捨て鍵で、対応する公開鍵が
-//! `firebase_test_jwks.json`。本番の鍵とは無関係。
+//! `firebase_test_key.pem` と公開鍵 `firebase_test_jwks.json` はテスト専用の使い捨て鍵で、本番の鍵とは無関係。
 
 #![allow(dead_code)]
 
@@ -35,12 +32,10 @@ pub fn claims(sub: &str, project_id: &str, exp: u64) -> Value {
     })
 }
 
-/// 有効な claims（1 時間後に期限切れ）
 pub fn valid_claims(sub: &str) -> Value {
     claims(sub, PROJECT_ID, now() + 3600)
 }
 
-/// テスト用の鍵で RS256 署名したトークン
 pub fn signed_token(claims: &Value) -> String {
     let mut header = Header::new(Algorithm::RS256);
     header.kid = Some("test-key".to_string());
