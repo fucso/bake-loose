@@ -25,7 +25,7 @@ const RequireAuth = () => {
   )
 
   if (state.status === "loading") {
-    return <LoadingSpinner className="min-h-svh" />
+    return <LoadingSpinner message="ログイン状態を確認中..." className="min-h-svh" />
   }
   if (!graphqlClient) {
     return <Navigate to="/login" replace state={toLoginState(location)} />
