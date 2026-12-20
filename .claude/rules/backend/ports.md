@@ -8,12 +8,6 @@ paths: backend/src/ports/**/*.rs
 - トレイトは `#[async_trait]` と `Send + Sync` を付け、すべてのメソッドが `Result<_, RepositoryError>` を返す。引数と戻り値は domain の型だけにする。SQL や DB 固有の型を出さない。
 - ビジネスロジックをメソッドにしない（`save_if_active` など）。
 
-## 所有者
-
-- ユーザーのデータを取得するメソッド（`find_by_id` / `find_all*` / `exists_by_name`）は `owner_id: &UserId` を必須の引数にし、所有者のデータだけを対象にする。他のユーザーのデータには、存在しない場合と同じ結果（`None` / 空）を返す。
-- Trial 以下の所有者は Project で決まるため、`TrialRepository` は projects と結合して絞り込む。
-- query・mutation を足したら `backend/tests/graphql/ownership.rs` に加える（`every_operation_is_covered` が検査する）。
-
 ## TrialScope
 
 - 複数階層の集約（Trial → Step → Parameter）の find / save は、触れる階層の深さを `TrialScope` で受け取る。
@@ -21,6 +15,12 @@ paths: backend/src/ports/**/*.rs
 - バリアント名は到達する階層名（`Trial` / `Step` / `Parameter`）にする。意味はバリアント側のドキュメントコメントにだけ書く。
 - `Default` は実装しない。最深の scope が暗黙に渡ると、save で全階層を洗い替えてしまうため、呼び出し側が明示する。
 - 運用の不変条件は `repository.md` の「集約スコープ」を参照。
+
+## 所有者による絞り込み
+
+- ユーザーのデータを取得するメソッド（`find_by_id` / `find_all*` / `exists_by_name`）は `owner_id: &UserId` を必須の引数にし、所有者のデータだけを対象にする。他のユーザーのデータには、存在しない場合と同じ結果（`None` / 空）を返す。
+- Trial 以下の所有者は Project で決まるため、`TrialRepository` は projects と結合して絞り込む。
+- query・mutation を足したら `backend/tests/graphql/ownership.rs` に加える（`every_operation_is_covered` が検査する）。
 
 ## ソート
 
