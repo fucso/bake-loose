@@ -2,6 +2,7 @@ import { fireEvent, render, screen } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { describe, expect, it, vi } from 'vitest'
 import { FakeAuthProvider } from '../../test/mocks/auth'
+import { AuthContext } from '../lib/auth-context'
 import LoginPage from './LoginPage'
 
 const renderLoginPage = (props: { initialStatus?: 'loading' | 'signedOut' | 'signedIn'; onSignIn?: () => void } = {}) =>
@@ -45,5 +46,31 @@ describe('LoginPage', () => {
 
     expect(screen.queryByRole('button')).not.toBeInTheDocument()
     expect(screen.getByRole('status')).toBeInTheDocument()
+  })
+})
+
+describe('LoginPage のサインイン失敗', () => {
+  const renderWithFailingSignIn = () =>
+    render(
+      <AuthContext.Provider
+        value={{
+          status: 'signedOut',
+          signIn: () => Promise.reject(new Error('auth/popup-blocked')),
+          signOut: async () => {},
+        }}
+      >
+        <MemoryRouter initialEntries={['/login']}>
+          <LoginPage />
+        </MemoryRouter>
+      </AuthContext.Provider>,
+    )
+
+  it('サインインが失敗するとエラーメッセージを表示する', async () => {
+    renderWithFailingSignIn()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Google でログイン' }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('ログインに失敗しました')
   })
 })
