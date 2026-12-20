@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test"
 
+import { setServerTime } from "../support/clock.ts"
 import { resetDb } from "../support/db.ts"
 import { abortOperation, holdOperation } from "../support/graphql.ts"
 import {
@@ -12,7 +13,10 @@ import {
 } from "../support/seed.ts"
 import { shot } from "../support/shot.ts"
 
-test.beforeEach(() => resetDb())
+test.beforeEach(() => {
+  resetDb()
+  setServerTime("2026-12-10T09:00:00+09:00")
+})
 
 const dialog = (page: Page) => page.getByRole("dialog")
 const current = (page: Page) => page.locator('li[aria-current="step"]')

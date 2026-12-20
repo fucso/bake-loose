@@ -10,6 +10,7 @@ RUN apt-get update && apt-get install -y \
     postgresql-client \
     clang \
     libclang-dev \
+    libfaketime \
     && rm -rf /var/lib/apt/lists/*
 
 # Rust コンポーネント（linter / formatter）

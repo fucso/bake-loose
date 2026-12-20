@@ -1,0 +1,91 @@
+name: bakeloose-integration
+
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: bakeloose
+      POSTGRES_PASSWORD: bakeloose
+      POSTGRES_DB: bakeloose
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U bakeloose -d bakeloose"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  # 開発用イメージを使う。サーバー時刻は libfaketime で固定し、固定時刻は共有ファイルで差し替える
+  backend:
+    build:
+      context: ../backend
+      target: development
+    command:
+      - bash
+      - -c
+      - |
+        set -e
+        sqlx migrate run
+        cargo build
+        export LD_PRELOAD="$$(ls /usr/lib/*/faketime/libfaketime.so.1)"
+        exec /app/target/debug/bake-loose
+    environment:
+      DATABASE_URL: postgres://bakeloose:bakeloose@db:5432/bakeloose
+      SERVER_PORT: "8080"
+      RUST_LOG: info
+      CARGO_TARGET_DIR: /app/target
+      FAKETIME_TIMESTAMP_FILE: /faketime/clock
+      FAKETIME_NO_CACHE: "1"
+      FAKETIME_DONT_FAKE_MONOTONIC: "1"
+    volumes:
+      - ../backend:/app
+      - cargo_cache:/usr/local/cargo/registry
+      - target_cache:/app/target
+      - faketime:/faketime
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/8080'"]
+      interval: 5s
+      timeout: 5s
+      retries: 120
+    depends_on:
+      db:
+        condition: service_healthy
+
+  frontend:
+    build:
+      context: ../frontend
+      target: development
+    environment:
+      VITE_GRAPHQL_ENDPOINT: http://backend:8080/graphql
+      __VITE_ADDITIONAL_SERVER_ALLOWED_HOSTS: frontend
+    volumes:
+      - ../frontend:/app
+      - /app/node_modules
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://localhost:3000/"]
+      interval: 5s
+      timeout: 5s
+      retries: 60
+    depends_on:
+      - backend
+
+  # ブラウザとフォントを固定するため、Playwright 公式イメージを使う（開発用イメージにはブラウザが無い）
+  runner:
+    build:
+      context: .
+    working_dir: /work
+    command: sleep infinity
+    environment:
+      BASE_URL: http://frontend:3000
+      GRAPHQL_URL: http://backend:8080/graphql
+      DATABASE_URL: postgres://bakeloose:bakeloose@db:5432/bakeloose
+      FAKETIME_FILE: /faketime/clock
+    volumes:
+      - .:/work
+      - /work/node_modules
+      - faketime:/faketime
+
+volumes:
+  cargo_cache:
+  target_cache:
+  faketime:

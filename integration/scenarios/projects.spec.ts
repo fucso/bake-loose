@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test"
 
+import { setServerTime } from "../support/clock.ts"
 import { resetDb } from "../support/db.ts"
 import { createProject } from "../support/seed.ts"
 import { abortOperation, holdOperation } from "../support/graphql.ts"
@@ -7,7 +8,8 @@ import { shot } from "../support/shot.ts"
 
 test.beforeEach(() => resetDb())
 
-test("プロジェクト一覧: 空の状態から作成する", async ({ page, request }) => {
+test("プロジェクト一覧: 空の状態から作成する", async ({ page }) => {
+  setServerTime("2026-01-10T09:00:00+09:00")
   await page.goto("/")
   await expect(page.getByText("まだプロジェクトがありません")).toBeVisible()
   await shot(page, "projects/empty")
@@ -24,6 +26,7 @@ test("プロジェクト一覧: 空の状態から作成する", async ({ page, 
 })
 
 test("プロジェクト一覧: 複数件を表示する", async ({ page, request }) => {
+  setServerTime("2026-01-10T09:00:00+09:00")
   await createProject(request, "ナポリピッツァ")
   await createProject(request, "カンパーニュ")
   await createProject(request, "ベーグル")
