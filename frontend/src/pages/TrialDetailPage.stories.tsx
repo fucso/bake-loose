@@ -99,17 +99,14 @@ export const Completed: Story = {
   ],
 }
 
-/** 工程がまだ記録されていないTrial */
 export const WithoutSteps: Story = {
   decorators: [withRouter({ Trial: { trial: { ...trial, steps: [] } } })],
 }
 
-/** 存在しないTrialを指定した場合 */
 export const NotFound: Story = {
   decorators: [withRouter({ Trial: { trial: null } })],
 }
 
-/** 取得に失敗した場合 */
 export const LoadError: Story = {
   decorators: [withRouter({ Trial: new MockGraphQLError('接続エラーが発生しました') })],
 }

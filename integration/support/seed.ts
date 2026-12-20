@@ -2,7 +2,6 @@ import type { APIRequestContext } from "@playwright/test"
 
 import { GRAPHQL_URL } from "./env.ts"
 
-/** backend の GraphQL を直接呼び、シナリオの前提データを投入する */
 export const gql = async <T>(request: APIRequestContext, query: string, variables?: object): Promise<T> => {
   const res = await request.post(GRAPHQL_URL, { data: { query, variables } })
   const json = await res.json()
@@ -28,7 +27,7 @@ export const createTrial = async (request: APIRequestContext, projectId: string,
     )
   ).createTrial.id
 
-/** 完了日時は固定値で渡す。サーバー時刻に依存する表示を撮影に持ち込まないため */
+// 完了日時は固定値で渡す。サーバー時刻に依存する表示を撮影に持ち込まないため
 export const completeTrial = (request: APIRequestContext, trialId: string, completedAt: string) =>
   gql(request, `mutation($id: ID!, $at: DateTime) { completeTrial(id: $id, completedAt: $at) { id } }`, {
     id: trialId,

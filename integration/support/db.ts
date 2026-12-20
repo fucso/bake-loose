@@ -2,7 +2,6 @@ import { execFileSync } from "node:child_process"
 
 import { DATABASE_URL } from "./env.ts"
 
-/** シナリオ開始前に全テーブルを空にする。マイグレーション管理テーブルは残す */
 export const resetDb = () => {
   execFileSync(
     "psql",

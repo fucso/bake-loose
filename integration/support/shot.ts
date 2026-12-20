@@ -4,12 +4,7 @@ import { join } from "node:path"
 
 import { SCREENSHOT_DIR } from "./env.ts"
 
-/**
- * 画面を撮影する。
- *
- * name は "<画面>/<状態>" の形の固定名で、後続の比較で base と head を名前で突き合わせる鍵になる。
- * 撮影順や実行順に依存させない。
- */
+// name は base と head のスクショを突き合わせる鍵。撮影順や実行順に依存させない
 export const shot = async (page: Page, name: string, options: { mask?: Locator[] } = {}) => {
   if (!/^[a-z0-9-]+\/[a-z0-9-]+$/.test(name)) {
     throw new Error(`ショット名は "<画面>/<状態>"（小文字英数とハイフン）で付けてください: ${name}`)

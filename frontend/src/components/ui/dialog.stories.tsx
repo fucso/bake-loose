@@ -42,7 +42,6 @@ const DialogDemo = () => {
   )
 }
 
-/** トリガーボタンから開閉できる、実際の使用に近い状態 */
 export const Default: Story = {
   render: () => <DialogDemo />,
 }

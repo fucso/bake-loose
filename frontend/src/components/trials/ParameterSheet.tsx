@@ -63,7 +63,6 @@ const UPDATE_PARAMETER_MUTATION = `
   }
 `
 
-/** 選択肢をボタン状に並べるためのラベル。入力自体は視覚的に隠したラジオが担う */
 const choiceLabelClassName =
   "flex cursor-pointer items-center justify-center rounded-md border border-input px-3 py-2 text-sm select-none has-[:checked]:border-primary has-[:checked]:bg-primary/10 has-[:disabled]:cursor-default has-[:disabled]:opacity-50 has-[:focus-visible]:border-ring has-[:focus-visible]:ring-3 has-[:focus-visible]:ring-ring/50"
 
@@ -75,7 +74,6 @@ type ChoiceProps = {
   children: ReactNode
 }
 
-/** ボタン状に見せるラジオ。調理中でも押しやすいよう、プルダウンを開かずに選べるようにする */
 const Choice = ({ name, checked, disabled, onSelect, children }: ChoiceProps) => {
   return (
     <label className={choiceLabelClassName}>
@@ -107,32 +105,18 @@ const Field = ({ label, children }: FieldProps) => {
 }
 
 type ParameterSheetProps = {
-  /** シートの開閉状態 */
   open: boolean
-  /** 開閉状態が変化したときのハンドラ（背景クリック・Escキー押下時にも呼ばれる。保存中は呼ばれない） */
   onOpenChange: (open: boolean) => void
-  /** 対象の Trial ID */
   trialId: string
-  /** 対象の Step ID */
   stepId: string
-  /** 編集対象のパラメーター。省略した場合は新規追加として扱う */
   parameter?: Parameter
-  /** 追加・更新に成功したときのハンドラ */
   onSaved: () => void
-  /** 保存の送信中かどうかが変化したときのハンドラ */
   onBusyChange?: (busy: boolean) => void
 }
 
 /**
- * パラメーターの追加・編集を行うボトムシート。
- *
- * 調理中の片手操作を前提に、画面下端から開くシートに入力を集約する。
- * 追加時は種別を選んでから種別ごとのフォームを出す。編集時は種別を変更できない
- * （バックエンドが `ParameterContent` のバリアント変更を拒否するため）ので種別選択は出さず、
- * KeyValue の値の種類（文字列 / 数量）も固定する。
- *
- * フォームの初期状態は生成時に確定させるため、呼び出し側はシートを開くときにマウントし、
- * 閉じるときにアンマウントすること。
+ * 追加・編集のボトムシート。初期状態は生成時に確定するため、開くときにマウントし閉じるときにアンマウントすること。
+ * 編集時は種別と KeyValue の値の種類を変更できない（バックエンドが ParameterContent のバリアント変更を拒否するため）。
  */
 const ParameterSheet = ({
   open,
@@ -162,8 +146,7 @@ const ParameterSheet = ({
   const saving = adding || updating
   useReportBusy(saving, onBusyChange)
 
-  // 保存中の閉じる操作（Esc・背景クリック）は無視する。閉じてしまうと保存結果の
-  // 表示先が無くなり、失敗がユーザーに伝わらないため（工程の入力モーダルと同じ規約）
+  // 保存中の閉じる操作は無視する（閉じると保存結果の表示先が無くなるため）
   const handleOpenChange = (nextOpen: boolean) => {
     if (saving && !nextOpen) {
       return
