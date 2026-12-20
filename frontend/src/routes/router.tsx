@@ -6,7 +6,7 @@ import ProjectsPage from '../pages/ProjectsPage'
 import ProjectDetailPage from '../pages/ProjectDetailPage'
 import TrialDetailPage from '../pages/TrialDetailPage'
 
-export const routes = [
+export const router = createBrowserRouter([
   { path: '/login', element: <LoginPage /> },
   {
     element: <RequireAuth />,
@@ -23,6 +23,4 @@ export const routes = [
       },
     ],
   },
-]
-
-export const router = createBrowserRouter(routes)
+])
