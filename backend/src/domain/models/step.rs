@@ -1,5 +1,3 @@
-//! Step ドメインモデル
-
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
@@ -22,7 +20,6 @@ impl Default for StepId {
     }
 }
 
-/// Step（Trial に紐づく試行の1工程）
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Step {
     id: StepId,
@@ -35,11 +32,6 @@ pub struct Step {
 }
 
 impl Step {
-    /// 新しいStepを作成する（ID は自動生成、parameters は空）
-    ///
-    /// started_at は渡された値をそのまま保持する（未指定の場合は `None` のまま）。
-    /// 開始前のStepをあらかじめ登録しておく使い方を想定しており、
-    /// 実際に開始した時点で `start()` / `update_step` アクションにより開始日時を設定する。
     pub fn new(
         trial_id: TrialId,
         name: String,
@@ -109,8 +101,7 @@ impl Step {
         self.completed_at.is_some()
     }
 
-    /// `None` を渡した場合は無着手状態にクリアする。
-    /// `update_step` の「開始日時を明示的に未設定へ戻す」操作をサポートするための挙動。
+    /// `None` を渡すと開始日時を未設定に戻す（`update_step` で開始日時をクリアするために使う）。
     pub fn start(&mut self, started_at: Option<JstDateTime>) {
         self.started_at = started_at;
     }
@@ -127,17 +118,14 @@ impl Step {
         self.parameters.push(parameter);
     }
 
-    /// 該当IDが存在しない場合は何もしない
     pub fn remove_parameter(&mut self, parameter_id: &ParameterId) {
         self.parameters.retain(|p| p.id() != parameter_id);
     }
 
-    /// 既存 Parameter の内容更新に使用する
     pub fn parameters_mut(&mut self) -> &mut Vec<Parameter> {
         &mut self.parameters
     }
 
-    /// completed_at が未指定の場合は現在時刻を採用する
     pub fn complete(&mut self, completed_at: Option<JstDateTime>) {
         self.completed_at = Some(completed_at.unwrap_or_else(JstDateTime::now));
     }

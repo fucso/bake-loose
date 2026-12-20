@@ -1,5 +1,3 @@
-//! `updateTrial` mutation tests
-
 use serde_json::json;
 use sqlx::PgPool;
 
@@ -8,10 +6,7 @@ use crate::graphql::schema::{execute_graphql, execute_graphql_with_errors};
 const TRIAL_ID: &str = "33333333-3333-3333-3333-333333333333";
 const COMPLETED_TRIAL_ID: &str = "66666666-6666-6666-6666-666666666666";
 
-/// mutation の戻り値でも、選択された Step/Parameter が DB の実データで返ることを検証する
-///
-/// 書き込みに必要な範囲（`Trial`）だけで find すると、DB に Step があっても
-/// `steps: []` が返る退行が起きるため、その回帰テストとして固定する。
+/// 書き込み範囲（`Trial`）だけで find すると `steps: []` が返る退行の回帰テスト
 #[sqlx::test(
     migrations = "./migrations",
     fixtures(
