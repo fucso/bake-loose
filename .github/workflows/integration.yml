@@ -76,6 +76,10 @@ jobs:
           rm -rf "$RUNNER_TEMP/head-shots"
           cp -r integration/screenshots "$RUNNER_TEMP/head-shots"
 
+      - name: Show compose logs
+        if: failure()
+        run: docker compose --profile integration ps -a; docker compose --profile integration logs --no-color --tail 60 integration-frontend integration-backend
+
       - name: Capture base screenshots
         if: github.event_name == 'pull_request' && steps.base-cache.outputs.cache-hit != 'true'
         run: |
