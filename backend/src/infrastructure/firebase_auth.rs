@@ -9,13 +9,19 @@ use base64::Engine;
 use jsonwebtoken::jwk::JwkSet;
 use jsonwebtoken::{decode, decode_header, Algorithm, DecodingKey, Validation};
 use serde::Deserialize;
-use tokio::sync::RwLock;
+use tokio::sync::{Mutex, RwLock};
 
 pub const GOOGLE_JWKS_URL: &str =
     "https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com";
 
 /// Firebase では、この接頭辞の project ID はエミュレーター専用になる
 const DEMO_PROJECT_PREFIX: &str = "demo-";
+
+/// JWKS 取得の接続・応答を待つ上限
+const KEYS_FETCH_TIMEOUT: Duration = Duration::from_secs(5);
+
+/// `users.firebase_uid` のカラム長（`VARCHAR(128)`）
+const MAX_SUB_CHARS: usize = 128;
 
 const KEYS_TTL: Duration = Duration::from_secs(60 * 60);
 
@@ -49,6 +55,8 @@ struct UnsignedClaims {
 struct KeyCache {
     keys: HashMap<String, DecodingKey>,
     fetched_at: Option<Instant>,
+    /// 取得の成否を問わず、最後に取得を試みた時刻
+    attempted_at: Option<Instant>,
 }
 
 pub struct TokenVerifier {
@@ -58,15 +66,31 @@ pub struct TokenVerifier {
     jwks_url: Option<String>,
     http: reqwest::Client,
     cache: RwLock<KeyCache>,
+    /// 取得を同時に1件へ絞る。`cache` の lock は取得の間は保持しない
+    refresh: Mutex<()>,
 }
 
 impl TokenVerifier {
     pub fn new(project_id: String, emulator: bool) -> Self {
-        Self::build(project_id, emulator, Some(GOOGLE_JWKS_URL.to_string()))
+        Self::with_jwks_url(
+            project_id,
+            emulator,
+            GOOGLE_JWKS_URL.to_string(),
+            KEYS_FETCH_TIMEOUT,
+        )
+    }
+
+    pub fn with_jwks_url(
+        project_id: String,
+        emulator: bool,
+        jwks_url: String,
+        fetch_timeout: Duration,
+    ) -> Self {
+        Self::build(project_id, emulator, Some(jwks_url), fetch_timeout)
     }
 
     pub fn with_static_keys(project_id: String, emulator: bool, jwks: JwkSet) -> Self {
-        let verifier = Self::build(project_id, emulator, None);
+        let verifier = Self::build(project_id, emulator, None, KEYS_FETCH_TIMEOUT);
         let keys = decoding_keys(&jwks);
         let mut cache = verifier.cache.try_write().expect("fresh lock");
         cache.keys = keys;
@@ -75,14 +99,23 @@ impl TokenVerifier {
         verifier
     }
 
-    fn build(project_id: String, emulator: bool, jwks_url: Option<String>) -> Self {
+    fn build(
+        project_id: String,
+        emulator: bool,
+        jwks_url: Option<String>,
+        fetch_timeout: Duration,
+    ) -> Self {
         let accepts_unsigned = emulator && project_id.starts_with(DEMO_PROJECT_PREFIX);
         Self {
             project_id,
             accepts_unsigned,
             jwks_url,
-            http: reqwest::Client::new(),
+            http: reqwest::Client::builder()
+                .timeout(fetch_timeout)
+                .build()
+                .expect("reqwest client"),
             cache: RwLock::new(KeyCache::default()),
+            refresh: Mutex::new(()),
         }
     }
 
@@ -122,7 +155,7 @@ impl TokenVerifier {
         {
             return Err(VerifyError::InvalidClaims);
         }
-        non_empty(claims.sub)
+        valid_sub(claims.sub)
     }
 
     async fn verify_signed(&self, token: &str) -> Result<String, VerifyError> {
@@ -150,7 +183,7 @@ impl TokenVerifier {
                 _ => VerifyError::InvalidSignature,
             }
         })?;
-        non_empty(Some(data.claims.sub))
+        valid_sub(Some(data.claims.sub))
     }
 
     async fn key_for(&self, kid: &str) -> Result<DecodingKey, VerifyError> {
@@ -165,29 +198,34 @@ impl TokenVerifier {
             return Err(VerifyError::InvalidSignature);
         };
 
-        let mut cache = self.cache.write().await;
-        // 待っている間に他のリクエストが取得済みかもしれない
-        if let Some(key) = fresh_key(&cache, kid) {
-            return Ok(key);
-        }
-        let may_fetch = cache
-            .fetched_at
-            .is_none_or(|at| at.elapsed() >= KEYS_REFETCH_COOLDOWN);
-        if may_fetch {
-            match self.fetch_keys(url).await {
-                Ok(keys) => {
-                    cache.keys = keys;
-                    cache.fetched_at = Some(Instant::now());
-                }
-                Err(_) if cache.keys.is_empty() => return Err(VerifyError::KeysUnavailable),
-                Err(_) => {}
+        // 取得は同時に1件。待たされるのは鍵が無いリクエストだけで、取得済みの鍵で検証できるリクエストは待たない
+        let _refreshing = self.refresh.lock().await;
+        {
+            let cache = self.cache.read().await;
+            // 待っている間に他のリクエストが取得済みかもしれない
+            if let Some(key) = fresh_key(&cache, kid) {
+                return Ok(key);
+            }
+            let may_fetch = cache
+                .attempted_at
+                .is_none_or(|at| at.elapsed() >= KEYS_REFETCH_COOLDOWN);
+            if !may_fetch {
+                return cache_lookup(&cache, kid);
             }
         }
-        cache
-            .keys
-            .get(kid)
-            .cloned()
-            .ok_or(VerifyError::InvalidSignature)
+
+        let fetched = self.fetch_keys(url).await;
+        let mut cache = self.cache.write().await;
+        cache.attempted_at = Some(Instant::now());
+        match fetched {
+            Ok(keys) => {
+                cache.keys = keys;
+                cache.fetched_at = Some(Instant::now());
+            }
+            Err(_) if cache.keys.is_empty() => return Err(VerifyError::KeysUnavailable),
+            Err(_) => {}
+        }
+        cache_lookup(&cache, kid)
     }
 
     async fn fetch_keys(&self, url: &str) -> Result<HashMap<String, DecodingKey>, reqwest::Error> {
@@ -201,6 +239,17 @@ impl TokenVerifier {
             .await?;
         Ok(decoding_keys(&jwks))
     }
+}
+
+fn cache_lookup(cache: &KeyCache, kid: &str) -> Result<DecodingKey, VerifyError> {
+    if cache.keys.is_empty() {
+        return Err(VerifyError::KeysUnavailable);
+    }
+    cache
+        .keys
+        .get(kid)
+        .cloned()
+        .ok_or(VerifyError::InvalidSignature)
 }
 
 fn fresh_key(cache: &KeyCache, kid: &str) -> Option<DecodingKey> {
@@ -222,8 +271,8 @@ fn decoding_keys(jwks: &JwkSet) -> HashMap<String, DecodingKey> {
         .collect()
 }
 
-fn non_empty(sub: Option<String>) -> Result<String, VerifyError> {
-    sub.filter(|s| !s.is_empty())
+fn valid_sub(sub: Option<String>) -> Result<String, VerifyError> {
+    sub.filter(|s| (1..=MAX_SUB_CHARS).contains(&s.chars().count()))
         .ok_or(VerifyError::InvalidClaims)
 }
 
