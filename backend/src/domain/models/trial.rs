@@ -1,5 +1,3 @@
-//! Trial ドメインモデル
-
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
@@ -28,7 +26,6 @@ pub enum TrialStatus {
     Completed,
 }
 
-/// Trial（Project に紐づく試行。Step を含む aggregate root）
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Trial {
     id: TrialId,
@@ -41,7 +38,6 @@ pub struct Trial {
 }
 
 impl Trial {
-    /// 新しいTrialを作成する（ID は自動生成、status は InProgress）
     pub fn new(project_id: ProjectId, name: Option<String>, memo: Option<String>) -> Self {
         Self {
             id: TrialId::new(),
@@ -123,7 +119,6 @@ impl Trial {
         self.memo = memo;
     }
 
-    /// completed_at が未指定の場合は現在時刻を採用する
     pub fn complete(&mut self, completed_at: Option<JstDateTime>) {
         self.status = TrialStatus::Completed;
         self.completed_at = Some(completed_at.unwrap_or_else(JstDateTime::now));

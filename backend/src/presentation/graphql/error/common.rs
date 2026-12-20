@@ -1,5 +1,3 @@
-//! GraphQL エラー変換の共通部品
-
 use async_graphql::ErrorExtensions;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -25,20 +23,12 @@ impl ErrorExtensions for GraphQLError {
     }
 }
 
-/// ユーザー向けエラーメッセージとエラーコードを拡張する
 pub trait UserFacingError {
     fn to_user_facing(&self) -> GraphQLError;
 }
 
-/// 競合エラー
-///
-/// 一意制約違反など、同じ対象への並行操作によって発生する競合。
-/// 内部エラーではなくリトライで解消し得るため、その旨をユーザーに伝える。
-///
-/// ユーザーには詳細を見せないが、本番で競合が多発したときに
-/// 「どのエンティティのどの制約か」を追えるようログには残す。
-///
-/// Project / Trial いずれのユースケースからも同じ文言を返すため共通部品とする。
+/// 一意制約違反など並行操作による競合。リトライで解消し得るため CONFLICT として返す。
+/// 詳細はユーザーに見せず、競合の追跡用にログにのみ残す。
 pub fn conflict_error(entity: &str, field: &str) -> GraphQLError {
     log::warn!("Conflict: {}.{}", entity, field);
     GraphQLError::new("他の操作と競合しました。もう一度お試しください", "CONFLICT")
@@ -48,7 +38,6 @@ pub fn conflict_error(entity: &str, field: &str) -> GraphQLError {
 mod tests {
     use super::*;
 
-    /// 競合エラーはリトライを促す CONFLICT コードを返す
     #[test]
     fn test_conflict_error_returns_conflict_code() {
         assert_eq!(

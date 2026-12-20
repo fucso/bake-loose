@@ -6,11 +6,8 @@ import type {
   ParameterValue,
 } from "@/lib/trial"
 
-/** 表示用に整形した Parameter */
 type FormattedParameter = {
-  /** 値の意味を示すラベル。自由記述のようにラベルを持たない種別では null */
   label: string | null
-  /** 表示する値 */
   value: string
 }
 
@@ -21,12 +18,7 @@ const DURATION_UNIT_LABELS: Record<DurationUnit, string> = {
   second: "秒",
 }
 
-/**
- * 種別の表示名。
- *
- * 入力時の種別選択と、ラベル（note）が空の場合の代替ラベルの両方で使う。
- * 同じ種別が入力画面と一覧表示で違う呼び名にならないよう、定義をここに集約する。
- */
+// 入力画面と一覧表示で呼び名がずれないよう集約する
 const PARAMETER_TYPE_LABELS: Record<ParameterType, string> = {
   KEY_VALUE: "項目と値",
   DURATION: "経過時間",
@@ -38,16 +30,10 @@ const PARAMETER_TYPE_LABELS: Record<ParameterType, string> = {
 const formatDurationValue = (duration: DurationValue): string =>
   `${duration.value}${DURATION_UNIT_LABELS[duration.unit] ?? duration.unit}`
 
-/**
- * 型で網羅しているはずの分岐に未知の値が来た場合のフォールバック。
- *
- * `content` はバックエンドから JSON スカラーとして届くため、バックエンドに種別が
- * 追加されるとフロントの型より先に未知の値が流れてくる。その場合でも画面全体を
- * 落とさず、記録された内容だけは読める状態を保つ。
- */
+// 未知の種別が届いても画面全体を落とさず、記録内容だけは読める状態を保つ
 const fallbackValue = (content: unknown): string => JSON.stringify(content) ?? ""
 
-/** 「大さじ1」のように数値の前に置く単位。それ以外は「300g」のように後ろに置く */
+// 「大さじ1」のように数値の前に置く単位。それ以外は「300g」のように後ろに置く
 const PREFIX_UNITS = ["大さじ", "小さじ"]
 
 const formatQuantity = (amount: number, unit: string): string => {
@@ -66,15 +52,8 @@ const formatParameterValue = (value: ParameterValue): string => {
   }
 }
 
-/** note が空文字・空白のみの場合にフォールバックラベルを使う */
 const toLabel = (note: string, fallback: string): string => (note.trim() === "" ? fallback : note)
 
-/**
- * Parameter をラベルと値に整形する。
- *
- * 種別ごとに構造が異なる `content` を、タイムライン上で一様に並べられる
- * 「ラベル + 値」の形に正規化する。
- */
 const formatParameter = (parameter: Parameter): FormattedParameter => {
   switch (parameter.parameterType) {
     case "KEY_VALUE":

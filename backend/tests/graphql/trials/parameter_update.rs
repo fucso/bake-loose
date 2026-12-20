@@ -1,5 +1,3 @@
-//! `updateParameter` mutation のテスト
-
 use serde_json::json;
 use sqlx::PgPool;
 

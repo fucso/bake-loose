@@ -1,5 +1,3 @@
-//! ProjectRepository トレイト
-
 use crate::domain::models::project::{Project, ProjectId};
 use crate::ports::error::RepositoryError;
 use crate::ports::sort::Sort;
@@ -22,6 +20,5 @@ pub trait ProjectRepository: Send + Sync {
 
     async fn exists_by_name(&self, name: &str) -> Result<bool, RepositoryError>;
 
-    /// プロジェクトを保存（新規作成または更新）する
     async fn save(&self, project: &Project) -> Result<(), RepositoryError>;
 }

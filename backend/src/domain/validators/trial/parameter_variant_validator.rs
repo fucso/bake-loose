@@ -1,9 +1,6 @@
-//! ParameterContent のバリアント一致検証
-
 use crate::domain::errors::trial_error::Error;
 use crate::domain::models::parameter::{ParameterContent, ParameterValue};
 
-/// 同じ ParameterValue バリアント（Text/Quantity）かどうかを判定する（内部の値は問わない）
 fn same_value_variant(a: &ParameterValue, b: &ParameterValue) -> bool {
     matches!(
         (a, b),
@@ -15,9 +12,6 @@ fn same_value_variant(a: &ParameterValue, b: &ParameterValue) -> bool {
     )
 }
 
-/// 同じ ParameterContent バリアントかどうかを判定する（内部の値は問わない）
-///
-/// KeyValue については、内部の ParameterValue（Text/Quantity）も同じバリアントであることを要求する。
 fn same_variant(a: &ParameterContent, b: &ParameterContent) -> bool {
     match (a, b) {
         (

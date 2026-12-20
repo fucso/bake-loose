@@ -1,10 +1,7 @@
-//! Project の名前検証
-
 use crate::domain::errors::project_error::Error;
 
 const MAX_NAME_LENGTH: usize = 100;
 
-/// Project 名が空文字でなく上限文字数以内であることを検証する
 pub fn validate(name: &str) -> Result<(), Error> {
     if name.trim().is_empty() {
         return Err(Error::EmptyName);

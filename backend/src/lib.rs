@@ -1,7 +1,3 @@
-//! bake-loose バックエンドライブラリ
-//!
-//! アプリケーションの各モジュールを公開する。
-
 pub mod constant;
 pub mod domain;
 pub mod infrastructure;
@@ -18,16 +14,12 @@ use tower_http::cors::{Any, CorsLayer};
 
 use crate::presentation::graphql::{build_schema, AppSchema};
 
-/// ヘルスチェックのレスポンス
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct HealthResponse {
     pub status: String,
     pub message: String,
 }
 
-/// アプリケーションの Router を構築する
-///
-/// GraphQL エンドポイント、ヘルスチェックエンドポイントを含む Router を返す。
 pub fn create_app(pool: PgPool) -> Router {
     let schema = build_schema(pool);
 
