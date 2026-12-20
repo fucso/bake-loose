@@ -1,5 +1,4 @@
 import { cacheExchange, createClient, fetchExchange } from 'urql'
-import { auth } from './firebase'
 
 type GraphqlClientOptions = {
   /** ログイン中は ID トークンを返す。リフレッシュは SDK 任せなので毎リクエスト呼ぶ */
@@ -19,7 +18,3 @@ export const createGraphqlClient = ({ getIdToken, fetch: baseFetch }: GraphqlCli
       return (baseFetch ?? fetch)(input, { ...init, headers })
     },
   })
-
-export const graphqlClient = createGraphqlClient({
-  getIdToken: async () => auth.currentUser?.getIdToken(),
-})
