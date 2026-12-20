@@ -1,0 +1,33 @@
+import { expect, test } from "@playwright/test"
+
+import { resetDb } from "../support/db.ts"
+import { createProject } from "../support/seed.ts"
+import { shot } from "../support/shot.ts"
+
+test.beforeEach(() => resetDb())
+
+test("プロジェクト一覧: 空の状態から作成する", async ({ page, request }) => {
+  await page.goto("/")
+  await expect(page.getByText("まだプロジェクトがありません")).toBeVisible()
+  await shot(page, "projects/empty")
+
+  await page.getByRole("button", { name: "+ 新規作成" }).first().click()
+  await expect(page.getByRole("dialog")).toBeVisible()
+  await page.getByLabel("プロジェクト名").fill("ナポリピッツァ")
+  await shot(page, "projects/create-modal")
+
+  await page.getByRole("button", { name: "作成", exact: true }).click()
+  await expect(page.getByRole("link", { name: "ナポリピッツァ" })).toBeVisible()
+  await expect(page.getByRole("dialog")).toBeHidden()
+  await shot(page, "projects/created")
+})
+
+test("プロジェクト一覧: 複数件を表示する", async ({ page, request }) => {
+  await createProject(request, "ナポリピッツァ")
+  await createProject(request, "カンパーニュ")
+  await createProject(request, "ベーグル")
+
+  await page.goto("/")
+  await expect(page.getByRole("link", { name: "ベーグル" })).toBeVisible()
+  await shot(page, "projects/list")
+})

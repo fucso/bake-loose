@@ -57,3 +57,13 @@ AGENTS.md・`.claude/rules/`・README に書いてよい内容は次のものだ
 - 適用したマイグレーションは変更せず、新しいファイルを追加する。
 - 作成の手順: SQL を書く → `cargo test` で命名検査を通す → `sqlx migrate run` で開発用 DB に適用する。
 - 違反したものを適用してしまったら、`sqlx database reset -y` で作り直す。開発用 DB のデータはすべて消える。
+
+## 結合テスト（integration/）
+
+- `integration/` は DB・backend・frontend を起動し、Playwright で画面ごとのシナリオを操作してスクショを撮る。
+- 実行: `integration/scripts/run.sh`。Docker は使わず PostgreSQL・cargo・pnpm・Chromium を直接使う。ポート 3000 / 8080 を空けておく。出力は `integration/screenshots/<画面>/<状態>.png`。
+- `RUNS=N integration/scripts/run.sh` で N 回撮影し、全スクショがバイト一致することを確かめる。
+- `run.sh` は DB `bakeloose_integration` を毎回作り直す。開発用 DB には触れない。
+- `@playwright/test` は事前導入済みの Chromium と同じ版に固定している（`integration/package.json`）。上げるときはブラウザの版も合わせる。
+- `shot(page, "<画面>/<状態>")` の名前は base と head のスクショを突き合わせる鍵。変えると別のショットとして扱われる。
+- 表示に出る日時は、シードで固定値を渡したものだけを撮る。サーバー時刻（作成日時など）は撮らない。
