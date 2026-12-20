@@ -33,24 +33,11 @@ argument-hint: [task spec path]
 - タスクディレクトリ: `.agents/features/{feature-id}/tasks/{task-name}/`
 - 相対指定: `{feature-id}/{task-name}` → `.agents/features/{feature-id}/tasks/{task-name}/spec.md` に展開
 
-### 2. 関連ドキュメントの参照
-
-タスクの対象レイヤーに応じて、対応するコーディングルールを参照する:
-
-| 対象レイヤー | 参照するルール |
-|--------------|----------------|
-| domain | `.claude/rules/domain.md` |
-| ports | `.claude/rules/ports.md` |
-| use_case | `.claude/rules/use-case.md` |
-| repository | `.claude/rules/repository.md` |
-| infrastructure | `.claude/rules/infrastructure.md` |
-| presentation | `.claude/rules/presentation.md` |
-
-### 3. Feature 仕様の確認
+### 2. Feature 仕様の確認
 
 タスク仕様から Feature の `spec.md` を参照し、全体の文脈を把握する。
 
-### 4. 依存タスクの確認
+### 3. 依存タスクの確認
 
 タスク仕様に記載された依存タスクがあれば、その実装状況を確認する。
 依存タスクが未完了の場合は、ユーザーに報告して中断する。
