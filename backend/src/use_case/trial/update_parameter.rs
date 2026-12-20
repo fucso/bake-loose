@@ -4,6 +4,7 @@ use crate::domain::actions::trial::update_parameter;
 use crate::domain::models::parameter::{ParameterContent, ParameterId};
 use crate::domain::models::step::StepId;
 use crate::domain::models::trial::{Trial, TrialId};
+use crate::domain::models::user::UserId;
 use crate::ports::scope::trial_scope::TrialScope;
 use crate::ports::trial_repository::TrialRepository;
 use crate::ports::{RepositoryError, UnitOfWork};
@@ -11,6 +12,7 @@ use crate::ports::{RepositoryError, UnitOfWork};
 use super::save_trial;
 
 pub struct Input {
+    pub owner_id: UserId,
     pub trial_id: Uuid,
     pub step_id: Uuid,
     pub parameter_id: Uuid,
@@ -42,7 +44,7 @@ pub async fn execute<U: UnitOfWork>(uow: &mut U, input: Input) -> Result<Trial, 
     let trial_id = TrialId(input.trial_id);
     let trial = match uow
         .trial_repository()
-        .find_by_id(&trial_id, TrialScope::Parameter)
+        .find_by_id(&trial_id, &input.owner_id, TrialScope::Parameter)
         .await
     {
         Ok(Some(trial)) => trial,
@@ -74,15 +76,14 @@ pub async fn execute<U: UnitOfWork>(uow: &mut U, input: Input) -> Result<Trial, 
 mod tests {
     use super::*;
     use crate::domain::models::parameter::{Parameter, ParameterContent, ParameterId};
-    use crate::domain::models::project::ProjectId;
     use crate::domain::models::step::{Step, StepId};
-    use crate::use_case::test::MockUnitOfWork;
+    use crate::use_case::test::{test_owner, MockUnitOfWork};
 
     async fn seed_trial_with_parameter(
         uow: &mut MockUnitOfWork,
         content: ParameterContent,
     ) -> (Trial, StepId, ParameterId) {
-        let mut trial = Trial::new(ProjectId::new(), None, None);
+        let mut trial = Trial::new(uow.seed_project(&test_owner()).await, None, None);
         let mut step = Step::new(trial.id().clone(), "こね".to_string(), 0, None);
         let step_id = step.id().clone();
         let parameter = Parameter::new(step_id.clone(), content);
@@ -108,6 +109,7 @@ mod tests {
         .await;
 
         let input = Input {
+            owner_id: test_owner(),
             trial_id: trial.id().0,
             step_id: step_id.0,
             parameter_id: parameter_id.0,
@@ -130,7 +132,7 @@ mod tests {
 
         let saved = uow
             .trial_repository()
-            .find_by_id(trial.id(), TrialScope::Parameter)
+            .find_by_id(trial.id(), &test_owner(), TrialScope::Parameter)
             .await
             .unwrap()
             .unwrap();
@@ -148,6 +150,7 @@ mod tests {
     async fn test_execute_returns_not_found_when_trial_does_not_exist() {
         let mut uow = MockUnitOfWork::default();
         let input = Input {
+            owner_id: test_owner(),
             trial_id: Uuid::new_v4(),
             step_id: Uuid::new_v4(),
             parameter_id: Uuid::new_v4(),
@@ -173,6 +176,7 @@ mod tests {
         .await;
 
         let input = Input {
+            owner_id: test_owner(),
             trial_id: trial.id().0,
             step_id: step_id.0,
             parameter_id: Uuid::new_v4(),
@@ -206,6 +210,7 @@ mod tests {
             .unwrap();
 
         let input = Input {
+            owner_id: test_owner(),
             trial_id: trial.id().0,
             step_id: step_id.0,
             parameter_id: parameter_id.0,
@@ -236,6 +241,7 @@ mod tests {
         uow.fail_save();
 
         let input = Input {
+            owner_id: test_owner(),
             trial_id: trial.id().0,
             step_id: step_id.0,
             parameter_id: parameter_id.0,

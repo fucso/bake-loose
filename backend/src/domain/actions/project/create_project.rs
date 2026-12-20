@@ -1,9 +1,11 @@
 use crate::domain::models::project::Project;
+use crate::domain::models::user::UserId;
 use crate::domain::validators::project::project_name_validator;
 
 pub use crate::domain::errors::project_error::Error;
 
 pub struct Command {
+    pub owner_id: UserId,
     pub name: String,
 }
 
@@ -13,7 +15,7 @@ pub fn validate(command: &Command) -> Result<(), Error> {
 }
 
 pub fn execute(command: Command) -> Project {
-    Project::new(command.name)
+    Project::new(command.owner_id, command.name)
 }
 
 pub fn run(command: Command) -> Result<Project, Error> {
@@ -28,6 +30,7 @@ mod tests {
     #[test]
     fn test_run_creates_project_with_valid_name() {
         let command = Command {
+            owner_id: UserId::new(),
             name: "Test Project".to_string(),
         };
         let project = run(command).unwrap();
@@ -37,9 +40,11 @@ mod tests {
     #[test]
     fn test_execute_generates_unique_id() {
         let command1 = Command {
+            owner_id: UserId::new(),
             name: "Project 1".to_string(),
         };
         let command2 = Command {
+            owner_id: UserId::new(),
             name: "Project 2".to_string(),
         };
         let project1 = execute(command1);
@@ -50,6 +55,7 @@ mod tests {
     #[test]
     fn test_run_err_when_name_is_empty() {
         let command = Command {
+            owner_id: UserId::new(),
             name: "".to_string(),
         };
 
@@ -59,6 +65,7 @@ mod tests {
     #[test]
     fn test_run_err_when_name_too_long() {
         let command = Command {
+            owner_id: UserId::new(),
             name: "a".repeat(101),
         };
 

@@ -17,7 +17,7 @@ impl ProjectQuery {
 
         let project_id = ProjectId(parse_uuid(&id)?);
 
-        let result = get_project::execute(&mut uow, &project_id)
+        let result = get_project::execute(&mut uow, &project_id, ctx.current_user()?.id())
             .await
             .map_err(|e| e.to_user_facing().extend())?;
 
@@ -27,7 +27,7 @@ impl ProjectQuery {
     async fn projects(&self, ctx: &Context<'_>) -> Result<Vec<Project>> {
         let mut uow = ctx.create_unit_of_work()?;
 
-        let result = list_projects::execute(&mut uow)
+        let result = list_projects::execute(&mut uow, ctx.current_user()?.id())
             .await
             .map_err(|e| e.to_user_facing().extend())?;
 

@@ -5,7 +5,7 @@ use crate::ports::user_repository::UserRepository;
 use crate::ports::{RepositoryError, UnitOfWork};
 use crate::use_case::rollback_on_error;
 
-/// 永続化は必ずこのヘルパーを経由する。理由は `use_case::trial::save_trial` と同じ。
+/// リポジトリを drop してからロールバックする理由は `use_case::trial::save_trial` と同じ
 pub(crate) async fn save_user_if_absent<U: UnitOfWork>(
     uow: &mut U,
     user: &User,

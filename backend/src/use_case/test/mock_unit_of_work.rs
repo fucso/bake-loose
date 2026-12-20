@@ -3,7 +3,7 @@ use tokio::sync::Mutex;
 
 use crate::domain::models::project::{Project, ProjectId};
 use crate::domain::models::trial::{Trial, TrialId};
-use crate::domain::models::user::User;
+use crate::domain::models::user::{User, UserId};
 use crate::ports::project_repository::ProjectRepository;
 use crate::ports::scope::trial_scope::TrialScope;
 use crate::ports::trial_repository::TrialRepository;
@@ -90,14 +90,29 @@ impl MockProjectRepository {
 
 #[async_trait::async_trait]
 impl ProjectRepository for MockProjectRepository {
-    async fn find_by_id(&self, id: &ProjectId) -> Result<Option<Project>, RepositoryError> {
+    async fn find_by_id(
+        &self,
+        id: &ProjectId,
+        owner_id: &UserId,
+    ) -> Result<Option<Project>, RepositoryError> {
         let projects = self.projects.lock().await;
-        Ok(projects.iter().find(|p| p.id() == id).cloned())
+        Ok(projects
+            .iter()
+            .find(|p| p.id() == id && p.owner_id() == owner_id)
+            .cloned())
     }
 
-    async fn find_all(&self, sort: ProjectSort) -> Result<Vec<Project>, RepositoryError> {
+    async fn find_all(
+        &self,
+        owner_id: &UserId,
+        sort: ProjectSort,
+    ) -> Result<Vec<Project>, RepositoryError> {
         let projects_guard = self.projects.lock().await;
-        let mut projects = projects_guard.clone();
+        let mut projects: Vec<Project> = projects_guard
+            .iter()
+            .filter(|p| p.owner_id() == owner_id)
+            .cloned()
+            .collect();
 
         projects.sort_by(|a, b| {
             let cmp = match sort.column {
@@ -116,9 +131,11 @@ impl ProjectRepository for MockProjectRepository {
         Ok(projects)
     }
 
-    async fn exists_by_name(&self, name: &str) -> Result<bool, RepositoryError> {
+    async fn exists_by_name(&self, owner_id: &UserId, name: &str) -> Result<bool, RepositoryError> {
         let projects = self.projects.lock().await;
-        Ok(projects.iter().any(|p| p.name() == name))
+        Ok(projects
+            .iter()
+            .any(|p| p.owner_id() == owner_id && p.name() == name))
     }
 
     async fn save(&self, project: &Project) -> Result<(), RepositoryError> {
@@ -133,9 +150,20 @@ impl ProjectRepository for MockProjectRepository {
     }
 }
 
+pub fn test_owner() -> UserId {
+    UserId(uuid::Uuid::from_u128(1))
+}
+
+fn owned_by(projects: &[Project], project_id: &ProjectId, owner_id: &UserId) -> bool {
+    projects
+        .iter()
+        .any(|p| p.id() == project_id && p.owner_id() == owner_id)
+}
+
 #[derive(Clone)]
 pub struct MockTrialRepository {
     trials: Arc<Mutex<Vec<Trial>>>,
+    projects: Arc<Mutex<Vec<Project>>>,
     save_failure: SaveFailure,
     _tx_handle: Option<TxHandle>,
 }
@@ -143,11 +171,13 @@ pub struct MockTrialRepository {
 impl MockTrialRepository {
     fn new(
         trials: Arc<Mutex<Vec<Trial>>>,
+        projects: Arc<Mutex<Vec<Project>>>,
         save_failure: SaveFailure,
         tx_handle: Option<TxHandle>,
     ) -> Self {
         Self {
             trials,
+            projects,
             save_failure,
             _tx_handle: tx_handle,
         }
@@ -159,12 +189,14 @@ impl TrialRepository for MockTrialRepository {
     async fn find_by_id(
         &self,
         id: &TrialId,
+        owner_id: &UserId,
         scope: TrialScope,
     ) -> Result<Option<Trial>, RepositoryError> {
+        let projects = self.projects.lock().await;
         let trials = self.trials.lock().await;
         Ok(trials
             .iter()
-            .find(|t| t.id() == id)
+            .find(|t| t.id() == id && owned_by(&projects, t.project_id(), owner_id))
             .cloned()
             .map(|t| truncate_to_scope(t, scope)))
     }
@@ -172,12 +204,14 @@ impl TrialRepository for MockTrialRepository {
     async fn find_all_by_project(
         &self,
         project_id: &ProjectId,
+        owner_id: &UserId,
         scope: TrialScope,
     ) -> Result<Vec<Trial>, RepositoryError> {
+        let projects = self.projects.lock().await;
         let trials = self.trials.lock().await;
         Ok(trials
             .iter()
-            .filter(|t| t.project_id() == project_id)
+            .filter(|t| t.project_id() == project_id && owned_by(&projects, project_id, owner_id))
             .cloned()
             .map(|t| truncate_to_scope(t, scope))
             .collect())
@@ -200,7 +234,6 @@ impl TrialRepository for MockTrialRepository {
     }
 }
 
-/// `PgUserRepository::save_if_absent` と同じく、同じ firebase_uid が既にあれば何もしない
 #[derive(Clone)]
 pub struct MockUserRepository {
     users: Arc<Mutex<Vec<User>>>,
@@ -263,7 +296,13 @@ impl Default for MockUnitOfWork {
 }
 
 impl MockUnitOfWork {
-    /// テストデータの投入後に呼び出すこと
+    pub async fn seed_project(&mut self, owner_id: &UserId) -> ProjectId {
+        let project = Project::new(owner_id.clone(), "テスト用プロジェクト".to_string());
+        let project_id = project.id().clone();
+        self.projects.lock().await.push(project);
+        project_id
+    }
+
     pub fn fail_save(&mut self) {
         self.fail_save_with(RepositoryError::Internal {
             message: "save failed (mock)".to_string(),
@@ -309,6 +348,7 @@ impl UnitOfWork for MockUnitOfWork {
     fn trial_repository(&mut self) -> Self::TrialRepo {
         MockTrialRepository::new(
             self.trials.clone(),
+            self.projects.clone(),
             self.save_failure.clone(),
             self.tx_handle.clone(),
         )
@@ -390,7 +430,11 @@ mod tests {
 
         // pool 相当のリポジトリなので commit 後も利用できる
         assert!(read_repo
-            .find_by_id(&TrialId(Uuid::new_v4()), TrialScope::Parameter)
+            .find_by_id(
+                &TrialId(Uuid::new_v4()),
+                &test_owner(),
+                TrialScope::Parameter
+            )
             .await
             .unwrap()
             .is_none());
@@ -445,11 +489,16 @@ mod tests {
     mod trial_scope {
         use super::*;
         use crate::domain::models::parameter::{Parameter, ParameterContent};
-        use crate::domain::models::project::ProjectId;
         use crate::domain::models::step::Step;
 
-        fn trial_with_step_and_parameter() -> (Trial, crate::domain::models::step::StepId) {
-            let mut trial = Trial::new(ProjectId::new(), Some("元の名前".to_string()), None);
+        async fn trial_with_step_and_parameter(
+            uow: &mut MockUnitOfWork,
+        ) -> (Trial, crate::domain::models::step::StepId) {
+            let mut trial = Trial::new(
+                uow.seed_project(&test_owner()).await,
+                Some("元の名前".to_string()),
+                None,
+            );
             let mut step = Step::new(trial.id().clone(), "こね".to_string(), 0, None);
             step.add_parameter(Parameter::new(
                 step.id().clone(),
@@ -465,7 +514,7 @@ mod tests {
         #[tokio::test]
         async fn test_find_by_id_with_trial_only_scope_returns_empty_steps() {
             let mut uow = MockUnitOfWork::default();
-            let (trial, _) = trial_with_step_and_parameter();
+            let (trial, _) = trial_with_step_and_parameter(&mut uow).await;
             uow.trial_repository()
                 .save(&trial, TrialScope::Parameter)
                 .await
@@ -473,7 +522,7 @@ mod tests {
 
             let found = uow
                 .trial_repository()
-                .find_by_id(trial.id(), TrialScope::Trial)
+                .find_by_id(trial.id(), &test_owner(), TrialScope::Trial)
                 .await
                 .unwrap()
                 .unwrap();
@@ -484,7 +533,7 @@ mod tests {
         #[tokio::test]
         async fn test_find_by_id_with_with_steps_scope_returns_steps_without_parameters() {
             let mut uow = MockUnitOfWork::default();
-            let (trial, _) = trial_with_step_and_parameter();
+            let (trial, _) = trial_with_step_and_parameter(&mut uow).await;
             uow.trial_repository()
                 .save(&trial, TrialScope::Parameter)
                 .await
@@ -492,7 +541,7 @@ mod tests {
 
             let found = uow
                 .trial_repository()
-                .find_by_id(trial.id(), TrialScope::Step)
+                .find_by_id(trial.id(), &test_owner(), TrialScope::Step)
                 .await
                 .unwrap()
                 .unwrap();
@@ -504,7 +553,7 @@ mod tests {
         #[tokio::test]
         async fn test_save_with_trial_only_scope_preserves_existing_steps_and_parameters() {
             let mut uow = MockUnitOfWork::default();
-            let (trial, step_id) = trial_with_step_and_parameter();
+            let (trial, step_id) = trial_with_step_and_parameter(&mut uow).await;
             uow.trial_repository()
                 .save(&trial, TrialScope::Parameter)
                 .await
@@ -513,7 +562,7 @@ mod tests {
             // Trial で取得した（steps が空の）Trial の name だけ変更して save する
             let mut trial_only_view = uow
                 .trial_repository()
-                .find_by_id(trial.id(), TrialScope::Trial)
+                .find_by_id(trial.id(), &test_owner(), TrialScope::Trial)
                 .await
                 .unwrap()
                 .unwrap();
@@ -525,7 +574,7 @@ mod tests {
 
             let found = uow
                 .trial_repository()
-                .find_by_id(trial.id(), TrialScope::Parameter)
+                .find_by_id(trial.id(), &test_owner(), TrialScope::Parameter)
                 .await
                 .unwrap()
                 .unwrap();
@@ -538,7 +587,7 @@ mod tests {
         #[tokio::test]
         async fn test_save_with_with_steps_scope_preserves_existing_parameters() {
             let mut uow = MockUnitOfWork::default();
-            let (trial, step_id) = trial_with_step_and_parameter();
+            let (trial, step_id) = trial_with_step_and_parameter(&mut uow).await;
             uow.trial_repository()
                 .save(&trial, TrialScope::Parameter)
                 .await
@@ -547,7 +596,7 @@ mod tests {
             // Step で取得した（parameters が空の）Trial の Step 名だけ変更して save する
             let mut with_steps_view = uow
                 .trial_repository()
-                .find_by_id(trial.id(), TrialScope::Step)
+                .find_by_id(trial.id(), &test_owner(), TrialScope::Step)
                 .await
                 .unwrap()
                 .unwrap();
@@ -564,7 +613,7 @@ mod tests {
 
             let found = uow
                 .trial_repository()
-                .find_by_id(trial.id(), TrialScope::Parameter)
+                .find_by_id(trial.id(), &test_owner(), TrialScope::Parameter)
                 .await
                 .unwrap()
                 .unwrap();
@@ -577,7 +626,7 @@ mod tests {
         #[tokio::test]
         async fn test_save_with_trial_only_scope_does_not_insert_steps_for_new_trial() {
             let mut uow = MockUnitOfWork::default();
-            let (trial, _) = trial_with_step_and_parameter();
+            let (trial, _) = trial_with_step_and_parameter(&mut uow).await;
 
             uow.trial_repository()
                 .save(&trial, TrialScope::Trial)
@@ -586,7 +635,7 @@ mod tests {
 
             let found = uow
                 .trial_repository()
-                .find_by_id(trial.id(), TrialScope::Parameter)
+                .find_by_id(trial.id(), &test_owner(), TrialScope::Parameter)
                 .await
                 .unwrap()
                 .unwrap();
@@ -599,7 +648,7 @@ mod tests {
         #[tokio::test]
         async fn test_save_with_with_steps_scope_does_not_insert_parameters_for_new_trial() {
             let mut uow = MockUnitOfWork::default();
-            let (trial, step_id) = trial_with_step_and_parameter();
+            let (trial, step_id) = trial_with_step_and_parameter(&mut uow).await;
 
             uow.trial_repository()
                 .save(&trial, TrialScope::Step)
@@ -608,7 +657,7 @@ mod tests {
 
             let found = uow
                 .trial_repository()
-                .find_by_id(trial.id(), TrialScope::Parameter)
+                .find_by_id(trial.id(), &test_owner(), TrialScope::Parameter)
                 .await
                 .unwrap()
                 .unwrap();

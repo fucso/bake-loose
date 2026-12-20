@@ -1,5 +1,5 @@
-//! 本番のトークンは RS256 署名を Google の JWKS で検証する。エミュレーターの署名なしトークン（`alg: none`）は、
-//! `FIREBASE_AUTH_EMULATOR_HOST` が設定され project ID が `demo-` で始まるときだけ受け入れる。
+//! 本番のトークンは RS256 署名で、Google が公開する JWKS で検証する。エミュレーターのトークンは
+//! 署名なし（`alg: none`）で、エミュレーター有効かつ project ID が `demo-` で始まるときだけ受け入れる。
 
 use std::collections::HashMap;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
@@ -11,16 +11,15 @@ use jsonwebtoken::{decode, decode_header, Algorithm, DecodingKey, Validation};
 use serde::Deserialize;
 use tokio::sync::RwLock;
 
-/// Google が公開する Firebase ID トークンの署名鍵
 pub const GOOGLE_JWKS_URL: &str =
     "https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com";
 
-/// エミュレーター専用の project ID の接頭辞
+/// Firebase では、この接頭辞の project ID はエミュレーター専用になる
 const DEMO_PROJECT_PREFIX: &str = "demo-";
 
 const KEYS_TTL: Duration = Duration::from_secs(60 * 60);
 
-/// 未知の `kid` を連続して送られても、鍵の取得を連打しない
+/// 未知の `kid` を連続して送られても鍵の取得を連打しないための間隔
 const KEYS_REFETCH_COOLDOWN: Duration = Duration::from_secs(60);
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -66,7 +65,6 @@ impl TokenVerifier {
         Self::build(project_id, emulator, Some(GOOGLE_JWKS_URL.to_string()))
     }
 
-    /// テスト用。鍵を外部から取得しない
     pub fn with_static_keys(project_id: String, emulator: bool, jwks: JwkSet) -> Self {
         let verifier = Self::build(project_id, emulator, None);
         let keys = decoding_keys(&jwks);

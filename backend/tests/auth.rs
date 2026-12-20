@@ -1,5 +1,3 @@
-//! `create_app` を HTTP 経由で呼び、GraphQL の処理に入る前の拒否とユーザーの作成を確かめる。
-
 mod support;
 
 use std::sync::Arc;

@@ -1,5 +1,3 @@
-//! 同じ firebase_uid の初回リクエストが同時に届いても、ユーザーは 1 件しかできない。
-
 use crate::domain::models::user::User;
 use crate::ports::user_repository::UserRepository;
 use crate::ports::UnitOfWork;

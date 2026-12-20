@@ -1,6 +1,8 @@
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
+use crate::domain::models::user::UserId;
+
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct ProjectId(pub Uuid);
 
@@ -19,23 +21,29 @@ impl Default for ProjectId {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Project {
     id: ProjectId,
+    owner_id: UserId,
     name: String,
 }
 
 impl Project {
-    pub fn new(name: String) -> Self {
+    pub fn new(owner_id: UserId, name: String) -> Self {
         Self {
             id: ProjectId::new(),
+            owner_id,
             name,
         }
     }
 
-    pub fn from_raw(id: ProjectId, name: String) -> Self {
-        Self { id, name }
+    pub fn from_raw(id: ProjectId, owner_id: UserId, name: String) -> Self {
+        Self { id, owner_id, name }
     }
 
     pub fn id(&self) -> &ProjectId {
         &self.id
+    }
+
+    pub fn owner_id(&self) -> &UserId {
+        &self.owner_id
     }
 
     pub fn name(&self) -> &str {
@@ -56,7 +64,7 @@ mod tests {
 
     #[test]
     fn test_project_new_creates_with_auto_id() {
-        let project = Project::new("ピザ生地研究".to_string());
+        let project = Project::new(UserId::new(), "ピザ生地研究".to_string());
         assert_eq!(project.name(), "ピザ生地研究");
     }
 }

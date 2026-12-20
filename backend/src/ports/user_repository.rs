@@ -8,6 +8,6 @@ pub trait UserRepository: Send + Sync {
         firebase_uid: &str,
     ) -> Result<Option<User>, RepositoryError>;
 
-    /// 同じ firebase_uid の保存が同時に走っても 1 件しかできない（後から来た保存は何もしない）
+    /// 同じ Firebase のユーザー ID の保存が同時に走っても 1 件しかできず、後から来た保存は何もしない
     async fn save_if_absent(&self, user: &User) -> Result<(), RepositoryError>;
 }

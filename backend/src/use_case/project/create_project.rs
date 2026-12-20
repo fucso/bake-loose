@@ -1,5 +1,6 @@
 use crate::domain::actions::project::create_project;
 use crate::domain::models::project::Project;
+use crate::domain::models::user::UserId;
 use crate::ports::error::RepositoryError;
 use crate::ports::project_repository::ProjectRepository;
 use crate::ports::unit_of_work::UnitOfWork;
@@ -7,6 +8,7 @@ use crate::use_case::project::save_project;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Input {
+    pub owner_id: UserId,
     pub name: String,
 }
 
@@ -26,7 +28,7 @@ impl From<RepositoryError> for Error {
             RepositoryError::Conflict {
                 ref entity,
                 ref field,
-            } if field == "name" => {
+            } if field == "owner_id_name" => {
                 log::warn!("Conflict folded into DuplicateName: {}.{}", entity, field);
                 Error::DuplicateName
             }
@@ -40,14 +42,17 @@ impl From<RepositoryError> for Error {
 pub async fn execute<U: UnitOfWork>(uow: &mut U, input: Input) -> Result<Project, Error> {
     if uow
         .project_repository()
-        .exists_by_name(&input.name)
+        .exists_by_name(&input.owner_id, &input.name)
         .await
         .map_err(|e| Error::Infrastructure(format!("{:?}", e)))?
     {
         return Err(Error::DuplicateName);
     }
 
-    let command = create_project::Command { name: input.name };
+    let command = create_project::Command {
+        owner_id: input.owner_id,
+        name: input.name,
+    };
     let project = create_project::run(command).map_err(Error::Domain)?;
 
     uow.begin()
@@ -67,12 +72,13 @@ pub async fn execute<U: UnitOfWork>(uow: &mut U, input: Input) -> Result<Project
 mod tests {
     use super::*;
     use crate::domain::actions::project::create_project;
-    use crate::use_case::test::MockUnitOfWork;
+    use crate::use_case::test::{test_owner, MockUnitOfWork};
 
     #[tokio::test]
     async fn test_execute_creates_project_successfully() {
         let mut uow = MockUnitOfWork::default();
         let input = Input {
+            owner_id: test_owner(),
             name: "新規プロジェクト".to_string(),
         };
 
@@ -84,7 +90,7 @@ mod tests {
 
         let saved_project = uow
             .project_repository()
-            .find_by_id(project.id())
+            .find_by_id(project.id(), &test_owner())
             .await
             .unwrap();
         assert!(saved_project.is_some());
@@ -94,13 +100,14 @@ mod tests {
     async fn test_execute_returns_duplicate_error_when_name_exists() {
         let mut uow = MockUnitOfWork::default();
 
-        let existing_project = Project::new("既存プロジェクト".to_string());
+        let existing_project = Project::new(test_owner(), "既存プロジェクト".to_string());
         uow.project_repository()
             .save(&existing_project)
             .await
             .unwrap();
 
         let input = Input {
+            owner_id: test_owner(),
             name: "既存プロジェクト".to_string(),
         };
 
@@ -111,9 +118,25 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn test_execute_allows_same_name_for_another_owner() {
+        let mut uow = MockUnitOfWork::default();
+        let other = Project::new(UserId::new(), "共通の名前".to_string());
+        uow.project_repository().save(&other).await.unwrap();
+        let input = Input {
+            owner_id: test_owner(),
+            name: "共通の名前".to_string(),
+        };
+
+        let project = execute(&mut uow, input).await.unwrap();
+
+        assert_eq!(project.owner_id(), &test_owner());
+    }
+
+    #[tokio::test]
     async fn test_execute_returns_domain_error_for_empty_name() {
         let mut uow = MockUnitOfWork::default();
         let input = Input {
+            owner_id: test_owner(),
             name: "".to_string(),
         };
 
@@ -131,6 +154,7 @@ mod tests {
         let mut uow = MockUnitOfWork::default();
         uow.fail_save();
         let input = Input {
+            owner_id: test_owner(),
             name: "新規プロジェクト".to_string(),
         };
 
@@ -151,9 +175,10 @@ mod tests {
         let mut uow = MockUnitOfWork::default();
         uow.fail_save_with(RepositoryError::Conflict {
             entity: "project".to_string(),
-            field: "name".to_string(),
+            field: "owner_id_name".to_string(),
         });
         let input = Input {
+            owner_id: test_owner(),
             name: "新規プロジェクト".to_string(),
         };
 
@@ -179,6 +204,7 @@ mod tests {
             field: "slug".to_string(),
         });
         let input = Input {
+            owner_id: test_owner(),
             name: "新規プロジェクト".to_string(),
         };
 
@@ -203,6 +229,7 @@ mod tests {
             field: "unknown".to_string(),
         });
         let input = Input {
+            owner_id: test_owner(),
             name: "新規プロジェクト".to_string(),
         };
 
@@ -221,7 +248,10 @@ mod tests {
     async fn test_execute_returns_domain_error_for_too_long_name() {
         let mut uow = MockUnitOfWork::default();
         let long_name = "a".repeat(101);
-        let input = Input { name: long_name };
+        let input = Input {
+            owner_id: test_owner(),
+            name: long_name,
+        };
 
         let result = execute(&mut uow, input).await;
 

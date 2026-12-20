@@ -3,7 +3,7 @@ import { createContext, useContext } from 'react'
 export type AuthState = {
   loading: boolean
   uid: string | null
-  /** ログアウト直後に、以前開いていた画面へ戻さないために使う */
+  /** 利用者がログアウトした直後なら true。以前開いていた画面へ戻さないために使う */
   signedOutByUser: boolean
   signIn: () => Promise<void>
   signOut: () => Promise<void>
