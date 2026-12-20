@@ -93,7 +93,7 @@ test.describe("Trial 詳細: 表示", () => {
     await expect(page.getByText(/完了日時/)).toBeVisible()
     await expect(page.getByRole("button", { name: "完了にする", exact: true })).toHaveCount(0)
     await expect(page.getByRole("button", { name: "+ 工程を追加" })).toHaveCount(0)
-    // 既知の不具合 #113: 開始済みの工程が「未着手」と表示される。現状の表示のまま撮る
+    // 既知の不具合: 開始済みの工程が「未着手」と表示される。現状の表示のまま撮る
     await shot(page, "trial-detail/completed-overview")
 
     await page.getByRole("button", { name: /一次発酵/ }).click()
