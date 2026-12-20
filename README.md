@@ -48,7 +48,7 @@ docker compose up --build
 | `VITE_FIREBASE_PROJECT_ID` | frontend | demo-bake-loose | Firebase の project ID（`demo-` 始まりのエミュレーター専用の値） |
 | `VITE_FIREBASE_AUTH_EMULATOR_HOST` | frontend | localhost:9099 | ブラウザから見た Auth エミュレーターの接続先。未設定なら実在の Firebase に接続する |
 | `VITE_FIREBASE_API_KEY` | frontend | （未設定時は `demo-api-key`） | Firebase Web の API キー。エミュレーター接続時は不要 |
-| `VITE_FIREBASE_AUTH_DOMAIN` | frontend | （未設定） | Firebase Auth のドメイン。実在の project に接続するときだけ設定する |
+| `VITE_FIREBASE_AUTH_DOMAIN` | frontend | （未設定時は `<project ID>.firebaseapp.com`） | Firebase Auth のドメイン。ポップアップログインに必要。実在の project に接続するときだけ設定する |
 
 ## 開発方法
 
