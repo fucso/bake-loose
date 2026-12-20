@@ -1,5 +1,3 @@
-//! Project ドメインモデル
-
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
@@ -20,7 +18,6 @@ impl Default for ProjectId {
     }
 }
 
-/// プロジェクト（調理テーマ）
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Project {
     id: ProjectId,
@@ -29,7 +26,6 @@ pub struct Project {
 }
 
 impl Project {
-    /// 新しいプロジェクトを作成する（ID は自動生成）
     pub fn new(owner_id: UserId, name: String) -> Self {
         Self {
             id: ProjectId::new(),

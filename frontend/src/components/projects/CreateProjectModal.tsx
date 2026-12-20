@@ -30,11 +30,8 @@ const CREATE_PROJECT_MUTATION = `
 `
 
 type CreateProjectModalProps = {
-  /** モーダルの開閉状態 */
   open: boolean
-  /** 開閉状態が変化したときのハンドラ（キャンセル・背景クリック・Escキー押下時にも呼ばれる） */
   onOpenChange: (open: boolean) => void
-  /** プロジェクト作成に成功したときのハンドラ */
   onCreated: () => void
 }
 

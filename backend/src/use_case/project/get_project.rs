@@ -1,7 +1,3 @@
-//! get_project ユースケース
-//!
-//! IDでプロジェクトを取得する。
-
 use crate::domain::models::project::{Project, ProjectId};
 use crate::domain::models::user::UserId;
 use crate::ports::project_repository::ProjectRepository;

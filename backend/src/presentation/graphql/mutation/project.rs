@@ -1,5 +1,3 @@
-//! ProjectMutation リゾルバー
-
 use async_graphql::{Context, ErrorExtensions, Object, Result};
 
 use crate::presentation::graphql::context::ContextExt;
@@ -12,7 +10,6 @@ pub struct ProjectMutation;
 
 #[Object]
 impl ProjectMutation {
-    /// プロジェクトを作成する
     async fn create_project(
         &self,
         ctx: &Context<'_>,

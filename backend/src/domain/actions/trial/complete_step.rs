@@ -12,7 +12,6 @@ pub struct Command {
     pub completed_at: Option<JstDateTime>,
 }
 
-/// バリデーション
 pub fn validate(state: &Trial, command: &Command) -> Result<(), Error> {
     trial_status_validator::require_in_progress(state)?;
     step_existence_validator::require_exists(state, &command.step_id)?;
@@ -23,9 +22,6 @@ pub fn validate(state: &Trial, command: &Command) -> Result<(), Error> {
     Ok(())
 }
 
-/// 状態遷移（validate成功前提）
-///
-/// completed_at が未指定の場合は現在時刻を採用する（[`Step::complete`] に委譲）
 pub fn execute(mut state: Trial, command: Command) -> Trial {
     let step = state
         .steps_mut()
@@ -36,7 +32,6 @@ pub fn execute(mut state: Trial, command: Command) -> Trial {
     state
 }
 
-/// validate + execute
 pub fn run(state: Trial, command: Command) -> Result<Trial, Error> {
     validate(&state, &command)?;
     Ok(execute(state, command))

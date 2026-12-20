@@ -1,12 +1,7 @@
-//! Trial の名前検証
-
 use crate::domain::errors::trial_error::Error;
 
 const MAX_NAME_LENGTH: usize = 100;
 
-/// Trial 名が指定されている場合に、空文字でなく上限文字数以内であることを検証する
-///
-/// Trial 名は任意項目のため、未指定（`None`）の場合は検証をスキップする。
 pub fn validate(name: Option<&str>) -> Result<(), Error> {
     let Some(name) = name else {
         return Ok(());

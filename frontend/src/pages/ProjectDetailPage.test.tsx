@@ -17,7 +17,7 @@ const renderDetailPage = (client: ReturnType<typeof createMockClient>, id = '1')
   )
 }
 
-/** Trial 一覧は別コンポーネントで検証するため、既定では空の一覧を返す */
+// Trial 一覧は別コンポーネントで検証するため、既定では空の一覧を返す
 const projectResponses = {
   Project: { project: { id: '1', name: 'ピザ生地研究' } },
   TrialsByProject: { trialsByProject: [] },

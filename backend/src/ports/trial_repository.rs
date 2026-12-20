@@ -1,5 +1,3 @@
-//! TrialRepository トレイト
-
 use crate::domain::models::project::ProjectId;
 use crate::domain::models::trial::{Trial, TrialId};
 use crate::domain::models::user::UserId;
@@ -23,6 +21,5 @@ pub trait TrialRepository: Send + Sync {
         scope: TrialScope,
     ) -> Result<Vec<Trial>, RepositoryError>;
 
-    /// Trialを保存（新規作成または更新）する
     async fn save(&self, trial: &Trial, scope: TrialScope) -> Result<(), RepositoryError>;
 }

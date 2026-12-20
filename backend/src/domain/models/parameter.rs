@@ -1,5 +1,3 @@
-//! Parameter ドメインモデル
-
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
@@ -41,7 +39,6 @@ impl DurationValue {
     }
 }
 
-/// KeyValue パラメーターの value 部分
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum ParameterValue {
@@ -49,34 +46,6 @@ pub enum ParameterValue {
     Quantity { amount: f64, unit: String },
 }
 
-/// パラメーターの内容（型付きバリアント）
-///
-/// # JSON 構造例
-///
-/// ## KeyValue (Text)
-/// ```json
-/// { "type": "key_value", "key": "発酵場所", "value": { "type": "text", "value": "冷蔵庫" } }
-/// ```
-///
-/// ## KeyValue (Quantity)
-/// ```json
-/// { "type": "key_value", "key": "強力粉", "value": { "type": "quantity", "amount": 300, "unit": "g" } }
-/// ```
-///
-/// ## Duration
-/// ```json
-/// { "type": "duration", "duration": { "value": 90, "unit": "minute" }, "note": "一次発酵" }
-/// ```
-///
-/// ## TimeMarker
-/// ```json
-/// { "type": "time_marker", "at": { "value": 30, "unit": "minute" }, "note": "焼成開始から" }
-/// ```
-///
-/// ## Text
-/// ```json
-/// { "type": "text", "value": "生地がべたつく場合は打ち粉を追加" }
-/// ```
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum ParameterContent {
@@ -84,12 +53,10 @@ pub enum ParameterContent {
         key: String,
         value: ParameterValue,
     },
-    /// 経過時間（例: 発酵時間 90分）
     Duration {
         duration: DurationValue,
         note: String,
     },
-    /// 時間マーカー（例: 焼成開始から30分後）
     TimeMarker {
         at: DurationValue,
         note: String,
@@ -99,7 +66,6 @@ pub enum ParameterContent {
     },
 }
 
-/// Parameter（Step に紐づく記録要素）
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Parameter {
     id: ParameterId,
@@ -108,7 +74,6 @@ pub struct Parameter {
 }
 
 impl Parameter {
-    /// 新しいParameterを作成する（ID は自動生成）
     pub fn new(step_id: StepId, content: ParameterContent) -> Self {
         Self {
             id: ParameterId::new(),

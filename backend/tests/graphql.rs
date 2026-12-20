@@ -1,5 +1,3 @@
-//! GraphQL 統合テスト
-
 mod support;
 
 mod graphql {

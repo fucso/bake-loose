@@ -63,18 +63,12 @@ const trialResponse = {
   },
 }
 
-/**
- * レスポンスを非同期に返すモッククライアント。
- *
- * 共通の `createMockClient` は同期的に解決するため `fetching` 状態が描画されず、
- * 「再取得中の表示」を検証できない。取得の前後関係が意味を持つテストでのみ使う。
- */
+// 共通の `createMockClient` は同期的に解決し `fetching` 状態が描画されないため、非同期に返す
 const createDelayedClient = (responses: Record<string, unknown>) =>
   createHandlerClient((_operation, name) => ({ data: name ? responses[name] : undefined }), {
     delayMs: 10,
   })
 
-/** id ごとに別の Trial（試行A / 試行B）を返すクライアント */
 const createTwoTrialsClient = (delayMs?: number) =>
   createHandlerClient(
     (operation) => {
@@ -109,17 +103,11 @@ const renderWithNavigation = (client: ReturnType<typeof createMockClient>) =>
 
 type ScriptedResponse = {
   data?: unknown
-  /** true の場合はネットワークエラーを返す */
   fail?: boolean
-  /** 応答までの遅延（ミリ秒）。未指定は 0 */
   delayMs?: number
 }
 
-/**
- * 操作名ごとに応答・失敗・遅延を指定できるモッククライアント。
- * `resolve` は操作名とリクエストポリシーを受け取るため、再取得（network-only）だけを
- * 失敗させたり、完了の応答だけを遅らせたりして、操作の前後関係を再現できる。
- */
+// リクエストポリシーも渡すため、再取得（network-only）だけを失敗させるといった前後関係を再現できる
 const createScriptedClient = (
   resolve: (operationName: string, requestPolicy: string | undefined) => ScriptedResponse,
 ) => {

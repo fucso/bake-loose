@@ -1,5 +1,3 @@
-//! ProjectRepository トレイト
-
 use crate::domain::models::project::{Project, ProjectId};
 use crate::domain::models::user::UserId;
 use crate::ports::error::RepositoryError;
@@ -33,6 +31,5 @@ pub trait ProjectRepository: Send + Sync {
     /// 名前の重複は所有者ごとに判定する。
     async fn exists_by_name(&self, owner_id: &UserId, name: &str) -> Result<bool, RepositoryError>;
 
-    /// プロジェクトを保存（新規作成または更新）する
     async fn save(&self, project: &Project) -> Result<(), RepositoryError>;
 }

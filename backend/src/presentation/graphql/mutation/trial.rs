@@ -1,11 +1,8 @@
-//! TrialMutation リゾルバー
-
 use async_graphql::{Context, ErrorExtensions, Json, MaybeUndefined, Object, Result, ID};
 use chrono::{DateTime, FixedOffset};
 use uuid::Uuid;
 
-// ParameterContent は Trial の GraphQL Json スカラーの入出力形状そのものであり、
-// フラットな引数へ分解する対象ではない値オブジェクトのため、そのまま利用する。
+// ParameterContent は Json スカラーの入出力形状そのものなので分解せずそのまま使う。
 use crate::domain::models::parameter::{Parameter as DomainParameter, ParameterContent};
 use crate::domain::models::step::Step as DomainStep;
 use crate::domain::models::trial::Trial as DomainTrial;
@@ -31,24 +28,18 @@ fn to_double_option<T>(value: MaybeUndefined<T>) -> Option<Option<T>> {
     }
 }
 
-/// ユースケースの返却が不変条件を満たさない場合の内部エラー
-///
-/// ユースケースが検証済みの trial_id/step_id/parameter_id を渡している前提のため
-/// 通常は必ず見つかるが、将来ユースケースの返却仕様が変わった場合に
-/// panic せず内部エラーとして返す。
+/// ユースケースの返却が検証済み ID を含まない場合に、panic せず内部エラーにする。
 fn missing_after_use_case(context: &str) -> async_graphql::Error {
     log::error!("{context}");
     GraphQLError::new("内部エラーが発生しました", "INTERNAL_ERROR").extend()
 }
 
-/// ユースケースが返した Trial から最後に追加された Step を取り出す（`addStep` 専用）
 fn last_step(trial: &DomainTrial) -> Result<DomainStep> {
     trial.steps().last().cloned().ok_or_else(|| {
         missing_after_use_case("step must be appended after add_step but trial has no steps")
     })
 }
 
-/// ユースケースが返した Trial から特定の Step を取り出す
 fn find_step(trial: &DomainTrial, step_id: Uuid) -> Result<DomainStep> {
     trial
         .steps()
@@ -58,7 +49,6 @@ fn find_step(trial: &DomainTrial, step_id: Uuid) -> Result<DomainStep> {
         .ok_or_else(|| missing_after_use_case(&format!("step {step_id} not found after use case")))
 }
 
-/// ユースケースが返した Trial から特定の Step 内の Parameter を取り出す
 fn find_parameter(
     trial: &DomainTrial,
     step_id: Uuid,
@@ -82,7 +72,6 @@ pub struct TrialMutation;
 
 #[Object]
 impl TrialMutation {
-    /// Trialを作成する
     async fn create_trial(&self, ctx: &Context<'_>, input: CreateTrialInput) -> Result<Trial> {
         let mut uow = ctx.create_unit_of_work()?;
         let project_id = parse_uuid(&input.project_id)?;
@@ -101,7 +90,6 @@ impl TrialMutation {
         Ok(trial.into())
     }
 
-    /// Trialのname/memoを更新する
     async fn update_trial(
         &self,
         ctx: &Context<'_>,
@@ -129,7 +117,6 @@ impl TrialMutation {
         Ok(trial.into())
     }
 
-    /// Trialを完了状態にする
     async fn complete_trial(
         &self,
         ctx: &Context<'_>,
@@ -154,7 +141,6 @@ impl TrialMutation {
         Ok(trial.into())
     }
 
-    /// Trialに新しいStepを追加する
     async fn add_step(&self, ctx: &Context<'_>, trial_id: ID, input: AddStepInput) -> Result<Step> {
         let mut uow = ctx.create_unit_of_work()?;
         let trial_id = parse_uuid(&trial_id)?;
@@ -173,7 +159,6 @@ impl TrialMutation {
         Ok(last_step(&trial)?.into())
     }
 
-    /// Stepのname/started_atを更新する（パラメーターの追加・削除は addParameter/removeParameter で行う）
     async fn update_step(
         &self,
         ctx: &Context<'_>,
@@ -193,7 +178,6 @@ impl TrialMutation {
             started_at: to_double_option(input.started_at),
         };
 
-        // 戻り値は Step のため、`parameters` が選択されていれば Parameter まで取得する
         let return_scope = step_scope_from_look_ahead(ctx.look_ahead());
 
         let trial = update_step::execute(&mut uow, use_case_input, return_scope)
@@ -203,7 +187,6 @@ impl TrialMutation {
         Ok(find_step(&trial, step_id)?.into())
     }
 
-    /// Stepにパラメーターを追加する
     async fn add_parameter(
         &self,
         ctx: &Context<'_>,
@@ -235,7 +218,6 @@ impl TrialMutation {
         Ok(parameter.into())
     }
 
-    /// Stepからパラメーターを削除する
     async fn remove_parameter(
         &self,
         ctx: &Context<'_>,
@@ -262,7 +244,6 @@ impl TrialMutation {
         Ok(find_step(&trial, step_id)?.into())
     }
 
-    /// 設定済みParameterの内容を更新する（末端の値のみ。種類の変更はできない）
     async fn update_parameter(
         &self,
         ctx: &Context<'_>,
@@ -291,7 +272,6 @@ impl TrialMutation {
         Ok(find_parameter(&trial, step_id, parameter_id)?.into())
     }
 
-    /// Stepを完了状態にする
     async fn complete_step(
         &self,
         ctx: &Context<'_>,

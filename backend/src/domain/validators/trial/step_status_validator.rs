@@ -1,5 +1,3 @@
-//! Step のステータス検証
-
 use crate::domain::errors::trial_error::Error;
 use crate::domain::models::step::Step;
 

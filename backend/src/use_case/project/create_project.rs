@@ -1,5 +1,3 @@
-//! create_project ユースケース
-
 use crate::domain::actions::project::create_project;
 use crate::domain::models::project::Project;
 use crate::domain::models::user::UserId;
@@ -25,12 +23,8 @@ pub enum Error {
 impl From<RepositoryError> for Error {
     fn from(error: RepositoryError) -> Self {
         match error {
-            // 事前の重複チェックとの競合ウィンドウで DB 側が検出した名前の重複は、
-            // ユーザーから見れば同じ「名前の重複」なので DuplicateName に寄せる。
-            // 将来 projects に別の一意制約（slug など）が追加されたときに
-            // 無関係な競合まで「名前が重複」と表示しないよう、違反フィールドで絞り込む。
-            // DB が検出した競合はここでユーザー向けの種別に畳まれ、制約の情報が失われる。
-            // 本番で競合が多発したときに追跡できるよう、畳む直前にログへ残す。
+            // 競合ウィンドウで DB が検出した名前重複は DuplicateName に寄せる。
+            // 別の一意制約が増えても誤表示しないよう field で絞り込み、畳む前にログへ残す。
             RepositoryError::Conflict {
                 ref entity,
                 ref field,
@@ -38,9 +32,7 @@ impl From<RepositoryError> for Error {
                 log::warn!("Conflict folded into DuplicateName: {}.{}", entity, field);
                 Error::DuplicateName
             }
-            // 名前以外の一意制約違反も並行操作との競合であり内部エラーではない。
-            // 制約名が取得できず field が "unknown" になった場合もここに落ちるため、
-            // 内部エラーではなく「競合のためリトライを促す」表示になる。
+            // 制約名が取得できず field が "unknown" の場合もここに落ち、リトライを促す競合になる。
             RepositoryError::Conflict { entity, field } => Error::Conflict { entity, field },
             other => Error::Infrastructure(format!("{:?}", other)),
         }
@@ -48,7 +40,6 @@ impl From<RepositoryError> for Error {
 }
 
 pub async fn execute<U: UnitOfWork>(uow: &mut U, input: Input) -> Result<Project, Error> {
-    // 1. 重複チェック
     if uow
         .project_repository()
         .exists_by_name(&input.owner_id, &input.name)
@@ -58,22 +49,18 @@ pub async fn execute<U: UnitOfWork>(uow: &mut U, input: Input) -> Result<Project
         return Err(Error::DuplicateName);
     }
 
-    // 2. ドメインアクション実行
     let command = create_project::Command {
         owner_id: input.owner_id,
         name: input.name,
     };
     let project = create_project::run(command).map_err(Error::Domain)?;
 
-    // 3. トランザクション開始
     uow.begin()
         .await
         .map_err(|e| Error::Infrastructure(format!("{:?}", e)))?;
 
-    // 4. 永続化（失敗時のロールバックはヘルパー側で行う）
     save_project(uow, &project).await?;
 
-    // 5. コミット
     uow.commit()
         .await
         .map_err(|e| Error::Infrastructure(format!("{:?}", e)))?;
@@ -183,7 +170,6 @@ mod tests {
         assert_eq!(uow.commit_count(), 0);
     }
 
-    /// 事前チェックとの競合ウィンドウで DB が検出した重複も DuplicateName として返す
     #[tokio::test]
     async fn test_execute_returns_duplicate_name_when_save_violates_unique_constraint() {
         let mut uow = MockUnitOfWork::default();
@@ -209,12 +195,7 @@ mod tests {
     }
 
     /// name 以外の一意制約違反は DuplicateName に畳まず Conflict として扱う
-    ///
-    /// 将来 projects に別の一意制約が追加されたとき、
-    /// 無関係な競合まで「同じ名前のプロジェクトが既に存在します」と表示しないこと。
-    ///
-    /// 以前は Infrastructure に畳んでいたが、DB が検出した制約違反は
-    /// サーバー内部の障害ではなくリトライで解消し得る競合であるため Conflict に改めた。
+    /// 将来別の一意制約が増えても「名前が重複」と誤表示しないこと。
     #[tokio::test]
     async fn test_execute_does_not_map_non_name_conflict_to_duplicate_name() {
         let mut uow = MockUnitOfWork::default();
@@ -239,9 +220,7 @@ mod tests {
     }
 
     /// 制約名が取得できず field が "unknown" になった競合も Conflict として扱う
-    ///
-    /// 本来は名前の重複かもしれないが、判別できない以上 DuplicateName とは言い切れない。
-    /// 内部エラーではなくリトライを促す競合に倒す。
+    /// 判別できない以上 DuplicateName とは言い切れないため、リトライを促す競合に倒す。
     #[tokio::test]
     async fn test_execute_maps_unknown_field_conflict_to_conflict() {
         let mut uow = MockUnitOfWork::default();

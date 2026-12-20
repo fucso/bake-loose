@@ -1,7 +1,3 @@
-//! Project クエリリゾルバー
-//!
-//! プロジェクトに関するクエリを処理する。
-
 use async_graphql::{Context, ErrorExtensions, Object, Result, ID};
 
 use crate::domain::models::project::ProjectId;
@@ -16,9 +12,6 @@ pub struct ProjectQuery;
 
 #[Object]
 impl ProjectQuery {
-    /// IDでプロジェクトを取得する
-    ///
-    /// 存在しない場合は null を返す。
     async fn project(&self, ctx: &Context<'_>, id: ID) -> Result<Option<Project>> {
         let mut uow = ctx.create_unit_of_work()?;
 
@@ -31,7 +24,6 @@ impl ProjectQuery {
         Ok(result.map(Project::from))
     }
 
-    /// すべてのプロジェクトを取得する
     async fn projects(&self, ctx: &Context<'_>) -> Result<Vec<Project>> {
         let mut uow = ctx.create_unit_of_work()?;
 

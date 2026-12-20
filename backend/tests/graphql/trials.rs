@@ -1,8 +1,3 @@
-//! Trial に関する GraphQL テスト
-//!
-//! mutation / クエリ単位でファイルを分割している。
-//! Trial 自体を対象とするテストは `trial_` プレフィックスを付与する。
-
 pub mod helpers;
 pub mod lifecycle;
 pub mod parameter_add;

@@ -1,7 +1,3 @@
-//! list_projects ユースケース
-//!
-//! プロジェクト一覧を取得する。
-
 use crate::domain::models::project::Project;
 use crate::domain::models::user::UserId;
 use crate::ports::project_repository::ProjectRepository;

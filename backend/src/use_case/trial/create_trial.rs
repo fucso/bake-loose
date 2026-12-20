@@ -1,5 +1,3 @@
-//! create_trial ユースケース
-
 use uuid::Uuid;
 
 use crate::domain::actions::trial::create_trial;
@@ -32,8 +30,7 @@ impl From<RepositoryError> for Error {
     fn from(error: RepositoryError) -> Self {
         match error {
             RepositoryError::Conflict { entity, field } => Error::Conflict { entity, field },
-            // trials が持つ外部キーは project_id のみのため、参照先は必ず Project になる。
-            // エンティティ名で振り分ける余地がないので ProjectNotFound に倒す
+            // trials の外部キーは project_id のみなので参照先は必ず Project
             RepositoryError::NotFound { .. } => Error::ProjectNotFound,
             other => Error::Infrastructure(format!("{:?}", other)),
         }
@@ -41,7 +38,6 @@ impl From<RepositoryError> for Error {
 }
 
 pub async fn execute<U: UnitOfWork>(uow: &mut U, input: Input) -> Result<Trial, Error> {
-    // 1. DB問い合わせが必要な検証（先に行う）
     let project_id = ProjectId(input.project_id);
     match uow
         .project_repository()
@@ -53,7 +49,6 @@ pub async fn execute<U: UnitOfWork>(uow: &mut U, input: Input) -> Result<Trial, 
         Err(e) => return Err(Error::Infrastructure(format!("{:?}", e))),
     }
 
-    // 2. ドメインアクション実行
     let command = create_trial::Command {
         project_id,
         name: input.name,
@@ -61,19 +56,14 @@ pub async fn execute<U: UnitOfWork>(uow: &mut U, input: Input) -> Result<Trial, 
     };
     let trial = create_trial::run(command).map_err(Error::Domain)?;
 
-    // 3. トランザクション開始
     uow.begin()
         .await
         .map_err(|e| Error::Infrastructure(format!("{:?}", e)))?;
 
-    // 4. 永続化（失敗時のロールバックはヘルパー側で行う）
-    // 新規作成した Trial は Step/Parameter を持たないため Trial で十分。
-    // 戻り値も作成直後の Trial（下位レイヤーは元から空）のため return_scope は受け取らない。
-    // 既存の集約を返すユースケースでは return_scope が必須になる点に注意
-    // （.claude/rules/backend/repository.md「write ユースケースの戻り値スコープ」参照）
+    // 新規作成した Trial は下位レイヤーが空なので Trial スコープで足り、return_scope も不要。
+    // 既存の集約を返すユースケースでは return_scope が必須（.claude/rules/backend/repository.md）
     save_trial(uow, &trial, TrialScope::Trial).await?;
 
-    // 5. コミット
     uow.commit()
         .await
         .map_err(|e| Error::Infrastructure(format!("{:?}", e)))?;
@@ -180,8 +170,7 @@ mod tests {
         assert_eq!(uow.commit_count(), 0);
     }
 
-    /// 保存時の外部キー違反（Project が並行して削除された）は
-    /// 内部エラーではなく ProjectNotFound として返す
+    /// 保存時の外部キー違反（Project の並行削除）は ProjectNotFound として返す
     #[tokio::test]
     async fn test_execute_returns_project_not_found_when_save_violates_foreign_key() {
         let mut uow = MockUnitOfWork::default();

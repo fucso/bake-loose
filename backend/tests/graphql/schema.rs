@@ -1,10 +1,3 @@
-//! テスト用スキーマビルダー
-//!
-//! `sqlx::test` マクロから渡される `PgPool` を使用して
-//! テスト用の GraphQL スキーマを構築し、クエリを実行する。
-//!
-//! 既定のユーザーは `user_a()`。他のユーザーとして実行するときは `*_as` を使う。
-
 use async_graphql::Request;
 use bake_loose::domain::models::user::{User, UserId};
 use bake_loose::presentation::graphql::build_schema;
@@ -54,7 +47,6 @@ pub async fn execute_graphql_as(pool: PgPool, user: &User, query: &str) -> serde
     response.data.into_json().unwrap()
 }
 
-/// GraphQL クエリを実行し、エラーを含むレスポンスを返す
 pub async fn execute_graphql_with_errors(pool: PgPool, query: &str) -> async_graphql::Response {
     execute_graphql_with_errors_as(pool, &user_a(), query).await
 }

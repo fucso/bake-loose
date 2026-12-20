@@ -62,24 +62,13 @@ const COMPLETE_STEP_MUTATION = `
 `
 
 type StepActionsProps = {
-  /** 工程が属する Trial の ID */
   trialId: string
-  /** 操作対象の工程 */
   step: Step
-  /** 操作を無効にする（同じ工程のパラメーター操作の送信中など、並走させたくない場合） */
   disabled?: boolean
-  /** 工程の更新・完了に成功したときのハンドラ */
   onChanged: () => void
-  /** 更新・完了の送信中かどうかが変化したときのハンドラ */
   onBusyChange?: (busy: boolean) => void
 }
 
-/**
- * 工程1件に対する記録操作（編集・完了）。
- *
- * 記録中はカードを開いたまま操作できるよう、工程カードの本文内に配置する。
- * 完了済みの工程・完了済み Trial では操作できないため、表示するかどうかは呼び出し元が判断する。
- */
 const StepActions = ({
   trialId,
   step,
@@ -88,8 +77,7 @@ const StepActions = ({
   onBusyChange,
 }: StepActionsProps) => {
   const [isEditing, setIsEditing] = useState(false)
-  // ミューテーションの error は次の実行までクリアされないため、表示用のメッセージは
-  // 自前で保持し、次の操作を始めた時点で破棄する
+  // mutation の error は次の実行まで残るため、表示用メッセージは自前で保持し次の操作開始時に破棄する
   const [updateErrorMessage, setUpdateErrorMessage] = useState<string | null>(null)
   const [completeErrorMessage, setCompleteErrorMessage] = useState<string | null>(null)
 
@@ -121,9 +109,8 @@ const StepActions = ({
 
   const handleSubmit = ({ name, startedAt }: StepFormValues) =>
     singleFlight(async () => {
-      // startedAt の空欄は「未設定に戻す」意図として null を送り、バックエンド側の値をクリアする。
-      // 入力欄は分単位のため、分まで同じ値は変更なしとみなして送らない。
-      // 送ると秒以下を持つ既存の開始日時が、名前だけの編集で :00 秒に丸められてしまう。
+      // 空欄は「未設定に戻す」意図として null を送る。入力欄は分単位のため、分まで同じ値は送らない
+      // （送ると秒以下を持つ既存の開始日時が :00 秒に丸められてしまう）
       const isStartedAtUnchanged =
         startedAt === fromDateTimeLocalValue(toDateTimeLocalValue(step.startedAt))
       const result = await updateStep({

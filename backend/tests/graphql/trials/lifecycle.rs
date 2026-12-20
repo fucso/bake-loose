@@ -75,7 +75,6 @@ async fn test_full_trial_lifecycle(pool: PgPool) {
     let trial_completed = execute_graphql(pool.clone(), &complete_trial_query).await;
     assert_eq!(trial_completed["completeTrial"]["status"], "COMPLETED");
 
-    // trial クエリで最終状態を確認する
     let get_query = format!(
         r#"{{
             trial(id: "{trial_id}") {{
@@ -107,7 +106,6 @@ async fn test_full_trial_lifecycle(pool: PgPool) {
         }])
     );
 
-    // trialsByProject クエリでも取得できることを確認する
     let list_query = format!(r#"{{ trialsByProject(projectId: "{PROJECT_ID}") {{ id status }} }}"#);
     let list = execute_graphql(pool, &list_query).await;
     assert_eq!(
