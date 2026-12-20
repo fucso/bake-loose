@@ -29,6 +29,15 @@ bake-loose は、パン・ピザ作りの試行錯誤（Project → Trial → St
 - コンテナの作業ディレクトリは backend が `/app`、frontend が `/app`。`cd` は不要。
 - コードを変更したら `cargo fmt` を実行する。PR の前やコミットの前に `cargo clippy -- -D warnings` を実行し、警告が無いことを確認する。
 
+## コメント
+
+backend・frontend のコードに書いてよいコメントは次のものだけ。
+
+- 複雑なロジックの要約（途中の値の意味、計算や順序の理由）。
+- テストケース・story の説明（名前で分かるものは除く）。
+- リポジトリ外への依存の挙動（PostgreSQL・crate・ライブラリ・ブラウザ API・時刻の扱いなど）。
+- 規約の参照先（`.claude/rules/` などのパス）。
+
 ## マイグレーション
 
 - `backend/migrations/{タイムスタンプ}_{操作}_{対象}.sql` に置く。
