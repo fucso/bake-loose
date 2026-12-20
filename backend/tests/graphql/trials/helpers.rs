@@ -1,7 +1,3 @@
-//! Step / Parameter 系 mutation テストの共通ヘルパー
-//!
-//! 各 mutation ごとに分割されたテストファイルから共通で参照する。
-
 use sqlx::PgPool;
 
 use crate::graphql::schema::execute_graphql;
@@ -48,10 +44,7 @@ pub async fn add_parameter(
     execute_graphql(pool, &query).await
 }
 
-/// `addStep` で Step を作成し、`addParameter` でパラメーターを2件（text, key_value）付与する
-///
-/// 付与後の状態は `trial` クエリで取得し、追加した Step（`addStep` が返した id）の
-/// JSON をそのまま返す。
+/// Step を作成して Parameter（text, key_value）を2件付与し、`trial` クエリで取得した当該 Step の JSON を返す
 pub async fn add_step_with_parameters(
     pool: PgPool,
     trial_id: &str,

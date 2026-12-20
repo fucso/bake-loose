@@ -8,30 +8,17 @@ import type { Step } from "@/lib/trial"
 import { cn } from "@/lib/utils"
 
 type StepCardProps = {
-  /** 工程が属する Trial の ID */
   trialId: string
-  /** 表示する工程 */
   step: Step
-  /** 記録中の工程（position 順で最初の未完了工程）かどうか */
   isCurrent: boolean
-  /**
-   * 初期表示で展開するかどうか。
-   * 以降の開閉はユーザー操作を優先するため、この値の変化では同期しない。
-   */
+  /** 初期表示のみに使う。以降の開閉はユーザー操作を優先し、この値の変化では同期しない */
   defaultExpanded: boolean
-  /** この工程に記録操作（工程の編集・完了とパラメーターの追加・編集・削除）を行えるかどうか */
   canRecord: boolean
-  /** 記録操作に成功したときのハンドラ */
   onChanged: () => void
-  /** 記録操作の送信中かどうかが変化したときのハンドラ */
   onBusyChange?: (busy: boolean) => void
 }
 
-/**
- * 工程の状態ラベル。
- *
- * Trial のステータス（記録中 / 完了）と一目で区別できるよう、工程側は別の語を使う。
- */
+/** Trial のステータス（記録中 / 完了）と区別できるよう、工程側は別の語を使う */
 const stepStateLabel = (step: Step, isCurrent: boolean): string => {
   if (step.isCompleted) {
     return "完了"
@@ -39,15 +26,6 @@ const stepStateLabel = (step: Step, isCurrent: boolean): string => {
   return isCurrent ? "進行中" : "未着手"
 }
 
-/**
- * 工程1件をカードで表示する。
- *
- * 1画面に全工程が並ぶため、本文（パラメーター）は折りたたみ可能にし、
- * 折りたたみ時もヘッダだけで進捗を把握できるようサマリーを常に表示する。
- *
- * 記録操作は本文内に置く。記録中の工程は常に展開されるため、
- * 記録の焦点となる工程の操作は開いた直後から見える状態になる。
- */
 const StepCard = ({
   trialId,
   step,
@@ -60,10 +38,8 @@ const StepCard = ({
   const [isExpanded, setIsExpanded] = useState(defaultExpanded)
   const contentId = `step-parameters-${step.id}`
 
-  // 工程の操作（編集・完了）とパラメーターの操作（追加・編集・削除）は同じ工程を更新する。
-  // 並走すると「完了済みの工程からパラメーターが消える」等の不整合を招くため、
-  // どれかを送信中の間は工程内の他の記録操作を止める。送信中かどうかは Trial の完了操作を
-  // 止めるために親へもそのまま伝える
+  // 工程の操作とパラメーターの操作は同じ工程を更新し、並走すると不整合を招くため、
+  // どれかの送信中は他の記録操作を止める。Trial の完了操作を止めるため親にも伝える
   const [busyOperations, setBusyOperations] = useState(0)
   const handleBusyChange = useCallback(
     (busy: boolean) => {

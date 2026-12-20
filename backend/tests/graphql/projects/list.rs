@@ -1,7 +1,3 @@
-//! projects クエリのテスト
-//!
-//! プロジェクト一覧取得クエリのリクエストレベルテスト。
-
 use serde_json::json;
 use sqlx::PgPool;
 

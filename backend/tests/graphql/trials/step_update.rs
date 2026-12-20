@@ -1,18 +1,12 @@
-//! `updateStep` mutation のテスト
-
 use serde_json::json;
 use sqlx::PgPool;
 
 use crate::graphql::schema::{execute_graphql, execute_graphql_with_errors};
 use crate::graphql::trials::helpers::{add_step, TRIAL_ID};
 
-/// steps.sql の未完了 Step（Parameter を2件持つ）
 const IN_PROGRESS_STEP_ID: &str = "88888888-8888-8888-8888-888888888888";
 
-/// mutation の戻り値でも、選択された Parameter が DB の実データで返ることを検証する
-///
-/// 書き込みに必要な範囲（`Step`）だけで find すると、DB に Parameter があっても
-/// `parameters: []` が返る退行が起きるため、その回帰テストとして固定する。
+/// 書き込み範囲（`Step`）だけで find すると `parameters: []` が返る退行の回帰テスト
 #[sqlx::test(
     migrations = "./migrations",
     fixtures(
