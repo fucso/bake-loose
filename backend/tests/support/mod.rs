@@ -1,4 +1,4 @@
-//! `firebase_test_key.pem` と公開鍵 `firebase_test_jwks.json` はテスト専用の使い捨て鍵で、本番の鍵とは無関係。
+//! `firebase_test_key.pem` と `firebase_test_jwks.json` はテスト専用の使い捨ての鍵で、本番の鍵とは無関係。
 
 #![allow(dead_code)]
 

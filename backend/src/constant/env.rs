@@ -8,7 +8,6 @@ pub struct Env {
 
     pub firebase_project_id: String,
 
-    /// 真でも、署名なしのトークンを受け入れるのは project ID が `demo-` で始まるときだけ
     pub firebase_auth_emulator: bool,
 }
 

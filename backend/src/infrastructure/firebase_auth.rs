@@ -1,5 +1,5 @@
-//! 本番の Firebase ID トークンは RS256 で署名され、Google が公開する JWKS で検証する。
-//! エミュレーターのトークンは署名なし（`alg: none`）で、project ID が `demo-` で始まるときだけ受け入れる。
+//! 本番のトークンは RS256 署名で、Google が公開する JWKS で検証する。エミュレーターのトークンは
+//! 署名なし（`alg: none`）で、エミュレーター有効かつ project ID が `demo-` で始まるときだけ受け入れる。
 
 use std::collections::HashMap;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
@@ -19,7 +19,7 @@ const DEMO_PROJECT_PREFIX: &str = "demo-";
 
 const KEYS_TTL: Duration = Duration::from_secs(60 * 60);
 
-/// 未知の `kid` を連続して送られても、鍵の取得を連打しない
+/// 未知の `kid` を連続して送られても鍵の取得を連打しないための間隔
 const KEYS_REFETCH_COOLDOWN: Duration = Duration::from_secs(60);
 
 #[derive(Debug, Clone, PartialEq, Eq)]

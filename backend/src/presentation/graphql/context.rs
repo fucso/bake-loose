@@ -7,6 +7,7 @@ use crate::repository::PgUnitOfWork;
 pub trait ContextExt {
     fn create_unit_of_work(&self) -> Result<PgUnitOfWork>;
 
+    /// 認証を通ったリクエストにだけ入っている
     fn current_user(&self) -> Result<&User>;
 }
 
