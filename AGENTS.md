@@ -60,10 +60,14 @@ AGENTS.md・`.claude/rules/`・README に書いてよい内容は次のものだ
 
 ## 結合テスト（integration/）
 
-- `integration/` は compose の `integration` プロファイル（DB・backend・frontend・Playwright のコンテナ）を起動し、画面ごとのシナリオを操作してスクショを撮る。
-- 実行: ホストで `integration/scripts/run.sh`（Docker 前提）。開発サーバーと同時に動かせる。出力は `integration/screenshots/<画面>/<状態>.png`。
-- `RUNS=N integration/scripts/run.sh` で N 回撮影し、全スクショがバイト一致することを確かめる。
-- `run.sh` は DB `bakeloose_integration` を毎回作り直す。開発用 DB には触れない。
-- `@playwright/test`（`integration/package.json`）と `integration/Dockerfile` の Playwright イメージは同じ版に固定している。上げるときは両方を合わせる。
+- `integration/` は専用の `integration/compose.yaml`（DB・backend・frontend・Playwright の runner）で動く。開発用の compose とはプロジェクトも DB も別で、ポートも公開しないため、開発サーバーと同時に動かせる。
+- 実行（Docker 前提）:
+  - 起動: `docker compose -f integration/compose.yaml up -d --build --wait`
+  - 実行: `docker compose -f integration/compose.yaml exec runner scripts/run.sh`
+  - 終了: `docker compose -f integration/compose.yaml down`
+- 出力は `integration/screenshots/<画面>/<状態>.png`。
+- runner だけ別イメージなのは、ブラウザとフォントを Playwright 公式イメージで固定するため。`@playwright/test`（`integration/package.json`）と `integration/Dockerfile` の版は合わせて固定している。上げるときは両方を合わせる。
+- backend のサーバー時刻は libfaketime で固定している。各シナリオは冒頭で `setServerTime(...)` を呼んで初期時刻を決め、時間経過を扱うときは同じ関数で明示的に進める。
+- DB は各シナリオの前に TRUNCATE する。
 - `shot(page, "<画面>/<状態>")` の名前は base と head のスクショを突き合わせる鍵。変えると別のショットとして扱われる。
-- 表示に出る日時は、シードで固定値を渡したものだけを撮る。サーバー時刻（作成日時など）は撮らない。
+- 固定されるのは backend のプロセスの時刻だけ。DB の `created_at` などの既定値（`NOW()`）は固定されないので、撮る画面に出さない。
