@@ -32,15 +32,9 @@ const CREATE_TRIAL_LABEL = "+ 新しい試行"
 const CREATE_FIRST_TRIAL_LABEL = "最初の試行を記録する"
 
 type TrialListSectionProps = {
-  /** 一覧対象のプロジェクトID */
   projectId: string
 }
 
-/**
- * プロジェクト詳細画面に表示する Trial 一覧セクション。
- *
- * 一覧の取得・状態表示と、Trial 作成ボトムシートの開閉を担う。
- */
 const TrialListSection = ({ projectId }: TrialListSectionProps) => {
   const [isCreateSheetOpen, setIsCreateSheetOpen] = useState(false)
   // 0件のときは結果から Trial 型を読み取れないため明示し、Trial の作成で一覧が自動再取得されるようにする

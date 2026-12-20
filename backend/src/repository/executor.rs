@@ -1,17 +1,8 @@
-//! PgExecutor - トランザクションまたは Pool を抽象化する Executor
-//!
-//! リポジトリが pool 直接またはトランザクション内のどちらでも
-//! 同じコードで動作するための抽象化。
-
 use sqlx::postgres::PgRow;
 use sqlx::{FromRow, PgPool, Postgres, Transaction};
 use std::sync::Arc;
 use tokio::sync::Mutex;
 
-/// PostgreSQL の Executor を抽象化した型
-///
-/// `Pool` または `Transaction` のいずれかを保持し、
-/// リポジトリがどちらの場合も同じインターフェースで操作できるようにする。
 #[derive(Clone)]
 pub enum PgExecutor {
     Pool(PgPool),

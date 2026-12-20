@@ -1,5 +1,3 @@
-//! `createTrial` mutation tests
-
 use sqlx::PgPool;
 use uuid::Uuid;
 

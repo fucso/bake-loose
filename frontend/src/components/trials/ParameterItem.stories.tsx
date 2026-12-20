@@ -33,10 +33,8 @@ export default meta
 
 type Story = StoryObj<typeof meta>
 
-/** キーと数量の組 */
 export const KeyValueQuantity: Story = {}
 
-/** キーとテキストの組 */
 export const KeyValueText: Story = {
   args: {
     parameter: {
@@ -51,7 +49,6 @@ export const KeyValueText: Story = {
   },
 }
 
-/** 経過時間 */
 export const Duration: Story = {
   args: {
     parameter: {
@@ -62,7 +59,6 @@ export const Duration: Story = {
   },
 }
 
-/** 時間マーカー */
 export const TimeMarker: Story = {
   args: {
     parameter: {

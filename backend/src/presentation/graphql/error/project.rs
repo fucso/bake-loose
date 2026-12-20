@@ -1,5 +1,3 @@
-//! Project 関連のユースケースエラー -> GraphQL エラー変換
-
 use async_graphql::ErrorExtensions;
 
 use crate::domain::errors::project_error;
@@ -94,7 +92,6 @@ mod tests {
         );
     }
 
-    /// ドメインエラーは variant ごとの変換に委譲される
     #[test]
     fn test_domain_error_delegates_to_variant_conversion() {
         assert_eq!(
@@ -103,7 +100,6 @@ mod tests {
         );
     }
 
-    /// 名前の重複は DUPLICATE_ERROR を返す
     #[test]
     fn test_duplicate_name_still_maps_to_duplicate_error() {
         assert_eq!(
