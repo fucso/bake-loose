@@ -68,6 +68,8 @@ docker compose up --build
 | `VITE_API_URL` | frontend | http://localhost:8080 | Backend API URL |
 | `FIREBASE_PROJECT_ID` | backend | demo-bake-loose | Firebase の project ID（`demo-` 始まりのエミュレーター専用の値） |
 | `FIREBASE_AUTH_EMULATOR_HOST` | backend | firebase-emulator:9099 | コンテナ内から見た Auth エミュレーターの接続先 |
+| `VITE_FIREBASE_API_KEY` | frontend | (未設定) | Firebase の Web API key。エミュレーター使用時は未設定でダミー値 `demo-api-key` を使う |
+| `VITE_FIREBASE_AUTH_DOMAIN` | frontend | (未設定) | Firebase の authDomain。エミュレーター使用時は不要 |
 | `VITE_FIREBASE_PROJECT_ID` | frontend | demo-bake-loose | Firebase の project ID（`demo-` 始まりのエミュレーター専用の値） |
 | `VITE_FIREBASE_AUTH_EMULATOR_HOST` | frontend | localhost:9099 | ブラウザから見た Auth エミュレーターの接続先 |
 
