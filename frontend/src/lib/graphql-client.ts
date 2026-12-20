@@ -18,6 +18,5 @@ export const createGraphqlClient = (getIdToken: GetIdToken) =>
   })
 
 // getIdToken は期限切れ間近のトークンを SDK が自動で更新する
-export const graphqlClient = createGraphqlClient(
-  async () => firebaseAuth.currentUser?.getIdToken(),
-)
+export const createFirebaseGraphqlClient = () =>
+  createGraphqlClient(async () => firebaseAuth.currentUser?.getIdToken())

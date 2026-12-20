@@ -1,4 +1,4 @@
-import { createBrowserRouter, Navigate } from 'react-router-dom'
+import { createBrowserRouter, Navigate, type RouteObject } from 'react-router-dom'
 import RequireAuth from './RequireAuth'
 import LoginPage from '../pages/LoginPage'
 import RootLayout from '../layouts/RootLayout'
@@ -6,7 +6,7 @@ import ProjectsPage from '../pages/ProjectsPage'
 import ProjectDetailPage from '../pages/ProjectDetailPage'
 import TrialDetailPage from '../pages/TrialDetailPage'
 
-export const router = createBrowserRouter([
+export const routes: RouteObject[] = [
   { path: '/login', element: <LoginPage /> },
   {
     element: <RequireAuth />,
@@ -21,6 +21,9 @@ export const router = createBrowserRouter([
           { path: 'projects/:id/trials/:trialId', element: <TrialDetailPage /> },
         ],
       },
+      { path: '*', element: <Navigate to="/projects" replace /> },
     ],
   },
-])
+]
+
+export const router = createBrowserRouter(routes)
