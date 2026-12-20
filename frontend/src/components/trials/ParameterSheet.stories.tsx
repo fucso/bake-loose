@@ -71,7 +71,6 @@ export const EditQuantity: Story = {
   },
 }
 
-/** 経過時間の編集 */
 export const EditDuration: Story = {
   args: {
     parameter: durationParameter,
@@ -85,7 +84,6 @@ export const EditTimeMarker: Story = {
   },
 }
 
-/** 自由記述の編集 */
 export const EditText: Story = {
   args: {
     parameter: textParameter,

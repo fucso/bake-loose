@@ -5,11 +5,8 @@ import type { ReactNode } from "react"
 import { cn } from "@/lib/utils"
 
 type EmptyStateProps = {
-  /** データが0件であることを示すメッセージ */
   message: string
-  /** 表示するアイコン（デフォルト: Inbox） */
   icon?: LucideIcon
-  /** メッセージの下に表示する補助アクション（例: 作成ボタン） */
   action?: ReactNode
   className?: string
 }
