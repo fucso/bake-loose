@@ -3,16 +3,24 @@ import RootLayout from '../layouts/RootLayout'
 import ProjectsPage from '../pages/ProjectsPage'
 import ProjectDetailPage from '../pages/ProjectDetailPage'
 import TrialDetailPage from '../pages/TrialDetailPage'
+import LoginPage from '../pages/LoginPage'
+import RequireAuth from './RequireAuth'
 
 export const router = createBrowserRouter([
+  { path: '/login', element: <LoginPage /> },
   {
-    path: '/',
-    element: <RootLayout />,
+    element: <RequireAuth />,
     children: [
-      { index: true, element: <Navigate to="/projects" replace /> },
-      { path: 'projects', element: <ProjectsPage /> },
-      { path: 'projects/:id', element: <ProjectDetailPage /> },
-      { path: 'projects/:id/trials/:trialId', element: <TrialDetailPage /> },
+      {
+        path: '/',
+        element: <RootLayout />,
+        children: [
+          { index: true, element: <Navigate to="/projects" replace /> },
+          { path: 'projects', element: <ProjectsPage /> },
+          { path: 'projects/:id', element: <ProjectDetailPage /> },
+          { path: 'projects/:id/trials/:trialId', element: <TrialDetailPage /> },
+        ],
+      },
     ],
   },
 ])
