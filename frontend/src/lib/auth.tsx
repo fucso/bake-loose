@@ -39,7 +39,6 @@ export const AuthProvider = ({ auth, children }: { auth: Auth; children: ReactNo
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
 }
 
-/** テストと Storybook が状態を固定して差し込むための Provider */
 export const StaticAuthProvider = ({
   value,
   children,

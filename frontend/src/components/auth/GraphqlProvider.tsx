@@ -1,8 +1,18 @@
-import { useMemo, type ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { Provider, type Client } from 'urql'
 import { useAuth } from '@/lib/auth'
 
-/** ログイン状態が変わるたびにクライアントを作り直し、前のユーザーのキャッシュを持ち越さない */
+const ClientScope = ({
+  createClient,
+  children,
+}: {
+  createClient: () => Client
+  children: ReactNode
+}) => {
+  const [client] = useState(createClient)
+  return <Provider value={client}>{children}</Provider>
+}
+
 const GraphqlProvider = ({
   createClient,
   children,
@@ -11,8 +21,11 @@ const GraphqlProvider = ({
   children: ReactNode
 }) => {
   const { state } = useAuth()
-  const client = useMemo(createClient, [createClient, state])
-  return <Provider value={client}>{children}</Provider>
+  return (
+    <ClientScope key={state} createClient={createClient}>
+      {children}
+    </ClientScope>
+  )
 }
 
 export default GraphqlProvider

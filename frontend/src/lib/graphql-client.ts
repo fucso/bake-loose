@@ -7,7 +7,6 @@ type CreateGraphqlClientOptions = {
   fetch?: typeof fetch
 }
 
-/** `getIdToken` がトークンを返すとき、すべてのリクエストに `Authorization: Bearer` を付ける */
 export const createGraphqlClient = ({
   url,
   getIdToken,
