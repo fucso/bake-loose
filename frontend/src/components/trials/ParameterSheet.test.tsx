@@ -1,9 +1,10 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { Client, Provider } from 'urql'
-import { describe, expect, it, vi } from 'vitest'
+import { Client, Provider, fetchExchange } from 'urql'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { never } from 'wonka'
 
 import { ParameterSheet } from './ParameterSheet'
+import { createFetchWithTimeout, GRAPHQL_TIMEOUT_MS } from '@/lib/graphql-client'
 import {
   createMockClient,
   createRecordingClient,
@@ -57,6 +58,10 @@ const save = () => {
 }
 
 describe('ParameterSheet', () => {
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
   describe('追加', () => {
     it('初期表示は項目と値のフォームで、種別を選ぶとフォームが切り替わる', () => {
       renderSheet(createMockClient({}))
@@ -242,6 +247,33 @@ describe('ParameterSheet', () => {
       fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' })
 
       expect(onOpenChange).not.toHaveBeenCalled()
+    })
+
+    it('応答が無いまま15秒経つと送信中が解除され、エラーが表示されて閉じられる', async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true })
+      const hangingFetch: typeof fetch = (_input, init) =>
+        new Promise<Response>((_resolve, reject) => {
+          init?.signal?.addEventListener('abort', () =>
+            reject(new DOMException('aborted', 'AbortError')),
+          )
+        })
+      const client = new Client({
+        url: 'http://mock.test/graphql',
+        exchanges: [fetchExchange],
+        fetch: createFetchWithTimeout(GRAPHQL_TIMEOUT_MS, hangingFetch),
+      })
+      const { onOpenChange } = renderSheet(client)
+
+      fillValidQuantity()
+      save()
+      await waitFor(() => expect(screen.getByRole('button', { name: '保存' })).toBeDisabled())
+
+      await vi.advanceTimersByTimeAsync(GRAPHQL_TIMEOUT_MS)
+
+      expect(await screen.findByText('パラメーターの追加に失敗しました')).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: '保存' })).toBeEnabled()
+      fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' })
+      expect(onOpenChange).toHaveBeenCalledWith(false)
     })
 
     it('保存中は種別を切り替えられない', async () => {
