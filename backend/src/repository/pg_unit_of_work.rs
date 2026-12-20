@@ -1,7 +1,3 @@
-//! PgUnitOfWork 実装
-//!
-//! UnitOfWork トレイトの PostgreSQL 実装。
-
 use async_trait::async_trait;
 use sqlx::{PgPool, Postgres, Transaction};
 use std::sync::Arc;
@@ -14,12 +10,7 @@ use super::executor::PgExecutor;
 use super::project_repo::PgProjectRepository;
 use super::trial_repo::PgTrialRepository;
 
-/// PostgreSQL 用の UnitOfWork 実装
-///
-/// トランザクションの状態を管理し、リポジトリを提供する。
-///
-/// - `begin()` を呼ぶとトランザクションが開始され、以降の操作はトランザクション内で実行される
-/// - `begin()` を呼ばない場合は pool を直接使用する（読み取り専用向け）
+/// `begin()` を呼ばない場合は pool を直接使用する（読み取り専用向け）
 pub struct PgUnitOfWork {
     pool: PgPool,
     tx: Option<Arc<Mutex<Transaction<'static, Postgres>>>>,

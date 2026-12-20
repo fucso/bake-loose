@@ -1,17 +1,13 @@
-//! GraphQL エラーの生成
-
 use crate::presentation::graphql::error::common::GraphQLError;
 
 fn graphql_error(status: &str, message: impl Into<String>) -> GraphQLError {
     GraphQLError::new(message, status)
 }
 
-/// 入力値がドメインのルールを満たさないことを表す VALIDATION_ERROR
 pub fn validation_error(message: impl Into<String>) -> GraphQLError {
     graphql_error("VALIDATION_ERROR", message)
 }
 
-/// 「指定された{resource}が見つかりません」形式の NOT_FOUND
 pub fn not_found(resource: &str) -> GraphQLError {
     graphql_error(
         "NOT_FOUND",

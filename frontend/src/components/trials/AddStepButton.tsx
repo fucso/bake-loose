@@ -37,24 +37,14 @@ const ADD_STEP_MUTATION = `
 `
 
 type AddStepButtonProps = {
-  /** 工程を追加する対象の Trial ID */
   trialId: string
-  /** 工程の追加に成功したときのハンドラ */
   onAdded: () => void
-  /** 追加の送信中かどうかが変化したときのハンドラ */
   onBusyChange?: (busy: boolean) => void
 }
 
-/**
- * タイムライン末尾に置く工程の追加操作。
- *
- * 追加された工程は position の末尾に積まれるため、成功時は再取得に任せて
- * タイムラインの末尾へ反映する（このコンポーネントは表示順を持たない）。
- */
 const AddStepButton = ({ trialId, onAdded, onBusyChange }: AddStepButtonProps) => {
   const [isOpen, setIsOpen] = useState(false)
-  // ミューテーションの error は次の実行までクリアされないため、表示用のメッセージは
-  // 自前で保持する。開き直したときに前回の失敗を持ち越さないようにするため。
+  // mutation の error は次の実行まで残るため、開き直したときに前回の失敗を持ち越さないよう自前で保持する
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
   const [{ fetching }, addStep] = useMutation<AddStepData, AddStepVariables>(ADD_STEP_MUTATION)
   const singleFlight = useSingleFlight()
@@ -81,7 +71,6 @@ const AddStepButton = ({ trialId, onAdded, onBusyChange }: AddStepButtonProps) =
 
   return (
     <>
-      {/* 追加操作であることが一目で分かるよう、既存の新規作成ボタンと同じく先頭に + を置く */}
       <Button variant="outline" size="sm" onClick={() => handleOpenChange(true)}>
         + 工程を追加
       </Button>
