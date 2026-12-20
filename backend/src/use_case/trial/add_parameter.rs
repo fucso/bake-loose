@@ -1,8 +1,3 @@
-//! add_parameter ユースケース
-//!
-//! trial_id で Trial を取得し、Step にパラメーターを追加する
-//! add_parameter ドメインアクションを適用・保存する。
-
 use uuid::Uuid;
 
 use crate::domain::actions::trial::add_parameter;
@@ -28,15 +23,13 @@ impl From<RepositoryError> for Error {
     fn from(error: RepositoryError) -> Self {
         match error {
             RepositoryError::Conflict { entity, field } => Error::Conflict { entity, field },
-            // 参照先が Trial とは限らない（例: parameters_step_id_fkey なら Step）ため、
-            // エンティティ名を捨てずに presentation 層へ引き渡す
+            // 参照先は Trial とは限らない（例: parameters_step_id_fkey なら Step）ため entity を保持する
             RepositoryError::NotFound { entity, .. } => Error::ReferenceNotFound { entity },
             other => Error::Infrastructure(format!("{:?}", other)),
         }
     }
 }
 
-/// ParameterContent は元々オブジェクト形式の値であるため、無理にフラット化しない。
 pub struct Input {
     pub trial_id: Uuid,
     pub step_id: Uuid,
@@ -44,9 +37,7 @@ pub struct Input {
 }
 
 pub async fn execute<U: UnitOfWork>(uow: &mut U, input: Input) -> Result<Trial, Error> {
-    // 1. Trial取得
-    // Parameter を操作するため Parameter が必要
-    // （他 Step の Parameter が未取得だと save の差分削除で消失する）
+    // 他 Step の Parameter が未取得だと save の差分削除で消えるため Parameter まで取得する
     let trial_id = TrialId(input.trial_id);
     let trial = match uow
         .trial_repository()
@@ -58,7 +49,6 @@ pub async fn execute<U: UnitOfWork>(uow: &mut U, input: Input) -> Result<Trial, 
         Err(e) => return Err(Error::Infrastructure(format!("{:?}", e))),
     };
 
-    // 2. ドメインアクション実行
     let trial = add_parameter::run(
         trial,
         add_parameter::Command {
@@ -68,15 +58,12 @@ pub async fn execute<U: UnitOfWork>(uow: &mut U, input: Input) -> Result<Trial, 
     )
     .map_err(Error::Domain)?;
 
-    // 3. トランザクション開始
     uow.begin()
         .await
         .map_err(|e| Error::Infrastructure(format!("{:?}", e)))?;
 
-    // 4. 永続化（失敗時のロールバックはヘルパー側で行う）
     save_trial(uow, &trial, TrialScope::Parameter).await?;
 
-    // 5. コミット
     uow.commit()
         .await
         .map_err(|e| Error::Infrastructure(format!("{:?}", e)))?;

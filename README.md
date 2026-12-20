@@ -26,7 +26,6 @@ bake-loose は、パン・ピザといった複雑な調理における技術習
 | Frontend | Vite + React / TypeScript |
 | Backend | Rust (Axum) + GraphQL (Async-GraphQL) |
 | Database | PostgreSQL |
-| Auth (開発用) | Firebase Authentication Emulator |
 | Infrastructure | Docker Compose |
 
 ## 環境構築手順

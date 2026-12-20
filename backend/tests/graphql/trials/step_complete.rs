@@ -1,12 +1,9 @@
-//! `completeStep` mutation のテスト
-
 use serde_json::json;
 use sqlx::PgPool;
 
 use crate::graphql::schema::{execute_graphql, execute_graphql_with_errors};
 use crate::graphql::trials::helpers::{add_step, TRIAL_ID};
 
-/// steps.sql の未完了 Step（Parameter を2件持つ）
 const IN_PROGRESS_STEP_ID: &str = "88888888-8888-8888-8888-888888888888";
 
 /// `updateStep` と同様、書き込み範囲（`Step`）だけで find すると

@@ -228,7 +228,6 @@ describe('StepActions', () => {
     fireEvent.click(screen.getByRole('button', { name: '工程を完了にする' }))
     expect(await screen.findByText('既に完了している工程です')).toBeInTheDocument()
 
-    // 再試行時は成功レスポンスを返すよう差し替える
     responses.CompleteStep = {
       completeStep: { id: 'step-1', isCompleted: true, completedAt: '2026-01-01T09:30:00+09:00' },
     }

@@ -1,12 +1,5 @@
-//! sqlx エラー -> RepositoryError 変換
-//!
-//! sqlx のエラーを一律 `RepositoryError::Internal` に畳むと、ユーザー操作で到達し得る
-//! 制約違反（同一 Trial への並行 addStep による position の重複など）まで
-//! 内部エラーとして扱われてしまう。
-//! SQLSTATE を見て、呼び出し側が意味を判断できるエラーへ振り分ける。
-//!
 //! 制約名からエンティティ名・フィールド名を復元する処理は、
-//! プロジェクトのスキーマ命名規約（`super::naming_conventions`）に依存する。
+//! スキーマ命名規約（`super::naming_conventions`）に依存する。
 
 use crate::ports::error::RepositoryError;
 use crate::repository::naming_conventions::{
@@ -14,20 +7,13 @@ use crate::repository::naming_conventions::{
     FOREIGN_KEY_COLUMN_SUFFIX, FOREIGN_KEY_SUFFIX, PRIMARY_KEY_SUFFIX,
 };
 
-/// 一意制約違反の SQLSTATE
 const UNIQUE_VIOLATION: &str = "23505";
 
-/// 外部キー制約違反の SQLSTATE
 const FOREIGN_KEY_VIOLATION: &str = "23503";
 
-/// 制約名から情報を取り出せなかった場合のプレースホルダー
 const UNKNOWN: &str = "unknown";
 
-/// sqlx のエラーを `RepositoryError` に変換する
-///
-/// `entity` には問い合わせ対象のエンティティ名（"trial" / "step" / "parameter" / "project"）を渡す。
-/// 制約名の接頭辞除去にも利用するため、命名規約どおり複数形のテーブル名ではなく
-/// 単数形のエンティティ名を渡すこと（`super::naming_conventions` を参照）。
+/// `entity` は制約名の接頭辞除去にも使うため、複数形のテーブル名ではなく単数形で渡す
 pub fn map_sqlx_error(error: sqlx::Error, entity: &str) -> RepositoryError {
     let sqlx::Error::Database(db_error) = &error else {
         return RepositoryError::Internal {
@@ -36,13 +22,10 @@ pub fn map_sqlx_error(error: sqlx::Error, entity: &str) -> RepositoryError {
     };
 
     match db_error.code().as_deref() {
-        // 一意制約違反はユーザー操作の競合であり内部エラーではない
         Some(UNIQUE_VIOLATION) => RepositoryError::Conflict {
             entity: entity.to_string(),
             field: conflict_field(db_error.constraint(), entity),
         },
-        // 外部キー違反は「参照先が無い」か「まだ参照されている」のどちらかで、
-        // 制約名と呼び出し元のエンティティから向きを判別する
         Some(FOREIGN_KEY_VIOLATION) => foreign_key_violation(db_error.constraint(), entity),
         _ => RepositoryError::Internal {
             message: error.to_string(),
@@ -50,26 +33,18 @@ pub fn map_sqlx_error(error: sqlx::Error, entity: &str) -> RepositoryError {
     }
 }
 
-/// 一意制約名から違反したフィールド名を導く
-///
-/// 例: `steps_trial_id_position_key` (entity: step) -> `trial_id_position`
-///     `projects_name_idx` (entity: project) -> `name`
-///     `projects_pkey` -> `id`
-///
-/// 既知のパターンに当てはまらない場合は制約名をそのまま返す。
+/// 例: `steps_trial_id_position_key` (entity: step) -> `trial_id_position`、`projects_pkey` -> `id`
 fn conflict_field(constraint: Option<&str>, entity: &str) -> String {
     let Some(constraint) = constraint else {
         return UNKNOWN.to_string();
     };
 
-    // 主キー制約名はカラム名を含まないため id とみなす
     if constraint.ends_with(PRIMARY_KEY_SUFFIX) {
         return "id".to_string();
     }
 
     let field = strip_table_prefix(constraint, entity);
-    // 一意制約（`_key`）と一意インデックス（`_idx`）の接尾辞は、どちらか一方だけを取り除く。
-    // 続けて取り除くと `sort_idx` のように `_idx` で終わる列名まで削ってしまう
+    // `_key` と `_idx` はどちらか一方だけ取り除く（両方だと `sort_idx` のような列名まで削る）
     let without_unique = strip_unique_suffix(field);
     let field = if without_unique.len() < field.len() {
         without_unique
@@ -84,23 +59,14 @@ fn conflict_field(constraint: Option<&str>, entity: &str) -> String {
     }
 }
 
-/// 外部キー制約違反を、制約の向きに応じたエラーへ振り分ける
-///
-/// PostgreSQL の 23503 は次の 2 方向のどちらでも上がる。
-///
-/// - **参照する側** の INSERT/UPDATE: 参照先の行が存在しない
-///   → `NotFound`（例: `trials_project_id_fkey` を entity `trial` で踏む）
-/// - **参照される側** の DELETE/UPDATE: まだ他の行から参照されている
-///   → `StillReferenced`（例: `trials_project_id_fkey` を entity `project` で踏む。
-///   `trials.project_id` は `ON DELETE RESTRICT` のため `DELETE FROM projects` で発生する）
-///
-/// 命名規約（`super::naming_conventions`）により制約名は参照する側のテーブル名（複数形）で
-/// 始まる（`trials_...`）ため、呼び出し元のテーブル接頭辞と一致するかどうかで向きを判別する。
-/// 制約名が取得できない場合は向きを判別できないため、従来どおり `NotFound` に倒す。
+/// 23503 は参照する側の INSERT/UPDATE（参照先なし -> `NotFound`）と
+/// 参照される側の DELETE/UPDATE（まだ参照されている -> `StillReferenced`）の両方で上がる。
+/// 制約名は参照する側のテーブル名で始まるため、entity の接頭辞との一致で向きを判別する。
+/// 制約名が取れない場合は向きを判別できないので `NotFound` に倒す。
 fn foreign_key_violation(constraint: Option<&str>, entity: &str) -> RepositoryError {
     let not_found = |referenced: &str| RepositoryError::NotFound {
         entity: referenced.to_string(),
-        // 欠落している行の値は構造化された形で取得できないため特定しない
+        // PostgreSQL のエラーは欠落している行の値を構造化された形で返さないため特定しない
         id: UNKNOWN.to_string(),
     };
 
@@ -112,8 +78,7 @@ fn foreign_key_violation(constraint: Option<&str>, entity: &str) -> RepositoryEr
         return not_found(entity);
     };
 
-    // 制約名が呼び出し元のテーブル接頭辞で始まらない = 自分が「参照される側」
-    // どの制約に阻まれたかを呼び出し側が追えるよう、制約名をそのまま渡す
+    // 接頭辞が一致しない = 自分が参照される側
     let Some(name) = strip_table_prefix_opt(name, entity) else {
         return RepositoryError::StillReferenced {
             entity: entity.to_string(),
@@ -138,9 +103,7 @@ mod tests {
     use std::error::Error as StdError;
     use std::fmt;
 
-    /// テスト用の `DatabaseError` 実装
-    ///
-    /// 実際に PostgreSQL へ接続せず、SQLSTATE と制約名の組み合わせを検証するために使用する。
+    /// PostgreSQL へ接続せず SQLSTATE と制約名の組み合わせだけを検証するための実装
     #[derive(Debug)]
     struct FakeDatabaseError {
         code: String,
@@ -300,9 +263,7 @@ mod tests {
         );
     }
 
-    /// 参照される側（projects）の操作で 23503 が上がった場合は
-    /// 「まだ参照されている」ことを意味するため、NotFound でも Conflict でもなく
-    /// StillReferenced になる（リトライしても解消しない）
+    /// 参照される側の 23503 は NotFound でも Conflict でもなく StillReferenced になる（リトライしても解消しない）
     #[test]
     fn test_foreign_key_violation_from_referenced_side_maps_to_still_referenced() {
         let error = db_error(FOREIGN_KEY_VIOLATION, Some("trials_project_id_fkey"));
@@ -316,10 +277,7 @@ mod tests {
         );
     }
 
-    /// 向きの判定は制約名とエンティティの組み合わせだけで決まる
-    ///
-    /// 同じ `steps_trial_id_fkey` でも、entity が `step`（参照する側）なら NotFound、
-    /// `trial`（参照される側）なら StillReferenced になる。
+    /// 同じ `steps_trial_id_fkey` でも entity が `step` なら NotFound、`trial` なら StillReferenced
     #[test]
     fn test_foreign_key_violation_direction_depends_on_calling_entity() {
         let from_referencing_side = db_error(FOREIGN_KEY_VIOLATION, Some("steps_trial_id_fkey"));
@@ -341,13 +299,8 @@ mod tests {
         );
     }
 
-    /// テーブル接頭辞の判定は複数形のみを対象とする
-    ///
-    /// 命名規約によりテーブル名は常に複数形のため、単数形（`step_`）には一致させない。
-    /// 仮に単数形にも一致させると、別テーブル `step_notes` の制約名
-    /// `step_notes_step_id_fkey` をエンティティ `step` で踏んだときに
-    /// 誤ったエンティティ名（`notes_step`）の NotFound を返してしまう。
-    /// ここでは規約どおり「参照される側」と判定され StillReferenced になる。
+    /// 単数形の接頭辞には一致させない。`step_notes_step_id_fkey` を entity `step` で踏んでも
+    /// `notes_step` の NotFound ではなく StillReferenced になる
     #[test]
     fn test_foreign_key_violation_does_not_match_singular_table_prefix() {
         let error = db_error(FOREIGN_KEY_VIOLATION, Some("step_notes_step_id_fkey"));

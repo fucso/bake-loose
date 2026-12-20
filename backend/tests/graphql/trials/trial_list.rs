@@ -1,5 +1,3 @@
-//! `trialsByProject` クエリのテスト
-
 use serde_json::json;
 use sqlx::PgPool;
 

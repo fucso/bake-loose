@@ -16,10 +16,7 @@ const CREATE_TRIAL_SUCCESS: MockQueryResponses = {
   CreateTrial: { createTrial: { id: 'trial-1' } },
 }
 
-/**
- * 実際に送信された variables を記録しつつ、モックレスポンスを返す Client を生成する。
- * mutation に渡す input の組み立て（空入力を null に変換する等）を検証するために使用する。
- */
+/** 送信された variables を記録しつつ、モックレスポンスを返す Client */
 const createRecordingClient = (responses: MockQueryResponses, recorded: unknown[]) => {
   const recordExchange: Exchange =
     ({ forward }) =>
@@ -40,10 +37,7 @@ const createRecordingClient = (responses: MockQueryResponses, recorded: unknown[
   })
 }
 
-/**
- * fail() を呼ぶまでレスポンスを保留し、呼ばれた時点で GraphQL エラーを返す Client を生成する。
- * mutation の送信中に行われたユーザー操作を検証するために使用する。
- */
+/** fail() を呼ぶまでレスポンスを保留し、呼ばれたら GraphQL エラーを返す Client（送信中の操作の検証用） */
 const createPendingFailureClient = (message: string) => {
   let fail!: () => void
   const released = new Promise<void>((resolve) => {
