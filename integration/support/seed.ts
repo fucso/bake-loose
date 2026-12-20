@@ -18,7 +18,7 @@ export const createProject = async (request: APIRequestContext, name: string) =>
     )
   ).createProject.id
 
-export const createTrial = async (request: APIRequestContext, projectId: string, input: { name?: string } = {}) =>
+export const createTrial = async (request: APIRequestContext, projectId: string, input: { name?: string }) =>
   (
     await gql<{ createTrial: { id: string } }>(
       request,
@@ -27,9 +27,5 @@ export const createTrial = async (request: APIRequestContext, projectId: string,
     )
   ).createTrial.id
 
-// 完了日時は固定値で渡す。サーバー時刻に依存する表示を撮影に持ち込まないため
-export const completeTrial = (request: APIRequestContext, trialId: string, completedAt: string) =>
-  gql(request, `mutation($id: ID!, $at: DateTime) { completeTrial(id: $id, completedAt: $at) { id } }`, {
-    id: trialId,
-    at: completedAt,
-  })
+export const completeTrial = (request: APIRequestContext, trialId: string) =>
+  gql(request, `mutation($id: ID!) { completeTrial(id: $id) { id } }`, { id: trialId })

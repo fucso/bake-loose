@@ -13,10 +13,6 @@ concurrency:
   group: integration-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
-env:
-  # base と head の撮影で compose のプロジェクトを共有し、ビルドキャッシュのボリュームと db を使い回す
-  COMPOSE_PROJECT_NAME: bake-loose-integration
-
 jobs:
   screenshots:
     name: Screenshots
@@ -38,7 +34,7 @@ jobs:
         with:
           node-version: "22"
 
-      # 撮影は Docker（integration/scripts/run.sh）で行う。ここで入れるのは比較スクリプト用
+      # 撮影は Docker（integration/compose.yaml）で行う。ここで入れるのは比較スクリプト用
       - name: Install integration dependencies
         working-directory: integration
         run: pnpm install --frozen-lockfile
@@ -49,7 +45,7 @@ jobs:
         run: |
           playwright_version="$(jq -r '.devDependencies["@playwright/test"]' integration/package.json)"
           image="${ImageOS:-unknown}-${ImageVersion:-unknown}"
-          scripts_hash="${{ hashFiles('integration/scripts/run.sh', 'integration/Dockerfile', 'integration/playwright.config.ts', 'integration/support/**', 'compose.yaml', '.github/workflows/integration.yml') }}"
+          scripts_hash="${{ hashFiles('integration/scripts/run.sh', 'integration/Dockerfile', 'integration/playwright.config.ts', 'integration/support/**', 'integration/compose.yaml', '.github/workflows/integration.yml') }}"
           echo "key=${image}-pw${playwright_version}-${scripts_hash:0:12}" | tee -a "$GITHUB_OUTPUT"
 
       - name: Resolve base revision
@@ -72,7 +68,9 @@ jobs:
 
       - name: Capture head screenshots
         run: |
-          integration/scripts/run.sh
+          docker compose -f integration/compose.yaml up -d --build --wait
+          docker compose -f integration/compose.yaml exec -T runner scripts/run.sh
+          docker compose -f integration/compose.yaml down
           rm -rf "$RUNNER_TEMP/head-shots"
           cp -r integration/screenshots "$RUNNER_TEMP/head-shots"
 
@@ -90,8 +88,11 @@ jobs:
           echo "base のショットが保存されていないため、merge-base ${{ steps.base.outputs.sha }} を撮影する"
           git worktree add "$RUNNER_TEMP/base-src" "${{ steps.base.outputs.sha }}"
           mkdir -p "$RUNNER_TEMP/base-shots"
-          if [[ -d "$RUNNER_TEMP/base-src/integration/scenarios" ]]; then
-            "$RUNNER_TEMP/base-src/integration/scripts/run.sh"
+          if [[ -f "$RUNNER_TEMP/base-src/integration/compose.yaml" ]]; then
+            compose=(docker compose -f "$RUNNER_TEMP/base-src/integration/compose.yaml")
+            "${compose[@]}" up -d --build --wait
+            "${compose[@]}" exec -T runner scripts/run.sh
+            "${compose[@]}" down
             cp -r "$RUNNER_TEMP/base-src/integration/screenshots/." "$RUNNER_TEMP/base-shots/"
           else
             echo "merge-base に integration/ が無いため、base のショットは空にする"
@@ -100,7 +101,7 @@ jobs:
       - name: Report base capture failure
         if: steps.base-capture.outcome == 'failure'
         run: |
-          echo "::warning title=base のスクショを撮影できませんでした::merge-base ${{ steps.base.outputs.sha }} の integration/scripts/run.sh が失敗したため、差分の比較を飛ばしました"
+          echo "::warning title=base のスクショを撮影できませんでした::merge-base ${{ steps.base.outputs.sha }} の撮影が失敗したため、差分の比較を飛ばしました"
           echo "## スクショ差分" >> "$GITHUB_STEP_SUMMARY"
           echo "merge-base の撮影に失敗したため、比較を飛ばした。" >> "$GITHUB_STEP_SUMMARY"
 
