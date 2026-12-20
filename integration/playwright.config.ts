@@ -1,6 +1,5 @@
 import { defineConfig } from "@playwright/test"
 
-// PWA はモバイルファーストのため、スマートフォン相当の幅で撮る
 const viewport = { width: 390, height: 844 }
 
 export default defineConfig({

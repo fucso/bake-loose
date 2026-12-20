@@ -1,9 +1,6 @@
 #!/usr/bin/env bash
-# バックエンド込みの結合シナリオを実行し、固定名のスクショを integration/screenshots/ に出力する。
-# PostgreSQL・cargo・pnpm・Chromium（Playwright）を直接使う。Docker は使わない。
-# 使い方: integration/scripts/run.sh
-# 環境変数:
-#   RUNS=N   N 回撮影して全スクショを比較する（既定 1）。出力は screenshots/run-1 ... run-N
+# 結合シナリオを実行し、スクショを integration/screenshots/ に出力する。
+# RUNS=N で N 回撮影し、screenshots/run-1 ... run-N の全スクショを比較する。
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
