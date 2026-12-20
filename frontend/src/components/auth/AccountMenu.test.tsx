@@ -43,4 +43,29 @@ describe('AccountMenu', () => {
     })
     expect(calls.signOut).toBe(1)
   })
+
+  it('ログアウトに失敗したらエラーを表示し、/login には移らない', async () => {
+    const { auth } = createMockAuth({ signedIn: true })
+    auth.signOut = async () => {
+      throw new Error('auth/network-request-failed')
+    }
+    render(
+      <AuthProvider auth={auth}>
+        <MemoryRouter initialEntries={['/projects']}>
+          <Routes>
+            <Route path="/projects" element={<AccountMenu />} />
+            <Route path="/login" element={<p>ログイン画面</p>} />
+          </Routes>
+        </MemoryRouter>
+      </AuthProvider>,
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: 'アカウント' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: 'ログアウト' }))
+
+    await waitFor(() => {
+      expect(screen.getByRole('alert')).toHaveTextContent('ログアウトに失敗しました')
+    })
+    expect(screen.queryByText('ログイン画面')).not.toBeInTheDocument()
+  })
 })

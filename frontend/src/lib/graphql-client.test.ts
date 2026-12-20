@@ -45,3 +45,13 @@ describe('createGraphqlClient', () => {
     expect(headers.has('Authorization')).toBe(false)
   })
 })
+
+describe('トークン取得に失敗したとき', () => {
+  it('クエリを保留のままにせず、トークンなしで送る', async () => {
+    const headers = await requestHeaders(async () => {
+      throw new Error('auth/network-request-failed')
+    })
+
+    expect(headers.has('Authorization')).toBe(false)
+  })
+})
