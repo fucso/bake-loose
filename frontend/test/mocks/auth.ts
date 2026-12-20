@@ -1,6 +1,5 @@
 import type { AuthClient, AuthUser } from '../../src/lib/auth'
 
-// サインイン状態の初期値を指定できる、メモリ上だけで動く AuthClient
 export const createFakeAuthClient = (initialUser: AuthUser | null = null) => {
   let user = initialUser
   const listeners = new Set<(user: AuthUser | null) => void>()
