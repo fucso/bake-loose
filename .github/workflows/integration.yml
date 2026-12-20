@@ -1,0 +1,156 @@
+name: Integration
+
+on:
+  pull_request:
+    types: [opened, synchronize]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: integration-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  CARGO_TERM_COLOR: always
+  # base と head のビルドで target を共有し、2 回目以降のビルドを増分にする
+  CARGO_TARGET_DIR: ${{ github.workspace }}/../cargo-target
+  PG_ADMIN_URL: postgres://bakeloose:bakeloose@localhost:5432/postgres
+
+jobs:
+  screenshots:
+    name: Screenshots
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: bakeloose
+          POSTGRES_PASSWORD: bakeloose
+          POSTGRES_DB: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U bakeloose -d postgres"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: "10"
+
+      - name: Install Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: "1.92"
+
+      - name: Cache cargo
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry/index/
+            ~/.cargo/registry/cache/
+            ~/.cargo/git/db/
+            ${{ env.CARGO_TARGET_DIR }}
+          key: ${{ runner.os }}-integration-cargo-${{ hashFiles('backend/Cargo.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-integration-cargo-
+
+      - name: Install integration dependencies
+        working-directory: integration
+        run: pnpm install --frozen-lockfile
+
+      - name: Install Chromium
+        working-directory: integration
+        run: pnpm exec playwright install --with-deps chromium
+
+      # 撮影環境のバージョン。これが変わったら base を撮り直す
+      - name: Resolve capture environment
+        id: env
+        run: |
+          playwright_version="$(jq -r '.devDependencies["@playwright/test"]' integration/package.json)"
+          image="${ImageOS:-unknown}-${ImageVersion:-unknown}"
+          scripts_hash="${{ hashFiles('integration/scripts/run.sh', 'integration/playwright.config.ts', 'integration/support/**', '.github/workflows/integration.yml') }}"
+          echo "key=${image}-pw${playwright_version}-${scripts_hash:0:12}" | tee -a "$GITHUB_OUTPUT"
+
+      - name: Resolve base revision
+        id: base
+        run: |
+          if [[ "${{ github.event_name }}" == "pull_request" ]]; then
+            sha="$(git merge-base "${{ github.event.pull_request.base.sha }}" "${{ github.event.pull_request.head.sha }}")"
+          else
+            sha="${{ github.sha }}"
+          fi
+          echo "sha=$sha" | tee -a "$GITHUB_OUTPUT"
+
+      # PR では merge-base の、main への push ではその SHA のショットを保存・再利用する
+      - name: Restore base screenshots
+        id: base-cache
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/base-shots
+          key: shots-${{ steps.base.outputs.sha }}-${{ steps.env.outputs.key }}
+
+      - name: Capture head screenshots
+        run: |
+          integration/scripts/run.sh
+          rm -rf "$RUNNER_TEMP/head-shots"
+          cp -r integration/screenshots "$RUNNER_TEMP/head-shots"
+
+      - name: Capture base screenshots
+        if: github.event_name == 'pull_request' && steps.base-cache.outputs.cache-hit != 'true'
+        run: |
+          echo "base のショットが保存されていないため、merge-base ${{ steps.base.outputs.sha }} を撮影する"
+          git worktree add "$RUNNER_TEMP/base-src" "${{ steps.base.outputs.sha }}"
+          mkdir -p "$RUNNER_TEMP/base-shots"
+          if [[ -d "$RUNNER_TEMP/base-src/integration/scenarios" ]]; then
+            # シナリオは merge-base のものを使い、撮影の実行手順と設定は head のものに揃える
+            cp integration/scripts/run.sh "$RUNNER_TEMP/base-src/integration/scripts/run.sh"
+            "$RUNNER_TEMP/base-src/integration/scripts/run.sh"
+            cp -r "$RUNNER_TEMP/base-src/integration/screenshots/." "$RUNNER_TEMP/base-shots/"
+          else
+            echo "merge-base に integration/ が無いため、base のショットは空にする"
+          fi
+
+      - name: Skip base capture
+        if: github.event_name == 'pull_request' && steps.base-cache.outputs.cache-hit == 'true'
+        run: echo "base のショットは保存済み（merge-base ${{ steps.base.outputs.sha }}、環境 ${{ steps.env.outputs.key }}）のため、撮影を飛ばした"
+
+      - name: Save head screenshots as base for later PRs
+        if: github.event_name == 'push' && steps.base-cache.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p "$RUNNER_TEMP/base-shots"
+          cp -r "$RUNNER_TEMP/head-shots/." "$RUNNER_TEMP/base-shots/"
+
+      - name: Compare screenshots
+        id: compare
+        if: github.event_name == 'pull_request'
+        working-directory: integration
+        run: |
+          node --experimental-strip-types scripts/compare.ts \
+            "$RUNNER_TEMP/base-shots" "$RUNNER_TEMP/head-shots" "$RUNNER_TEMP/report"
+          echo "has_diff=$(jq -r .hasDiff "$RUNNER_TEMP/report/result.json")" >> "$GITHUB_OUTPUT"
+
+      - name: Upload report
+        if: github.event_name == 'pull_request' && steps.compare.outputs.has_diff == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: screenshot-report
+          path: ${{ runner.temp }}/report
+          retention-days: 14

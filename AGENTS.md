@@ -67,3 +67,16 @@ AGENTS.md・`.claude/rules/`・README に書いてよい内容は次のものだ
 - `@playwright/test` は事前導入済みの Chromium と同じ版に固定している（`integration/package.json`）。上げるときはブラウザの版も合わせる。
 - `shot(page, "<画面>/<状態>")` の名前は base と head のスクショを突き合わせる鍵。変えると別のショットとして扱われる。
 - 表示に出る日時は、シードで固定値を渡したものだけを撮る。サーバー時刻（作成日時など）は撮らない。
+
+### スクショ差分レポート
+
+- `.github/workflows/integration.yml` が、PR（opened / synchronize）ごとに merge-base と head のスクショを同じジョブで撮り、`integration/scripts/compare.ts` でショット名ごとに「変化なし / 変化あり / 追加 / 削除」に分ける。ピクセル差分ゼロを一致とする。
+- 見た目の差分ではチェックは失敗しない。失敗するのはシナリオが通らないときだけ。
+- base のショットは Actions のキャッシュに保存する。キー: merge-base の SHA ＋ 撮影環境（runner image、Playwright の版、`run.sh`・設定・ワークフローのハッシュ）。キーが同じなら撮影を飛ばす（ログに「撮影を飛ばした」と出る）。main への push でも撮影し、その SHA を base 用に保存する。
+- 見方: Job Summary に分類ごとの件数とショット名、チェックに注釈（差分があるときだけ）が出る。差分があるときは artifact `screenshot-report`（保持 14 日）に、変化ありの `changed/<名前>/{before,after,diff}.png`、`added/`、`removed/`、一覧の `index.html` が入る。
+- エージェントが差分を確認する手順:
+  - 実行を探す: `gh api "repos/{owner}/{repo}/actions/workflows/integration.yml/runs?head_sha=<PR の head SHA>"`
+  - artifact を探す: `gh api repos/{owner}/{repo}/actions/runs/<run id>/artifacts`（`screenshot-report` が無ければ差分なし）
+  - 取得する: `gh api repos/{owner}/{repo}/actions/artifacts/<artifact id>/zip > report.zip && unzip report.zip -d report`
+  - `report/changed/<名前>/` の画像を見て、意図した変化かを確かめる。
+- base の撮影には、merge-base のシナリオと、head の `run.sh` を使う。

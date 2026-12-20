@@ -34,18 +34,24 @@ for port in "$BACKEND_PORT" "$FRONTEND_PORT"; do
   ! port_busy "$port" || die "ポート $port が使用中です。起動中の開発サーバーを止めてから実行してください"
 done
 
-if ! pg_isready -q -h localhost; then
-  log "PostgreSQL を起動"
-  service postgresql start >/dev/null
-  postgres_started=1
-  for _ in $(seq 30); do pg_isready -q -h localhost && break; sleep 1; done
+# PG_ADMIN_URL を渡すと、その PostgreSQL（CI のサービスコンテナなど）の管理者として DB を作り直す
+if [[ -n "${PG_ADMIN_URL:-}" ]]; then
+  pg_admin() { psql -q -v ON_ERROR_STOP=1 "$PG_ADMIN_URL" -c "$1"; }
+else
+  if ! pg_isready -q -h localhost; then
+    log "PostgreSQL を起動"
+    service postgresql start >/dev/null
+    postgres_started=1
+    for _ in $(seq 30); do pg_isready -q -h localhost && break; sleep 1; done
+  fi
+  pg_admin() { su postgres -c "psql -q -v ON_ERROR_STOP=1 -c \"$1\""; }
+  su postgres -c "psql -qtAc \"SELECT 1 FROM pg_roles WHERE rolname='$DB_USER'\"" | grep -q 1 \
+    || pg_admin "CREATE ROLE $DB_USER WITH LOGIN SUPERUSER PASSWORD '$DB_PASSWORD'"
 fi
 
 log "DB $DB_NAME を作り直してマイグレーションを適用"
-su postgres -c "psql -qtAc \"SELECT 1 FROM pg_roles WHERE rolname='$DB_USER'\"" | grep -q 1 \
-  || su postgres -c "psql -qc \"CREATE ROLE $DB_USER WITH LOGIN SUPERUSER PASSWORD '$DB_PASSWORD'\""
-su postgres -c "psql -qc 'DROP DATABASE IF EXISTS $DB_NAME WITH (FORCE)'"
-su postgres -c "psql -qc 'CREATE DATABASE $DB_NAME OWNER $DB_USER'"
+pg_admin "DROP DATABASE IF EXISTS $DB_NAME WITH (FORCE)"
+pg_admin "CREATE DATABASE $DB_NAME OWNER $DB_USER"
 for f in "$ROOT"/backend/migrations/*.sql; do
   psql -q -v ON_ERROR_STOP=1 "$DATABASE_URL" -f "$f" >/dev/null
 done
