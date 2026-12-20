@@ -60,11 +60,11 @@ AGENTS.md・`.claude/rules/`・README に書いてよい内容は次のものだ
 
 ## 結合テスト（integration/）
 
-- `integration/` は DB・backend・frontend を起動し、Playwright で画面ごとのシナリオを操作してスクショを撮る。
-- 実行: `integration/scripts/run.sh`。Docker は使わず PostgreSQL・cargo・pnpm・Chromium を直接使う。ポート 3000 / 8080 を空けておく。出力は `integration/screenshots/<画面>/<状態>.png`。
+- `integration/` は compose の `integration` プロファイル（DB・backend・frontend・Playwright のコンテナ）を起動し、画面ごとのシナリオを操作してスクショを撮る。
+- 実行: ホストで `integration/scripts/run.sh`（Docker 前提）。開発サーバーと同時に動かせる。出力は `integration/screenshots/<画面>/<状態>.png`。
 - `RUNS=N integration/scripts/run.sh` で N 回撮影し、全スクショがバイト一致することを確かめる。
 - `run.sh` は DB `bakeloose_integration` を毎回作り直す。開発用 DB には触れない。
-- `@playwright/test` は事前導入済みの Chromium と同じ版に固定している（`integration/package.json`）。上げるときはブラウザの版も合わせる。
+- `@playwright/test`（`integration/package.json`）と `integration/Dockerfile` の Playwright イメージは同じ版に固定している。上げるときは両方を合わせる。
 - `shot(page, "<画面>/<状態>")` の名前は base と head のスクショを突き合わせる鍵。変えると別のショットとして扱われる。
 - 表示に出る日時は、シードで固定値を渡したものだけを撮る。サーバー時刻（作成日時など）は撮らない。
 
@@ -79,4 +79,4 @@ AGENTS.md・`.claude/rules/`・README に書いてよい内容は次のものだ
   - artifact を探す: `gh api repos/{owner}/{repo}/actions/runs/<run id>/artifacts`（`screenshot-report` が無ければ差分なし）
   - 取得する: `gh api repos/{owner}/{repo}/actions/artifacts/<artifact id>/zip > report.zip && unzip report.zip -d report`
   - `report/changed/<名前>/` の画像を見て、意図した変化かを確かめる。
-- base の撮影には、merge-base のシナリオと、head の `run.sh` を使う。
+- base の撮影には、merge-base の `integration/` 一式（シナリオと `run.sh`）を使う。merge-base に `integration/` が無いときは、base を空として扱い、すべて「追加」になる。
