@@ -1,4 +1,5 @@
 -- users テーブルを作成する
+-- User は Firebase Authentication のアカウントに対応する。bake-loose は識別子だけを保存し、メール・表示名は保存しない
 
 CREATE TABLE users (
     id UUID PRIMARY KEY,
@@ -6,5 +7,5 @@ CREATE TABLE users (
     created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW()
 );
 
--- 名前は PostgreSQL のデフォルト名 users_firebase_uid_idx になる
+-- Firebase のユーザー ID は 1 ユーザーに 1 件（名前は明示せず PostgreSQL のデフォルト名 users_firebase_uid_idx を使う）
 CREATE UNIQUE INDEX ON users(firebase_uid);
