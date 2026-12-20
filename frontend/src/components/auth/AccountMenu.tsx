@@ -1,14 +1,15 @@
 import { useState } from 'react'
 import { Popover } from '@base-ui/react/popover'
 import { ChevronDown } from 'lucide-react'
-import { useNavigate } from 'react-router-dom'
 import { Button } from '@/components/ui/button'
 import { useAuth } from '@/lib/auth'
 
-/** ヘッダーのアカウント用メニュー。中身はログアウトボタンだけで、名前やアイコンは出さない */
+/**
+ * ヘッダーのアカウント用メニュー。中身はログアウトボタンだけで、名前やアイコンは出さない。
+ * ログアウト後の `/login` への遷移は RequireAuth が行う。
+ */
 const AccountMenu = () => {
   const { signOut } = useAuth()
-  const navigate = useNavigate()
   const [failed, setFailed] = useState(false)
 
   const handleSignOut = async () => {
@@ -19,8 +20,6 @@ const AccountMenu = () => {
       setFailed(true)
       return
     }
-    // 未ログイン検知のリダイレクト（ログイン後に今の画面へ戻る）より、状態を持たない /login を優先する
-    navigate('/login', { replace: true })
   }
 
   return (

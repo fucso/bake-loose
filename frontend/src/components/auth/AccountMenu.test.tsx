@@ -55,12 +55,27 @@ describe('AccountMenu', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'ログアウト' }))
 
     await waitFor(() => expect(router.state.location.pathname).toBe('/login'))
+    // ログアウトの通知は signOut の resolve より後に届くので、その後に戻り先が付かないことまで待って確かめる
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    expect(router.state.location.pathname).toBe('/login')
     expect(router.state.location.state).toBeNull()
     expect(screen.queryByText('プロジェクト画面')).not.toBeInTheDocument()
 
     await router.navigate('/projects/1')
     await waitFor(() => expect(router.state.location.pathname).toBe('/login'))
     expect(screen.queryByText('プロジェクト画面')).not.toBeInTheDocument()
+  })
+
+  it('ログアウト後に再ログインすると、ログアウト前の画面ではなくトップへ向かう', async () => {
+    const router = renderApp(createFakeAuthClient({ initialUser: createFakeUser() }))
+
+    fireEvent.click(await screen.findByRole('button', { name: 'アカウント' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'ログアウト' }))
+    await waitFor(() => expect(router.state.location.pathname).toBe('/login'))
+    fireEvent.click(await screen.findByRole('button', { name: 'Google でログイン' }))
+
+    expect(await screen.findByRole('button', { name: 'アカウント' })).toBeInTheDocument()
+    expect(router.state.location.pathname).toBe('/')
   })
 
   it('ログアウトに失敗したらその場でエラーを表示し、画面を移さない', async () => {

@@ -3,6 +3,7 @@ import type { AuthClient, AuthUser } from '../../src/lib/auth'
 /**
  * テストと Storybook 用の AuthClient。`initialUser` が `null` なら未ログイン状態で始まる。
  * `signInWithGoogle` は `signInUser` のユーザーでログイン状態にし、`signOut` は未ログイン状態にする。
+ * 実 Firebase SDK と同じく、`signOut` の通知は resolve より後に非同期で届く。
  */
 export const createFakeAuthClient = ({
   initialUser = null,
@@ -24,7 +25,9 @@ export const createFakeAuthClient = ({
       }
     },
     signInWithGoogle: async () => setUser(signInUser),
-    signOut: async () => setUser(null),
+    signOut: async () => {
+      setTimeout(() => setUser(null), 0)
+    },
   } satisfies AuthClient
 
   return client
