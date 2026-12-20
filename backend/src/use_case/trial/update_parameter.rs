@@ -61,7 +61,6 @@ pub async fn execute<U: UnitOfWork>(uow: &mut U, input: Input) -> Result<Trial, 
         .await
         .map_err(|e| Error::Infrastructure(format!("{:?}", e)))?;
 
-    // 4. 永続化（失敗時のロールバックはヘルパー側で行う）
     save_trial(uow, &updated).await?;
 
     uow.commit()

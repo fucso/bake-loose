@@ -1,21 +1,11 @@
-//! Trial 集約が記録する変更履歴
-
 use super::parameter::ParameterId;
 use super::step::StepId;
 
-/// Trial 集約に加えた変更の種類
-///
-/// `Trial` のメソッドを通じた操作だけが積む。永続化層は履歴に記録された変更だけを反映する。
-///
-/// 履歴は正規化されている。`Added` / `Updated` が指す Step / Parameter は集約に必ず存在し、
-/// `Removed` が指す Step / Parameter は永続化済みである（同じ履歴内で追加して削除したものは、
-/// どちらも記録されない）。
+/// 記録時に正規化される。`Added` / `Updated` の対象は集約に存在し、`Removed` の対象は永続化済み
+/// （同じ履歴内で追加して削除したものは、どちらも記録されない）。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum TrialChange {
-    /// Trial の追加（配下に既にある Step / Parameter は別の変更として記録されない。
-    /// 追加時点の Step は `StepAdded` で記録される）
     TrialAdded,
-    /// Trial 本体（name / memo / status / completed_at）の更新
     TrialUpdated,
     StepAdded(StepId),
     StepUpdated(StepId),
@@ -35,12 +25,10 @@ pub enum TrialChange {
 }
 
 impl TrialChange {
-    /// 削除の変更か
     pub fn is_removal(&self) -> bool {
         matches!(self, Self::StepRemoved(_) | Self::ParameterRemoved { .. })
     }
 
-    /// この変更が指す Step
     fn step_id(&self) -> Option<&StepId> {
         match self {
             Self::TrialAdded | Self::TrialUpdated => None,
@@ -52,7 +40,6 @@ impl TrialChange {
     }
 }
 
-/// 変更履歴。記録時に正規化する
 #[derive(Debug, Clone, Default)]
 pub(super) struct ChangeLog(Vec<TrialChange>);
 
@@ -86,8 +73,7 @@ impl ChangeLog {
 
     pub(super) fn step_removed(&mut self, step_id: &StepId) {
         let was_added = self.0.contains(&TrialChange::StepAdded(step_id.clone()));
-        // 削除 → 同じ ID で再追加 → 再削除、のように永続化済みの Step が履歴にある場合は、
-        // 削除を残す
+        // 削除 → 同じ ID で再追加 → 再削除のときは、永続化済みの Step なので削除を残す
         let was_persisted =
             !was_added || self.0.contains(&TrialChange::StepRemoved(step_id.clone()));
         self.0.retain(|change| change.step_id() != Some(step_id));

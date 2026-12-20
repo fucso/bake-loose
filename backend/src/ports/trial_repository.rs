@@ -17,9 +17,7 @@ pub trait TrialRepository: Send + Sync {
         scope: TrialScope,
     ) -> Result<Vec<Trial>, RepositoryError>;
 
-    /// Trial 集約に記録された変更（[`Trial::changes`]）だけを永続化する
-    ///
-    /// 変更が記録されていなければ何も書き込まない。
+    /// 記録された変更（[`Trial::changes`]）だけを書き込む。
     /// 更新・削除の対象が存在しない場合は `RepositoryError::NotFound` を返す。
     async fn save(&self, trial: &Trial) -> Result<(), RepositoryError>;
 }

@@ -29,11 +29,8 @@ pub enum TrialStatus {
     Completed,
 }
 
-/// Trial（Project に紐づく試行。Step を含む aggregate root）
-///
-/// 自身と配下の Step / Parameter への変更は、すべて Trial のメソッドを通じて行い、
-/// 変更履歴（[`TrialChange`]）として記録される。永続化層は履歴の変更だけを反映する。
-/// 等価性は集約の状態だけで判定し、変更履歴は含めない。
+/// 配下の Step / Parameter への変更も Trial のメソッドで行い、変更履歴（[`TrialChange`]）に記録する。
+/// 永続化層は履歴の変更だけを反映する。
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Trial {
     id: TrialId,
@@ -60,9 +57,6 @@ impl PartialEq for Trial {
 }
 
 impl Trial {
-    /// 新しいTrialを作成する（ID は自動生成、status は InProgress）
-    ///
-    /// `TrialAdded` が記録された状態になる。
     pub fn new(project_id: ProjectId, name: Option<String>, memo: Option<String>) -> Self {
         Self {
             id: TrialId::new(),
@@ -76,7 +70,6 @@ impl Trial {
         }
     }
 
-    /// DB から復元する（変更履歴は空）
     #[allow(clippy::too_many_arguments)]
     pub fn from_raw(
         id: TrialId,
@@ -131,7 +124,6 @@ impl Trial {
         self.steps.iter().find(|step| step.id() == id)
     }
 
-    /// 記録された変更を、記録順に返す
     pub fn changes(&self) -> &[TrialChange] {
         self.changes.as_slice()
     }
@@ -141,7 +133,6 @@ impl Trial {
         self.steps.push(step);
     }
 
-    /// Step を削除する（配下の Parameter も含む）
     pub fn remove_step(&mut self, step_id: &StepId) -> Result<(), Error> {
         let index = self
             .steps
@@ -157,7 +148,6 @@ impl Trial {
         self.update_step(step_id, |step| step.set_name(name))
     }
 
-    /// `None` を渡した場合は無着手状態にクリアする
     pub fn start_step(
         &mut self,
         step_id: &StepId,
@@ -166,7 +156,6 @@ impl Trial {
         self.update_step(step_id, |step| step.start(started_at))
     }
 
-    /// completed_at が未指定の場合は現在時刻を採用する
     pub fn complete_step(
         &mut self,
         step_id: &StepId,

@@ -191,9 +191,7 @@ impl PgTrialRepository {
             })
     }
 
-    /// UPDATE / DELETE の対象がちょうど 1 行であることを確認する
-    ///
-    /// 対象が存在しない場合（別リクエストが先に削除したなど）は黙って成功させず `NotFound` を返す。
+    /// 対象が 0 行（別リクエストが先に削除したなど）のとき、黙って成功させず `NotFound` を返す
     async fn expect_one_row(
         &self,
         query: sqlx::query::Query<'_, sqlx::Postgres, sqlx::postgres::PgArguments>,
@@ -319,13 +317,7 @@ impl PgTrialRepository {
         Ok(())
     }
 
-    /// 指定した Trial ID 群に紐づく Step を取得する
-    ///
-    /// `include_parameters` が `true` のときだけ Parameter を併せて取得する。
-    /// scope からの判定（Step を取得するか、Parameter まで取得するか）は呼び出し側で行う。
-    ///
-    /// Step・Parameter をそれぞれ一括取得してから Rust 側で組み立てることで、
-    /// Trial 件数・Step 件数に対する N+1 クエリを避ける。
+    /// Step・Parameter をそれぞれ一括取得して Rust 側で組み立て、N+1 クエリを避ける
     async fn fetch_steps_by_trial_ids(
         &self,
         trial_ids: &[Uuid],
@@ -546,7 +538,6 @@ mod tests {
         assert!(trials.iter().all(|t| t.project_id() == &project_id));
     }
 
-    /// DB から取得した Trial を、`find` の scope で再取得して返す
     async fn reload(repo: &PgTrialRepository, trial: &Trial, scope: TrialScope) -> Trial {
         repo.find_by_id(trial.id(), scope).await.unwrap().unwrap()
     }
@@ -720,8 +711,6 @@ mod tests {
         assert!(trials[0].steps().is_empty());
     }
 
-    /// `TrialOnly` 相当（Trial）で find し、name を変更して save しても、
-    /// 読み込んでいない既存の Step / Parameter が残ることを確認する。
     #[sqlx::test(migrations = "./migrations")]
     async fn test_save_trial_only_found_trial_preserves_steps(pool: PgPool) {
         let repo = PgTrialRepository::new(PgExecutor::from_pool(pool.clone()));
@@ -738,7 +727,6 @@ mod tests {
         assert_eq!(found.steps()[0].parameters().len(), 1);
     }
 
-    /// `Step` で find し、Step を更新して save しても、既存の Parameter が残ることを確認する。
     #[sqlx::test(migrations = "./migrations")]
     async fn test_save_with_steps_found_trial_preserves_parameters(pool: PgPool) {
         let repo = PgTrialRepository::new(PgExecutor::from_pool(pool.clone()));
@@ -759,8 +747,6 @@ mod tests {
         );
     }
 
-    /// 変更履歴が空なら書き込みを発行しない。
-    ///
     /// 行を消した後でも成功する（書き込みを発行すると UPDATE の対象がなく失敗する）ことで証明する。
     #[sqlx::test(migrations = "./migrations")]
     async fn test_save_without_changes_issues_no_writes(pool: PgPool) {
@@ -780,7 +766,6 @@ mod tests {
         assert_eq!(count(&pool, "trials").await, 0);
     }
 
-    /// find の後に別経路で追加された Step が、save で消えない。
     #[sqlx::test(migrations = "./migrations")]
     async fn test_save_does_not_remove_step_added_by_other_request(pool: PgPool) {
         let repo = PgTrialRepository::new(PgExecutor::from_pool(pool.clone()));
@@ -809,7 +794,6 @@ mod tests {
         assert_eq!(found.steps().len(), 2);
     }
 
-    /// 更新対象の Step が DB にない場合はエラーになる。
     #[sqlx::test(migrations = "./migrations")]
     async fn test_save_returns_error_when_updated_step_not_exists(pool: PgPool) {
         let repo = PgTrialRepository::new(PgExecutor::from_pool(pool.clone()));
@@ -855,8 +839,7 @@ mod tests {
         ));
     }
 
-    /// 追加と削除が混在し、最終状態では position が重複しない集約を保存できる
-    /// （削除を先に処理するため、一意制約に途中で違反しない）。
+    /// 削除を先に処理するため、同じ position の Step の入れ替えが一意制約に途中で違反しない。
     #[sqlx::test(migrations = "./migrations")]
     async fn test_save_replaces_step_at_same_position(pool: PgPool) {
         let repo = PgTrialRepository::new(PgExecutor::from_pool(pool.clone()));
@@ -875,7 +858,6 @@ mod tests {
         assert_eq!(found.steps()[0].id(), &new_id);
     }
 
-    /// 追加した Parameter は、渡した Step の下に保存される。
     #[sqlx::test(migrations = "./migrations")]
     async fn test_save_writes_parameter_under_the_step_it_was_added_to(pool: PgPool) {
         let repo = PgTrialRepository::new(PgExecutor::from_pool(pool.clone()));
@@ -894,7 +876,6 @@ mod tests {
         assert_eq!(found.steps()[0].parameters().len(), 2);
     }
 
-    /// 追加が ID の重複で失敗した場合は `map_sqlx_error` の変換（Conflict）に従う。
     #[sqlx::test(migrations = "./migrations")]
     async fn test_save_returns_conflict_when_trial_id_already_exists(pool: PgPool) {
         let repo = PgTrialRepository::new(PgExecutor::from_pool(pool.clone()));

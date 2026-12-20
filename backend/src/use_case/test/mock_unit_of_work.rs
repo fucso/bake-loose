@@ -13,11 +13,7 @@ use crate::ports::scope::trial_scope::TrialScope;
 use crate::ports::trial_repository::TrialRepository;
 use crate::ports::{ProjectSort, ProjectSortColumn, RepositoryError, SortDirection, UnitOfWork};
 
-/// find が返す Trial から、scope が含まないレイヤーを取り除く
-///
-/// `PgTrialRepository` は scope が満たさないレイヤーを SELECT しないのに対し、
-/// モックは常にメモリ上の完全な Trial を扱うため、同じ観測結果になるよう明示的に取り除く。
-/// 取得した Trial の変更履歴は空である。
+/// モックは常に完全な Trial を持つため、PgTrialRepository と同じ観測結果になるよう scope 外のレイヤーを取り除く
 fn truncate_to_scope(trial: Trial, scope: TrialScope) -> Trial {
     let steps = match scope {
         TrialScope::Trial => Vec::new(),
@@ -31,7 +27,6 @@ fn truncate_to_scope(trial: Trial, scope: TrialScope) -> Trial {
     restore(&trial, steps)
 }
 
-/// `trial` の本体と `steps` から、変更履歴が空の Trial を復元する
 fn restore(trial: &Trial, steps: Vec<Step>) -> Trial {
     Trial::from_raw(
         trial.id().clone(),
@@ -99,7 +94,6 @@ fn missing_in_aggregate(entity: &str, id: Uuid) -> RepositoryError {
     }
 }
 
-/// 保存済みの Trial の Step 一覧を編集する（本体と他の Step には触れない）
 fn edit_steps(
     trials: &mut [Trial],
     trial_id: &TrialId,
@@ -115,8 +109,6 @@ fn edit_steps(
     Ok(())
 }
 
-/// 保存済みの Step の Parameter 一覧を編集する
-///
 /// Step が存在しない場合も、`PgTrialRepository` と同じく Parameter の `NotFound` を返す
 /// （Parameter への UPDATE / DELETE が 0 行になるため）。
 fn edit_parameters(
@@ -135,11 +127,8 @@ fn edit_parameters(
     Ok(())
 }
 
-/// `incoming` が記録した変更だけを、保存済みの Trial 群へ反映する
-///
-/// `PgTrialRepository::save` と同じく、記録された変更に対応する書き込みだけを行い、
-/// 更新・削除の対象が存在しなければ `NotFound`、追加が ID 重複なら `Conflict` を返す。
-/// 呼び出し側が渡した Trial の内容のうち、変更履歴にないものは保存しない。
+/// `PgTrialRepository::save` と同じく、記録された変更だけを書き込む。
+/// 更新・削除の対象が無ければ `NotFound`、追加の ID 重複は `Conflict` を返す。
 fn apply_changes(trials: &mut Vec<Trial>, incoming: &Trial) -> Result<(), RepositoryError> {
     let trial_id = incoming.id();
     // `PgTrialRepository::save` と同じく、削除を先に処理する

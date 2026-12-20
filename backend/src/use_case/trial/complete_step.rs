@@ -43,9 +43,6 @@ pub async fn execute<U: UnitOfWork>(
     input: Input,
     return_scope: TrialScope,
 ) -> Result<Trial, Error> {
-    // 1. Trial取得
-    // ドメイン操作に必要なのは Step までだが、戻り値として
-    // 要求されたレイヤーは併せて取得する
     let trial_id = TrialId(input.trial_id);
     let trial = match uow
         .trial_repository()
@@ -70,9 +67,6 @@ pub async fn execute<U: UnitOfWork>(
         .await
         .map_err(|e| Error::Infrastructure(format!("{:?}", e)))?;
 
-    // 4. 永続化（失敗時のロールバックはヘルパー側で行う）
-    // 記録された変更だけが保存される。戻り値のために Parameter まで取得していても
-    // 既存 Parameter は消失せず、書き戻されることもない
     save_trial(uow, &trial).await?;
 
     uow.commit()

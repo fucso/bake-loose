@@ -123,7 +123,6 @@ impl Step {
         self.parameters.retain(|p| p.id() != parameter_id);
     }
 
-    /// 既存 Parameter の内容を差し替える。該当IDが存在しない場合は `ParameterNotFound`
     pub fn set_parameter_content(
         &mut self,
         parameter_id: &ParameterId,

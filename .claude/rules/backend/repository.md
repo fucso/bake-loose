@@ -162,9 +162,10 @@ impl ProjectRepository for PgProjectRepository {
 
 ## 集約スコープによる fetch 範囲の制御と、変更履歴による save
 
-複数レイヤーを持つ集約（`Trial` → `Step` → `Parameter` など）のリポジトリは、
-**fetch が触れるレイヤーの深さを scope 引数で受け取り、その範囲だけを処理する**。
-**save は scope を受け取らず、集約が記録した変更履歴（change tracking）だけを反映する**。
+複数レイヤーを持つ集約（`Trial` → `Step` → `Parameter` など）のリポジトリ:
+- find は、触れるレイヤーの深さを scope 引数で受け取り、その範囲だけを処理する。
+- save は scope を受け取らず、集約が記録した変更履歴（change tracking）だけを反映する。
+
 これはモデル個別の事情ではなく、リポジトリ層共通の仕様として扱う。
 
 **scope enum の定義**
@@ -183,26 +184,11 @@ impl ProjectRepository for PgProjectRepository {
 
 **save は変更履歴だけを反映する**
 
-集約は自身と配下への変更を変更履歴（`Trial::changes()`、`TrialChange`）として記録する。
-`from_raw` で復元した直後は空、`Trial::new` で作った直後は「Trial の追加」だけが記録されている。
-save は履歴を記録順に処理し、変更の種類ごとに必要な書き込みだけを発行する。
-
-| 変更 | 書き込み |
-|------|---------|
-| 追加 | `INSERT`（ID 重複は `map_sqlx_error` の変換に従う）。Step の追加は、その時点の Parameter も一緒に書く |
-| 更新 | `UPDATE`。対象が 0 行なら `RepositoryError::NotFound` |
-| 削除 | `DELETE`。対象が 0 行なら `RepositoryError::NotFound`。Step の削除は `ON DELETE CASCADE` で Parameter も消える |
-
-- 履歴が空なら何も書き込まない
-- **集約に含まれないレコードを消す差分削除（`DELETE ... WHERE NOT (id = ANY(...))`）や、
-  集約の全体を UPSERT する洗い替えを書かない**。DB から消えるのは、ドメインが明示的に削除したものだけにする
-- 更新・削除の対象が無いとき（別リクエストが先に削除したなど）は黙って成功させない
-- 履歴は記録時点で正規化されている（同じ履歴内で追加して削除したものは記録されない、
-  追加済みの Step への更新は記録されない、など）。リポジトリは履歴を順に処理するだけでよい
-
-部分スコープで取得した集約を save しても、取得していないレイヤーは履歴に現れないため、
-構造上データが消えない。write ユースケースが `return_scope` のために下位レイヤーまで
-find しても、それが書き戻されることはない。
+- save は変更履歴（`Trial::changes()`）を記録順に処理し、変更ごとに必要な書き込みだけを発行する。履歴が空なら何も書き込まない。
+- 追加は `INSERT`（ID 重複は `map_sqlx_error` の変換に従う）。Step の追加は、その時点の Parameter も一緒に書く。
+- 更新・削除は `UPDATE` / `DELETE`。対象が 0 行（別リクエストが先に削除したなど）なら `RepositoryError::NotFound` を返し、黙って成功させない。Step の削除では `ON DELETE CASCADE` で Parameter も消える。
+- 集約に含まれないレコードを消す差分削除（`DELETE ... WHERE NOT (id = ANY(...))`）や、集約全体を UPSERT する洗い替えを書かない。DB から消えるのは、ドメインが明示的に削除したものだけにする。
+- 部分スコープで取得した集約を save しても、取得していないレイヤーは履歴に現れないので消えない。`return_scope` のために読んだ下位レイヤーも書き戻されない。
 
 **scope を判定する場所**
 
@@ -279,12 +265,8 @@ Ok(updated)
 
 **保証の範囲（同時書き込みは対象外）**
 
-change tracking が保証するのは「記録された変更以外のレコードを書き換えない・消さない」ことである。
-find の後に別リクエストが追加した Step は、save で消えない。
-
-一方、use case は find をトランザクション開始（`uow.begin()`）の前に行い、行ロックもバージョン
-チェックも持たないため、**同じフィールドへの後勝ちの上書き**（lost update）は残る。
-たとえば Trial 本体の更新は、find 時点の値で `name` / `memo` / `status` / `completed_at` を上書きする。
+- save は記録された変更以外のレコードを書き換えない・消さない。find の後に別リクエストが追加した Step は消えない。
+- 同じフィールドへの後勝ちの上書き（lost update）は残る。use case は find をトランザクション（`uow.begin()`）の外で行い、行ロックも version も持たないため。たとえば Trial 本体の更新は、find 時点の値で `name` / `memo` / `status` / `completed_at` を上書きする。
 解消するには find をトランザクション内に移して `SELECT ... FOR UPDATE` で Trial 行を
 ロックするか、楽観ロック（version 列）を導入する。
 
