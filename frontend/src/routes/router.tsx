@@ -11,6 +11,8 @@ export const routes: RouteObject[] = [
   {
     element: <RequireAuth />,
     children: [
+      // 未定義の URL も未ログインなら /login に移す。ログイン後は一覧へ
+      { path: '*', element: <Navigate to="/projects" replace /> },
       {
         path: '/',
         element: <RootLayout />,

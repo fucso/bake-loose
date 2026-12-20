@@ -39,6 +39,13 @@ describe('認証つきルーティング', () => {
     expect(router.state.location.pathname).toBe('/projects')
   })
 
+  it('未ログインで未定義の URL を開いても /login に移る', async () => {
+    const router = renderApp('/no-such-page')
+
+    expect(await screen.findByRole('button', { name: 'Google でログイン' })).toBeInTheDocument()
+    expect(router.state.location.pathname).toBe('/login')
+  })
+
   it('ログアウトすると /login に移り、戻る操作でもログイン前の画面は表示されない', async () => {
     const router = renderApp('/projects')
     await screen.findByRole('button', { name: 'Google でログイン' })

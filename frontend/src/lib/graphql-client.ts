@@ -16,7 +16,8 @@ export const createGraphqlClient = ({ url = DEFAULT_URL, getIdToken }: GraphqlCl
       // fetch の直前で、ログイン中のみ Authorization ヘッダーを付ける
       mapExchange({
         onOperation: async (operation) => {
-          const token = await getIdToken()
+          // トークン取得に失敗しても要求を止めない。ヘッダー無しで送り、backend の拒否をエラー表示に流す
+          const token = await getIdToken().catch(() => null)
           if (!token) return operation
           const fetchOptions =
             typeof operation.context.fetchOptions === 'function'

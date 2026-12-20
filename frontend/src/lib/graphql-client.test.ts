@@ -75,4 +75,20 @@ describe('createGraphqlClient', () => {
 
     expect(sentHeaders(fetchMock).has('Authorization')).toBe(false)
   })
+
+  it('ID トークンの取得に失敗しても、リクエストは止まらずヘッダー無しで送られる', async () => {
+    const fetchMock = stubFetch()
+    const client = createGraphqlClient({
+      url: 'http://example.test/graphql',
+      getIdToken: async () => {
+        throw new Error('auth/network-request-failed')
+      },
+    })
+
+    const result = await client.query('query Smoke { __typename }', {}).toPromise()
+
+    expect(result.error).toBeUndefined()
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    expect(sentHeaders(fetchMock).get('Authorization')).toBeNull()
+  })
 })
