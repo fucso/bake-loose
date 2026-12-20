@@ -5,82 +5,32 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 IT="$ROOT/integration"
-STATE="$IT/.run"
 RUNS="${RUNS:-1}"
-BACKEND_PORT=8080
-FRONTEND_PORT=3000
-DB_USER=bakeloose
-DB_PASSWORD=bakeloose
 DB_NAME=bakeloose_integration
-export DATABASE_URL="postgres://$DB_USER:$DB_PASSWORD@localhost:5432/$DB_NAME"
-export GRAPHQL_URL="http://localhost:$BACKEND_PORT/graphql"
-export BASE_URL="http://localhost:$FRONTEND_PORT"
+
+cd "$ROOT"
+compose() { docker compose --profile integration "$@"; }
 
 log() { echo "==> $*" >&2; }
 die() { echo "integration: $*" >&2; exit 1; }
 
-port_busy() { (exec 3<>"/dev/tcp/127.0.0.1/$1") 2>/dev/null; }
-
-mkdir -p "$STATE"
-pids=()
-postgres_started=0
-cleanup() {
-  for pid in "${pids[@]}"; do kill -- "-$pid" 2>/dev/null || true; done
-  if [[ $postgres_started == 1 ]]; then service postgresql stop >/dev/null 2>&1 || true; fi
-}
+cleanup() { compose rm -sf integration integration-frontend integration-backend >/dev/null 2>&1 || true; }
 trap cleanup EXIT
 
-for port in "$BACKEND_PORT" "$FRONTEND_PORT"; do
-  ! port_busy "$port" || die "ポート $port が使用中です。起動中の開発サーバーを止めてから実行してください"
-done
+log "DB $DB_NAME を作り直す"
+docker compose up -d --wait db
+docker compose exec -T db psql -q -U bakeloose -d postgres -c "DROP DATABASE IF EXISTS $DB_NAME WITH (FORCE)"
+docker compose exec -T db psql -q -U bakeloose -d postgres -c "CREATE DATABASE $DB_NAME OWNER bakeloose"
 
-if ! pg_isready -q -h localhost; then
-  log "PostgreSQL を起動"
-  service postgresql start >/dev/null
-  postgres_started=1
-  for _ in $(seq 30); do pg_isready -q -h localhost && break; sleep 1; done
-fi
-
-log "DB $DB_NAME を作り直してマイグレーションを適用"
-su postgres -c "psql -qtAc \"SELECT 1 FROM pg_roles WHERE rolname='$DB_USER'\"" | grep -q 1 \
-  || su postgres -c "psql -qc \"CREATE ROLE $DB_USER WITH LOGIN SUPERUSER PASSWORD '$DB_PASSWORD'\""
-su postgres -c "psql -qc 'DROP DATABASE IF EXISTS $DB_NAME WITH (FORCE)'"
-su postgres -c "psql -qc 'CREATE DATABASE $DB_NAME OWNER $DB_USER'"
-for f in "$ROOT"/backend/migrations/*.sql; do
-  psql -q -v ON_ERROR_STOP=1 "$DATABASE_URL" -f "$f" >/dev/null
-done
-
-log "backend をビルド"
-(cd "$ROOT/backend" && cargo build -q)
-CARGO_TARGET_DIR="$(cd "$ROOT/backend" && cargo metadata --format-version 1 --no-deps | jq -r .target_directory)"
-
-log "依存を導入"
-(cd "$ROOT/frontend" && pnpm install --frozen-lockfile --silent)
-(cd "$IT" && pnpm install --frozen-lockfile --silent)
-
-log "backend と frontend を起動"
-SERVER_PORT="$BACKEND_PORT" RUST_LOG=info \
-  setsid "$CARGO_TARGET_DIR/debug/bake-loose" > "$STATE/backend.log" 2>&1 < /dev/null &
-pids+=($!)
-VITE_GRAPHQL_ENDPOINT="$GRAPHQL_URL" \
-  setsid pnpm --dir "$ROOT/frontend" exec vite --port "$FRONTEND_PORT" --strictPort > "$STATE/frontend.log" 2>&1 < /dev/null &
-pids+=($!)
-
-wait_for() {
-  local name="$1" logfile="$2"; shift 2
-  for _ in $(seq 60); do "$@" >/dev/null 2>&1 && { log "$name 起動完了"; return; }; sleep 1; done
-  tail -20 "$logfile" >&2
-  die "$name が 60 秒以内に起動しませんでした（ログ: $logfile）"
-}
-wait_for backend "$STATE/backend.log" curl -sf "$GRAPHQL_URL" -H 'content-type: application/json' -d '{"query":"{__typename}"}'
-wait_for frontend "$STATE/frontend.log" curl -sf "$BASE_URL/"
+log "backend と frontend を起動（マイグレーションは backend の起動時に適用）"
+compose up -d --build --wait integration-backend integration-frontend
 
 rm -rf "$IT/screenshots"
 for i in $(seq "$RUNS"); do
-  out="$IT/screenshots"
-  [[ "$RUNS" == 1 ]] || out="$IT/screenshots/run-$i"
-  log "撮影 $i/$RUNS → $out"
-  (cd "$IT" && SCREENSHOT_DIR="$out" pnpm exec playwright test --trace off)
+  out=screenshots
+  [[ "$RUNS" == 1 ]] || out="screenshots/run-$i"
+  log "撮影 $i/$RUNS → integration/$out"
+  compose run --rm --build -e SCREENSHOT_DIR="$out" integration
 done
 
 if [[ "$RUNS" -gt 1 ]]; then
