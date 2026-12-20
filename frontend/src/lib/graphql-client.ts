@@ -2,13 +2,8 @@ import { cacheExchange, createClient, fetchExchange } from 'urql'
 
 const GRAPHQL_TIMEOUT_MS = 15_000
 
-/**
- * 指定時間内に応答が無いリクエストを中断し、通常のネットワークエラーとして reject する fetch を作る。
- *
- * urql は fetch 用の `AbortSignal` を自前で差し込むため、`fetchOptions` の `signal` では
- * タイムアウトを設けられない。また `AbortError` は urql が結果として返さず握りつぶすため、
- * タイムアウトは `AbortError` 以外のエラーで reject し、エラー結果に乗せる。
- */
+// urql は fetch に自前の AbortSignal を渡すため fetchOptions の signal ではタイムアウトできない。
+// また AbortError は結果にせず握りつぶすため、タイムアウトは別のエラーで reject する。
 const createFetchWithTimeout =
   (timeoutMs: number, baseFetch: typeof fetch = (input, init) => fetch(input, init)): typeof fetch =>
   (input, init) => {
