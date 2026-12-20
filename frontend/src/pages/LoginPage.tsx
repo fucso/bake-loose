@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Navigate, useLocation, type Location } from 'react-router-dom'
 import { Button } from '@/components/ui/button'
-import { useAuth } from '@/lib/auth'
+import { useAuth } from '@/lib/auth-context'
 
 const LoginPage = () => {
   const { state, signIn } = useAuth()

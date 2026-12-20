@@ -2,7 +2,7 @@ import { UserRound } from 'lucide-react'
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Button } from '@/components/ui/button'
-import { useAuth } from '@/lib/auth'
+import { useAuth } from '@/lib/auth-context'
 
 const AccountMenu = () => {
   const { signOut } = useAuth()
@@ -11,7 +11,6 @@ const AccountMenu = () => {
 
   const handleLogout = async () => {
     await signOut()
-    // replace で履歴を置き換え、戻るボタンでログイン前の画面に戻れないようにする
     navigate('/login', { replace: true })
   }
 

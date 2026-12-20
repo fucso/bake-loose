@@ -1,6 +1,6 @@
 import { Navigate, Outlet, useLocation } from 'react-router-dom'
 import { LoadingSpinner } from '@/components/ui-states/LoadingSpinner'
-import { useAuth } from '@/lib/auth'
+import { useAuth } from '@/lib/auth-context'
 
 const RequireAuth = () => {
   const { state } = useAuth()

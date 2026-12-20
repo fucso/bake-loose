@@ -1,9 +1,5 @@
-import type { AuthClient, AuthState } from '@/lib/auth'
+import type { AuthClient, AuthState } from '@/lib/auth-context'
 
-/**
- * Firebase を使わずに認証状態を操作できる偽の AuthClient。
- * `signInWithGoogle` / `signOut` は呼び出しを記録し、成功すると状態を切り替える。
- */
 export const createFakeAuthClient = (
   initial: AuthState,
   { signInError }: { signInError?: Error } = {},
