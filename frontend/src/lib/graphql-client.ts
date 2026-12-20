@@ -1,5 +1,7 @@
 import { cacheExchange, createClient, fetchExchange } from 'urql'
 
+export type GetIdToken = () => Promise<string | null>
+
 const GRAPHQL_TIMEOUT_MS = 15_000
 
 // urql は fetch に自前の AbortSignal を渡すため fetchOptions の signal ではタイムアウトできない。
@@ -30,9 +32,7 @@ const createFetchWithTimeout =
     })
   }
 
-export type GetIdToken = () => Promise<string | null>
-
-const createAuthorizedFetch =
+const createFetchWithAuth =
   (getIdToken: GetIdToken): typeof fetch =>
   async (input, init) => {
     const token = await getIdToken()
@@ -46,7 +46,7 @@ const createGraphqlClient = (getIdToken: GetIdToken) =>
   createClient({
     url: import.meta.env.VITE_GRAPHQL_ENDPOINT || 'http://localhost:8080/graphql',
     exchanges: [cacheExchange, fetchExchange],
-    fetch: createFetchWithTimeout(GRAPHQL_TIMEOUT_MS, createAuthorizedFetch(getIdToken)),
+    fetch: createFetchWithTimeout(GRAPHQL_TIMEOUT_MS, createFetchWithAuth(getIdToken)),
     preferGetMethod: false,
   })
 
