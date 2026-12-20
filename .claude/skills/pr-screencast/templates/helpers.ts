@@ -22,9 +22,8 @@ let session: Promise<Awaited<ReturnType<typeof signIn>>> | undefined
 const emulatorSession = () => (session ??= signIn())
 
 /**
- * ブラウザを、Auth エミュレーターのユーザーでログイン済みにする。page.goto の前に呼ぶ。
- * Firebase Web SDK が IndexedDB に保存するログイン状態を、ページの読み込み前に書き込む。
- * ログインの画面操作（/login のポップアップ）を撮りたいときは、これを呼ばずに操作する。
+ * page.goto の前に呼ぶ。Firebase Web SDK が IndexedDB に保存するログイン状態を、ページの読み込み前に書き込む。
+ * /login の画面操作を撮るときは呼ばない。
  */
 export const login = async (context: BrowserContext) => {
   const record = persistedUserRecord(await emulatorSession())
@@ -41,7 +40,7 @@ export const login = async (context: BrowserContext) => {
   }, record)
 }
 
-/** backend の GraphQL を、ログインしたユーザーのトークン付きで直接呼ぶ。撮影の前提データの投入に使う */
+/** backend の GraphQL を直接呼ぶ。撮影の前提データの投入に使う */
 export const gql = async <T>(request: APIRequestContext, query: string, variables?: object): Promise<T> => {
   const { idToken } = await emulatorSession()
   const res = await request.post(process.env.GRAPHQL_URL!, {

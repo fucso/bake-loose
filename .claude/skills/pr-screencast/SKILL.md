@@ -19,7 +19,7 @@ PR head のアプリを手元で起動し、変更した画面をシナリオど
 ## 前提
 
 - Claude Code on the web の環境を前提とする。Docker は使えないので、PostgreSQL・cargo・pnpm・Chromium（Playwright）・ffmpeg を直接使う。
-- backend はログイン必須。`start-app.sh` が Firebase Auth エミュレーター（firebase-tools）も起動し、backend と frontend をそこに接続する。シナリオは `login(context)` でエミュレーターのユーザーとしてログイン済みの状態から始め、前提データの投入（`seed.ts`）と `schema.sh` も同じユーザーのトークンで動く。ログインの手順は `scripts/emulator-auth.mjs` にあり、結合テストと共有できる。
+- backend はログイン必須。`start-app.sh` が Firebase Auth エミュレーターも起動する。シナリオは先頭で `login(context)` を呼ぶ（`seed.ts`・`schema.sh` も同じユーザーのトークンを使う）。
 - GitHub は `gh api`（REST）だけを使う。`gh pr view` などの GraphQL は拒否される。
 - 画像は `assets` ブランチに置き、raw URL で埋め込む。リポジトリが public であることが条件。
 - 以下の `S` は `.claude/skills/pr-screencast/scripts`。作業ディレクトリは `/tmp/pr-screencast/pr-<番号>/`（`PR_SCREENCAST_DIR` で変更可）。

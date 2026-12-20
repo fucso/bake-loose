@@ -1,7 +1,4 @@
-// Firebase Auth エミュレーターの偽の Google アカウントでログインする手順。pr-screencast と結合テストが共有する。
-// 同じ sub のログインは、エミュレーターが常に同じユーザー（localId）として扱う。
-// モジュールとして使う: import { signIn, persistedUserRecord } from "./emulator-auth.mjs"
-// コマンドとして使う:   node emulator-auth.mjs [token|uid]   （ID トークンまたはユーザー ID を標準出力へ）
+// Firebase Auth エミュレーターに偽の Google アカウントでログインする。同じ sub は常に同じユーザー（localId）になる。
 import { fileURLToPath } from "node:url"
 
 export const AUTH_EMULATOR_HOST = process.env.FIREBASE_AUTH_EMULATOR_HOST ?? "localhost:9099"

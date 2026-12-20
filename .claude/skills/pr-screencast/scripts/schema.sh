@@ -9,7 +9,7 @@ QUERY='{ __schema { mutationType { fields { name args { name type { ...T } } typ
   types { name kind inputFields { name type { ...T } } } } }
 fragment T on __Type { kind name ofType { kind name ofType { kind name ofType { kind name } } } }'
 
-# backend はログイン必須。シナリオと同じ Auth エミュレーターのユーザーのトークンを付ける
+# backend はログイン必須なので、シナリオと同じユーザーのトークンを付ける
 TOKEN="$(node "$SKILL_DIR/scripts/emulator-auth.mjs" token)" || die "Auth エミュレーターにログインできません。先に start-app.sh $PR を実行してください"
 
 curl -sf "http://localhost:$BACKEND_PORT/graphql" -H 'content-type: application/json' -H "authorization: Bearer $TOKEN" \

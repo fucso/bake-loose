@@ -5,7 +5,6 @@ import { login, pause, shot } from "./helpers.ts"
 import { createProject } from "./seed.ts"
 
 test("screencast", async ({ page, context, request }) => {
-  // ログイン済みの状態から始める。前提データ（gql）も、同じユーザーのトークンで投入される
   await login(context)
 
   // 前提データ: record.sh が実行のたびに DB を空にするので、名前の重複は気にしなくてよい

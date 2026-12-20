@@ -35,7 +35,6 @@ export CARGO_TARGET_DIR="$STATE_ROOT/cargo-target"
 log "frontend の依存を導入"
 (cd "$APP/frontend" && pnpm install --frozen-lockfile --silent)
 
-# Auth エミュレーターは firebase-tools（Node 製）で起動する。Docker の firebase-emulator と同じ firebase.json を使う
 FIREBASE_TOOLS="$STATE_ROOT/firebase-tools"
 if [[ ! -x "$FIREBASE_TOOLS/node_modules/.bin/firebase" ]]; then
   log "firebase-tools@$FIREBASE_TOOLS_VERSION を $FIREBASE_TOOLS に導入（リポジトリには追加しない）"

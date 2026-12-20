@@ -1,5 +1,3 @@
-//! 認証（Firebase ID トークンの検証）の統合テスト
-//!
 //! `create_app` を HTTP 経由で呼び、GraphQL の処理に入る前の拒否とユーザーの作成を確かめる。
 
 mod support;

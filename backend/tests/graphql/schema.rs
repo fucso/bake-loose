@@ -3,7 +3,6 @@ use bake_loose::domain::models::user::User;
 use bake_loose::presentation::graphql::build_schema;
 use sqlx::PgPool;
 
-/// 認証を通ったリクエストと同じ形（リクエストを送ったユーザーを持つ）のリクエストを作る
 fn authenticated_request(query: &str) -> Request {
     Request::new(query).data(User::new("test-firebase-uid".to_string()))
 }

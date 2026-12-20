@@ -37,7 +37,6 @@ async fn main() {
         }
     };
 
-    // アプリケーションの構築
     let verifier = Arc::new(TokenVerifier::new(
         env().firebase_project_id.clone(),
         env().firebase_auth_emulator,
