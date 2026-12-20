@@ -5,6 +5,7 @@ import { gql, useQuery } from 'urql'
 import { AuthProvider } from '@/lib/auth'
 import { createFakeAuthClient, createFakeUser } from '../../test/mocks/auth'
 import LoginPage from '@/pages/LoginPage'
+import ProjectsPage from '@/pages/ProjectsPage'
 import RequireAuth from './RequireAuth'
 
 const ProtectedScreen = () => {
@@ -67,5 +68,29 @@ describe('RequireAuth', () => {
 
     expect(screen.getByRole('status')).toBeInTheDocument()
     expect(router.state.location.pathname).toBe('/projects')
+  })
+
+  it('ID トークンの取得に失敗したら、読み込み中のまま固まらずエラー表示になる', async () => {
+    const fetchMock = vi.fn(async () => Response.json({ data: { projects: [] } }))
+    vi.stubGlobal('fetch', fetchMock)
+    const user = {
+      uid: 'user-1',
+      getIdToken: async () => {
+        throw new Error('auth/network-request-failed')
+      },
+    }
+    const router = createMemoryRouter(
+      [{ element: <RequireAuth />, children: [{ path: '/projects', element: <ProjectsPage /> }] }],
+      { initialEntries: ['/projects'] },
+    )
+    render(
+      <AuthProvider client={createFakeAuthClient({ initialUser: user })}>
+        <RouterProvider router={router} />
+      </AuthProvider>,
+    )
+
+    expect(await screen.findByText('プロジェクトの取得に失敗しました')).toBeInTheDocument()
+    expect(screen.queryByText('読み込み中...')).not.toBeInTheDocument()
+    expect(fetchMock).not.toHaveBeenCalled()
   })
 })

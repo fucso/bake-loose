@@ -48,4 +48,45 @@ describe('createGraphqlClient', () => {
     expect(sentHeaders(fetchMock, 0).get('Authorization')).toBe('Bearer old-token')
     expect(sentHeaders(fetchMock, 1).get('Authorization')).toBe('Bearer refreshed-token')
   })
+
+  it('ID トークンの取得に失敗したら、リクエストを送らずエラー結果で解決し、unhandled rejection も出さない', async () => {
+    const fetchMock = stubFetch()
+    const unhandled = vi.fn()
+    process.on('unhandledRejection', unhandled)
+    const failure = Object.assign(new Error('Firebase: Error (auth/network-request-failed).'), {
+      code: 'auth/network-request-failed',
+    })
+    const client = createGraphqlClient(async () => {
+      throw failure
+    })
+
+    try {
+      const result = await client.query(query, {}).toPromise()
+      // 未処理の rejection は次のタスクで検知されるので、1 周待ってから確認する
+      await new Promise((resolve) => setTimeout(resolve, 0))
+
+      expect(result.data).toBeUndefined()
+      expect(result.error?.networkError).toBe(failure)
+      expect(fetchMock).not.toHaveBeenCalled()
+      expect(unhandled).not.toHaveBeenCalled()
+    } finally {
+      process.off('unhandledRejection', unhandled)
+    }
+  })
+
+  it('トークン取得に失敗したあとも、次のリクエストは取り直したトークンで送れる', async () => {
+    const fetchMock = stubFetch()
+    const getIdToken = vi
+      .fn<() => Promise<string>>()
+      .mockRejectedValueOnce(new Error('auth/network-request-failed'))
+      .mockResolvedValue('recovered-token')
+    const client = createGraphqlClient(getIdToken)
+
+    const failed = await client.query(query, {}, { requestPolicy: 'network-only' }).toPromise()
+    const recovered = await client.query(query, {}, { requestPolicy: 'network-only' }).toPromise()
+
+    expect(failed.error).toBeDefined()
+    expect(recovered.error).toBeUndefined()
+    expect(sentHeaders(fetchMock, 0).get('Authorization')).toBe('Bearer recovered-token')
+  })
 })
