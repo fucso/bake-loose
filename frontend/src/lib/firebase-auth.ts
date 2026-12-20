@@ -20,7 +20,7 @@ export const createFirebaseAuthClient = (): AuthClient => {
   const app = initializeApp({
     // エミュレーターは apiKey の中身を検証しないが、SDK は空だと初期化に失敗するためダミーを渡す
     apiKey: env.VITE_FIREBASE_API_KEY || (emulatorHost ? 'demo-api-key' : undefined),
-    authDomain: env.VITE_FIREBASE_AUTH_DOMAIN,
+    authDomain: env.VITE_FIREBASE_AUTH_DOMAIN || (emulatorHost ? 'localhost' : undefined),
     projectId: env.VITE_FIREBASE_PROJECT_ID,
     appId: env.VITE_FIREBASE_APP_ID,
   })
