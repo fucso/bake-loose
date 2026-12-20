@@ -65,7 +65,7 @@ jobs:
       # PR では merge-base の、main への push ではその SHA のショットを保存・再利用する
       - name: Restore base screenshots
         id: base-cache
-        uses: actions/cache@v4
+        uses: actions/cache/restore@v4
         with:
           path: ${{ runner.temp }}/base-shots
           key: shots-${{ steps.base.outputs.sha }}-${{ steps.env.outputs.key }}
@@ -76,8 +76,16 @@ jobs:
           rm -rf "$RUNNER_TEMP/head-shots"
           cp -r integration/screenshots "$RUNNER_TEMP/head-shots"
 
+      - name: Skip base capture
+        if: github.event_name == 'pull_request' && steps.base-cache.outputs.cache-hit == 'true'
+        run: echo "base のショットは保存済み（merge-base ${{ steps.base.outputs.sha }}、環境 ${{ steps.env.outputs.key }}）のため、撮影を飛ばした"
+
+      # base の撮影に失敗しても、ワークフローは失敗にしない（失敗にするのは head のシナリオだけ）。
+      # 失敗した base はキャッシュに保存せず、比較も飛ばす
       - name: Capture base screenshots
+        id: base-capture
         if: github.event_name == 'pull_request' && steps.base-cache.outputs.cache-hit != 'true'
+        continue-on-error: true
         run: |
           echo "base のショットが保存されていないため、merge-base ${{ steps.base.outputs.sha }} を撮影する"
           git worktree add "$RUNNER_TEMP/base-src" "${{ steps.base.outputs.sha }}"
@@ -89,19 +97,29 @@ jobs:
             echo "merge-base に integration/ が無いため、base のショットは空にする"
           fi
 
-      - name: Skip base capture
-        if: github.event_name == 'pull_request' && steps.base-cache.outputs.cache-hit == 'true'
-        run: echo "base のショットは保存済み（merge-base ${{ steps.base.outputs.sha }}、環境 ${{ steps.env.outputs.key }}）のため、撮影を飛ばした"
+      - name: Report base capture failure
+        if: steps.base-capture.outcome == 'failure'
+        run: |
+          echo "::warning title=base のスクショを撮影できませんでした::merge-base ${{ steps.base.outputs.sha }} の integration/scripts/run.sh が失敗したため、差分の比較を飛ばしました"
+          echo "## スクショ差分" >> "$GITHUB_STEP_SUMMARY"
+          echo "merge-base の撮影に失敗したため、比較を飛ばした。" >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Save head screenshots as base for later PRs
+      - name: Prepare base screenshots from head
         if: github.event_name == 'push' && steps.base-cache.outputs.cache-hit != 'true'
         run: |
           mkdir -p "$RUNNER_TEMP/base-shots"
           cp -r "$RUNNER_TEMP/head-shots/." "$RUNNER_TEMP/base-shots/"
 
+      - name: Save base screenshots
+        if: steps.base-cache.outputs.cache-hit != 'true' && steps.base-capture.outcome != 'failure'
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ runner.temp }}/base-shots
+          key: shots-${{ steps.base.outputs.sha }}-${{ steps.env.outputs.key }}
+
       - name: Compare screenshots
         id: compare
-        if: github.event_name == 'pull_request'
+        if: github.event_name == 'pull_request' && steps.base-capture.outcome != 'failure'
         working-directory: integration
         run: |
           node --experimental-strip-types scripts/compare.ts \
@@ -109,7 +127,7 @@ jobs:
           echo "has_diff=$(jq -r .hasDiff "$RUNNER_TEMP/report/result.json")" >> "$GITHUB_OUTPUT"
 
       - name: Upload report
-        if: github.event_name == 'pull_request' && steps.compare.outputs.has_diff == 'true'
+        if: steps.compare.outputs.has_diff == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: screenshot-report
