@@ -15,7 +15,6 @@ const ProjectsProbe = () => {
   return <p>{data ? `取得: ${data.projects[0].name}` : '保護された画面'}</p>
 }
 
-/** GraphQL へのリクエストを記録し、固定のプロジェクト一覧を返す fetch */
 const stubFetch = () => {
   const fetchMock = vi.fn<typeof fetch>(async () =>
     Response.json({ data: { projects: [{ id: '1', name: 'ピザ生地研究' }] } }),
@@ -90,7 +89,6 @@ describe('RequireAuth', () => {
 
     auth.setState({ status: 'signedIn', uid: 'user-2' })
     expect(await screen.findByText('取得: ピザ生地研究')).toBeInTheDocument()
-    // 別ユーザーとしてもう一度取得し直している（前のユーザーのキャッシュを表示していない）
     expect(fetchMock).toHaveBeenCalledTimes(2)
   })
 })

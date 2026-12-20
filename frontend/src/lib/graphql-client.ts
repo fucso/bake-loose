@@ -2,10 +2,6 @@ import { cacheExchange, createClient, fetchExchange, makeOperation, mapExchange 
 
 import type { AuthClient } from './auth'
 
-/**
- * ログイン中のユーザー用の GraphQL クライアントを作る。
- * ネットワークに出るすべてのリクエストに `Authorization: Bearer <ID トークン>` を付ける。
- */
 export const createGraphqlClient = (getIdToken: AuthClient['getIdToken']) =>
   createClient({
     url: import.meta.env.VITE_GRAPHQL_ENDPOINT || 'http://localhost:8080/graphql',

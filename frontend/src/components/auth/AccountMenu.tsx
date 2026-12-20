@@ -5,14 +5,12 @@ import { useNavigate } from "react-router-dom"
 import { buttonVariants } from "@/components/ui/button"
 import { useAuthClient } from "@/lib/auth"
 
-/** ヘッダーに置くアカウント用の折りたたみメニュー。中身はログアウトだけ */
 const AccountMenu = () => {
   const auth = useAuthClient()
   const navigate = useNavigate()
 
   const handleSignOut = async () => {
     await auth.signOut()
-    // 未ログイン時のリダイレクトと違い、ログアウトでは戻り先を持たせない
     navigate("/login", { replace: true })
   }
 

@@ -13,7 +13,6 @@ import type { AuthClient, AuthState } from './auth'
 // ユーザー自身がポップアップを閉じた・重ねて開いた場合は失敗として扱わない
 const CANCELLED_POPUP_CODES = new Set(['auth/popup-closed-by-user', 'auth/cancelled-popup-request'])
 
-/** 環境変数の Firebase 設定で Auth を初期化し、`AuthClient` として包む */
 export const createFirebaseAuthClient = (): AuthClient => {
   const env = import.meta.env
   const emulatorHost = env.VITE_FIREBASE_AUTH_EMULATOR_HOST
