@@ -39,10 +39,10 @@ services:
       context: ../docker/firebase-emulator
     command: ["firebase", "emulators:start", "--only", "auth", "--project", "demo-bake-loose"]
     healthcheck:
-      test: ["CMD-SHELL", "wget -q -O /dev/null http://localhost:9099/ || exit 1"]
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:9099/"]
       interval: 5s
       timeout: 5s
-      retries: 10
+      retries: 30
 
   # 開発用イメージを使う。サーバー時刻は libfaketime で固定し、固定時刻は共有ファイルで差し替える
   backend:
