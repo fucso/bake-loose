@@ -45,7 +45,7 @@ jobs:
         run: |
           playwright_version="$(jq -r '.devDependencies["@playwright/test"]' integration/package.json)"
           image="${ImageOS:-unknown}-${ImageVersion:-unknown}"
-          scripts_hash="${{ hashFiles('integration/scripts/run.sh', 'integration/Dockerfile', 'integration/playwright.config.ts', 'integration/support/**', 'integration/compose.yaml', '.github/workflows/integration.yml') }}"
+          scripts_hash="${{ hashFiles('integration/scripts/run.sh', 'integration/scripts/test.sh', 'integration/Dockerfile', 'integration/playwright.config.ts', 'integration/support/**', 'integration/compose.yaml', '.github/workflows/integration.yml') }}"
           echo "key=${image}-pw${playwright_version}-${scripts_hash:0:12}" | tee -a "$GITHUB_OUTPUT"
 
       - name: Resolve base revision
@@ -69,7 +69,7 @@ jobs:
       - name: Capture head screenshots
         run: |
           docker compose -f integration/compose.yaml up -d --build --wait
-          docker compose -f integration/compose.yaml exec -T runner scripts/run.sh
+          docker compose -f integration/compose.yaml exec -T runner scripts/test.sh
           docker compose -f integration/compose.yaml down -v
           rm -rf "$RUNNER_TEMP/head-shots"
           cp -r integration/screenshots "$RUNNER_TEMP/head-shots"
@@ -91,7 +91,13 @@ jobs:
           if [[ -f "$RUNNER_TEMP/base-src/integration/compose.yaml" ]]; then
             compose=(docker compose -f "$RUNNER_TEMP/base-src/integration/compose.yaml")
             "${compose[@]}" up -d --build --wait
-            "${compose[@]}" exec -T runner scripts/run.sh
+            # runner 内のスクリプトは、merge-base の版によって test.sh（新）か run.sh（旧）
+            if [[ -f "$RUNNER_TEMP/base-src/integration/scripts/test.sh" ]]; then
+              runner_script=scripts/test.sh
+            else
+              runner_script=scripts/run.sh
+            fi
+            "${compose[@]}" exec -T runner "$runner_script"
             "${compose[@]}" down -v
             cp -r "$RUNNER_TEMP/base-src/integration/screenshots/." "$RUNNER_TEMP/base-shots/"
           else
