@@ -27,13 +27,11 @@ pub fn validate(state: &Trial, command: &Command) -> Result<(), Error> {
 }
 
 pub fn execute(mut state: Trial, command: Command) -> Trial {
-    let step = state
-        .steps_mut()
-        .iter_mut()
-        .find(|s| s.id() == &command.step_id)
+    state
+        .update_step(&command.step_id, |step| {
+            step.remove_parameter(&command.parameter_id)
+        })
         .expect("validated to exist");
-    step.remove_parameter(&command.parameter_id);
-
     state
 }
 
@@ -60,7 +58,7 @@ mod tests {
             },
         );
         let parameter_id = parameter.id().clone();
-        step.add_parameter(parameter);
+        step = step.with_parameter(parameter);
         trial.add_step(step);
         (trial, step_id, parameter_id)
     }

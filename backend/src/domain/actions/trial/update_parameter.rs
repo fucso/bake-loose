@@ -33,18 +33,11 @@ pub fn validate(state: &Trial, command: &Command) -> Result<(), Error> {
 }
 
 pub fn execute(mut state: Trial, command: Command) -> Trial {
-    let step = state
-        .steps_mut()
-        .iter_mut()
-        .find(|s| s.id() == &command.step_id)
+    state
+        .update_step(&command.step_id, |step| {
+            step.update_parameter(&command.parameter_id, command.content)
+        })
         .expect("validated to exist");
-    let parameter = step
-        .parameters_mut()
-        .iter_mut()
-        .find(|p| p.id() == &command.parameter_id)
-        .expect("validated to exist");
-    parameter.set_content(command.content);
-
     state
 }
 
@@ -68,7 +61,7 @@ mod tests {
         let step_id = step.id().clone();
         let parameter = Parameter::new(step_id.clone(), content);
         let parameter_id = parameter.id().clone();
-        step.add_parameter(parameter);
+        step = step.with_parameter(parameter);
         trial.add_step(step);
         (trial, step_id, parameter_id)
     }
@@ -242,7 +235,7 @@ mod tests {
             },
         );
         let parameter_id = parameter.id().clone();
-        completed_step.add_parameter(parameter);
+        completed_step = completed_step.with_parameter(parameter);
         trial.add_step(completed_step);
 
         let command = Command {

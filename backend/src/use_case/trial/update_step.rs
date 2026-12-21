@@ -74,7 +74,7 @@ pub async fn execute<U: UnitOfWork>(
         .await
         .map_err(|e| Error::Infrastructure(format!("{:?}", e)))?;
 
-    save_trial(uow, &trial, TrialScope::Step).await?;
+    save_trial(uow, &trial).await?;
 
     uow.commit()
         .await
@@ -113,10 +113,7 @@ mod tests {
         let trial_id = trial.id().clone();
 
         let mut uow = MockUnitOfWork::default();
-        uow.trial_repository()
-            .save(&trial, TrialScope::Parameter)
-            .await
-            .unwrap();
+        uow.trial_repository().save(&trial).await.unwrap();
 
         let input = Input {
             name: Some("新名称".to_string()),
@@ -146,10 +143,7 @@ mod tests {
         let trial_id = trial.id().clone();
 
         let mut uow = MockUnitOfWork::default();
-        uow.trial_repository()
-            .save(&trial, TrialScope::Parameter)
-            .await
-            .unwrap();
+        uow.trial_repository().save(&trial).await.unwrap();
 
         let started_at = DateTime::parse_from_rfc3339("2026-01-01T09:00:00+09:00").unwrap();
         let input = Input {
@@ -180,23 +174,19 @@ mod tests {
 
         let (mut trial, step_id) = trial_with_step();
         trial
-            .steps_mut()
-            .iter_mut()
-            .find(|s| s.id() == &step_id)
-            .unwrap()
-            .add_parameter(Parameter::new(
-                step_id.clone(),
-                ParameterContent::Text {
-                    value: "打ち粉を追加".to_string(),
-                },
-            ));
+            .update_step(&step_id, |s| {
+                Ok(s.add_parameter(Parameter::new(
+                    step_id.clone(),
+                    ParameterContent::Text {
+                        value: "打ち粉を追加".to_string(),
+                    },
+                )))
+            })
+            .unwrap();
         let trial_id = trial.id().clone();
 
         let mut uow = MockUnitOfWork::default();
-        uow.trial_repository()
-            .save(&trial, TrialScope::Parameter)
-            .await
-            .unwrap();
+        uow.trial_repository().save(&trial).await.unwrap();
 
         let input = Input {
             name: Some("新名称".to_string()),
@@ -224,23 +214,19 @@ mod tests {
 
         let (mut trial, step_id) = trial_with_step();
         trial
-            .steps_mut()
-            .iter_mut()
-            .find(|s| s.id() == &step_id)
-            .unwrap()
-            .add_parameter(Parameter::new(
-                step_id.clone(),
-                ParameterContent::Text {
-                    value: "打ち粉を追加".to_string(),
-                },
-            ));
+            .update_step(&step_id, |s| {
+                Ok(s.add_parameter(Parameter::new(
+                    step_id.clone(),
+                    ParameterContent::Text {
+                        value: "打ち粉を追加".to_string(),
+                    },
+                )))
+            })
+            .unwrap();
         let trial_id = trial.id().clone();
 
         let mut uow = MockUnitOfWork::default();
-        uow.trial_repository()
-            .save(&trial, TrialScope::Parameter)
-            .await
-            .unwrap();
+        uow.trial_repository().save(&trial).await.unwrap();
 
         let input = Input {
             name: Some("新名称".to_string()),
@@ -273,10 +259,7 @@ mod tests {
         let trial_id = trial.id().clone();
 
         let mut uow = MockUnitOfWork::default();
-        uow.trial_repository()
-            .save(&trial, TrialScope::Parameter)
-            .await
-            .unwrap();
+        uow.trial_repository().save(&trial).await.unwrap();
 
         let input = Input {
             name: Some("新名称".to_string()),
@@ -303,10 +286,7 @@ mod tests {
         let trial_id = trial.id().clone();
 
         let mut uow = MockUnitOfWork::default();
-        uow.trial_repository()
-            .save(&trial, TrialScope::Parameter)
-            .await
-            .unwrap();
+        uow.trial_repository().save(&trial).await.unwrap();
 
         let input = Input {
             name: Some("新名称".to_string()),
@@ -327,10 +307,7 @@ mod tests {
         let trial_id = trial.id().clone();
 
         let mut uow = MockUnitOfWork::default();
-        uow.trial_repository()
-            .save(&trial, TrialScope::Parameter)
-            .await
-            .unwrap();
+        uow.trial_repository().save(&trial).await.unwrap();
         // テストデータ投入後に永続化だけを失敗させる
         uow.fail_save();
 
