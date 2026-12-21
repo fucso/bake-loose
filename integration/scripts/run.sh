@@ -1,8 +1,12 @@
 #!/usr/bin/env bash
-# runner コンテナの中で結合シナリオを実行し、スクショを integration/screenshots/ に出力する。
+# 結合テスト用の compose を起動し、シナリオを実行して、終了する。
+# スクショは integration/screenshots/ に出力される。引数は playwright test に渡す。
 set -euo pipefail
 
-cd "$(dirname "${BASH_SOURCE[0]}")/.."
-rm -rf screenshots
-pnpm install --frozen-lockfile --silent
-exec pnpm exec playwright test --trace off "$@"
+cd "$(dirname "${BASH_SOURCE[0]}")/../.."
+compose() { docker compose -f integration/compose.yaml "$@"; }
+
+trap 'compose down >/dev/null 2>&1 || true' EXIT
+
+compose up -d --build --wait
+compose exec -T runner scripts/test.sh "$@"

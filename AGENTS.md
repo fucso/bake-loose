@@ -61,10 +61,7 @@ AGENTS.md・`.claude/rules/`・README に書いてよい内容は次のものだ
 ## 結合テスト（integration/）
 
 - `integration/` は専用の `integration/compose.yaml`（DB・backend・frontend・Playwright の runner）で動く。開発用の compose とはプロジェクトも DB も別で、ポートも公開しないため、開発サーバーと同時に動かせる。
-- 実行（Docker 前提）:
-  - 起動: `docker compose -f integration/compose.yaml up -d --build --wait`
-  - 実行: `docker compose -f integration/compose.yaml exec runner scripts/run.sh`
-  - 終了: `docker compose -f integration/compose.yaml down`
+- 実行（Docker 前提）: `integration/scripts/run.sh`。compose の起動、シナリオの実行、compose の終了までを一括で行う。引数は `playwright test` に渡る（例: `integration/scripts/run.sh -g プロジェクト一覧`）。
 - 出力は `integration/screenshots/<画面>/<状態>.png`。
 - runner だけ別イメージなのは、ブラウザとフォントを Playwright 公式イメージで固定するため。`@playwright/test`（`integration/package.json`）と `integration/Dockerfile` の版は合わせて固定している。上げるときは両方を合わせる。
 - backend のサーバー時刻は libfaketime で固定している。各シナリオは冒頭で `setServerTime(...)` を呼んで初期時刻を決め、時間経過を扱うときは同じ関数で明示的に進める。
