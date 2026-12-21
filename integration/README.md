@@ -17,7 +17,7 @@
 - web のセッションは、外向き通信を独自の CA を持つプロキシに通す。コンテナのビルドと実行にその CA を渡すために必要。
 - 値は CA ファイルのパス。CA の中身ではない。
 - 登録しない場合は、実行のたびに `EXTRA_CA_CERT_PATH=/root/.ccr/ca-bundle.crt integration/scripts/run.sh` と指定する。
-- 設定すると、`integration/compose.extra-ca.yaml` が自動で重なる。このとき全コンテナが host ネットワークで動き、DB は 55432 番を使う。
+- 設定すると、`run.sh` が compose を host ネットワークに切り替える。このとき DB は 55432 番を使う。
 
 ### 2. ネットワークの許可ホストを追加する
 
