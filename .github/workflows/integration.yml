@@ -77,6 +77,10 @@ jobs:
           rm -rf "$RUNNER_TEMP/head-shots"
           cp -r integration/screenshots "$RUNNER_TEMP/head-shots"
 
+      - name: Show compose logs on failure
+        if: failure()
+        run: docker compose -f integration/compose.yaml logs --no-color --tail 80 || true
+
       - name: Skip base capture
         if: github.event_name == 'pull_request' && steps.base-cache.outputs.cache-hit == 'true'
         run: echo "base のショットは保存済み（merge-base ${{ steps.base.outputs.sha }}、環境 ${{ steps.env.outputs.key }}）のため、撮影を飛ばした"
