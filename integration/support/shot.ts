@@ -1,11 +1,11 @@
-import type { Locator, Page } from "@playwright/test"
+import type { Page } from "@playwright/test"
 import { mkdirSync } from "node:fs"
 import { join } from "node:path"
 
 import { SCREENSHOT_DIR } from "./env.ts"
 
 // name は base と head のスクショを突き合わせる鍵。撮影順や実行順に依存させない
-export const shot = async (page: Page, name: string, options: { mask?: Locator[] } = {}) => {
+export const shot = async (page: Page, name: string) => {
   if (!/^[a-z0-9-]+\/[a-z0-9-]+$/.test(name)) {
     throw new Error(`ショット名は "<画面>/<状態>"（小文字英数とハイフン）で付けてください: ${name}`)
   }
@@ -21,7 +21,5 @@ export const shot = async (page: Page, name: string, options: { mask?: Locator[]
     animations: "disabled",
     caret: "hide",
     scale: "css",
-    mask: options.mask,
-    maskColor: "#ff00ff",
   })
 }
