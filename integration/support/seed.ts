@@ -57,3 +57,36 @@ export const addParameter = (request: APIRequestContext, trialId: string, stepId
     `mutation($t: ID!, $s: ID!, $c: JSON!) { addParameter(trialId: $t, stepId: $s, content: $c) { id } }`,
     { t: trialId, s: stepId, c: content },
   )
+
+const kv = (key: string, amount: number, unit: string) => ({
+  type: "key_value",
+  key,
+  value: { type: "quantity", amount, unit },
+})
+
+/** 工程とパラメーターを持つ Trial を作る。completedAt を渡すと Trial まで完了にする */
+export const seedTrial = async (
+  request: APIRequestContext,
+  projectId: string,
+  input: { name: string; memo?: string; day: string; completedAt?: string },
+) => {
+  const trialId = await createTrial(request, projectId, { name: input.name, memo: input.memo })
+  const mixing = await addStep(request, trialId, "計量・ミキシング", `${input.day}T09:00:00+09:00`)
+  await addParameter(request, trialId, mixing, kv("強力粉", 300, "g"))
+  await addParameter(request, trialId, mixing, kv("水", 204, "g"))
+  await completeStep(request, trialId, mixing, `${input.day}T09:30:00+09:00`)
+  const proofing = await addStep(request, trialId, "一次発酵", `${input.day}T09:30:00+09:00`)
+  await addParameter(request, trialId, proofing, {
+    type: "duration",
+    duration: { value: 24, unit: "hour" },
+    note: "低温発酵",
+  })
+  await addParameter(request, trialId, proofing, {
+    type: "key_value",
+    key: "発酵場所",
+    value: { type: "text", value: "冷蔵庫" },
+  })
+  await addStep(request, trialId, "成形・焼成")
+  if (input.completedAt) await completeTrial(request, trialId, input.completedAt)
+  return trialId
+}
