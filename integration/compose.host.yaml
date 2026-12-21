@@ -1,0 +1,10 @@
+# host ネットワークで動かすための上書き。run.sh が、追加の CA が要る環境（プロキシがホストの localhost にしか無い）で重ねる。
+services:
+  db:
+    network_mode: host
+  backend:
+    network_mode: host
+  frontend:
+    network_mode: host
+  runner:
+    network_mode: host

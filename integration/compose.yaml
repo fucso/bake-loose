@@ -1,6 +1,6 @@
 name: bakeloose-integration
 
-# 通常はブリッジネットワークで動く。追加の CA が要る環境では run.sh が IT_* を設定し、host ネットワークに切り替える
+# 通常はブリッジネットワークで動く。追加の CA が要る環境では run.sh が IT_* を設定し、compose.host.yaml を重ねて host ネットワークに切り替える
 x-proxy: &proxy
   HTTPS_PROXY: ${HTTPS_PROXY:-}
   https_proxy: ${HTTPS_PROXY:-}
@@ -19,7 +19,6 @@ secrets:
 services:
   db:
     image: postgres:17-alpine
-    network_mode: ${IT_NETWORK_MODE:-}
     command: ["postgres", "-p", "${IT_DB_PORT:-5432}"]
     environment:
       PGPORT: "${IT_DB_PORT:-5432}"
@@ -36,7 +35,6 @@ services:
 
   # 開発用イメージを使う。サーバー時刻は libfaketime で固定し、固定時刻は共有ファイルで差し替える
   backend:
-    network_mode: ${IT_NETWORK_MODE:-}
     build:
       <<: *build
       context: ../backend
@@ -74,7 +72,6 @@ services:
         condition: service_healthy
 
   frontend:
-    network_mode: ${IT_NETWORK_MODE:-}
     build:
       <<: *build
       context: ../frontend
@@ -96,7 +93,6 @@ services:
 
   # ブラウザとフォントを固定するため、Playwright 公式イメージを使う（開発用イメージにはブラウザが無い）
   runner:
-    network_mode: ${IT_NETWORK_MODE:-}
     build:
       <<: *build
       context: .
