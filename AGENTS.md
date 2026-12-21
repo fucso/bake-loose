@@ -57,3 +57,14 @@ AGENTS.md・`.claude/rules/`・README に書いてよい内容は次のものだ
 - 適用したマイグレーションは変更せず、新しいファイルを追加する。
 - 作成の手順: SQL を書く → `cargo test` で命名検査を通す → `sqlx migrate run` で開発用 DB に適用する。
 - 違反したものを適用してしまったら、`sqlx database reset -y` で作り直す。開発用 DB のデータはすべて消える。
+
+## 結合テスト（integration/）
+
+- `integration/` は、backend を含めた画面ごとのシナリオを Playwright で操作してスクショを撮る。
+- 実行（Docker 前提）: `integration/scripts/run.sh`。引数は `playwright test` に渡る（例: `integration/scripts/run.sh -g プロジェクト一覧`）。開発サーバーと同時に動かせる。
+- Claude Code on the web で動かすときの環境設定は [integration/README.md](./integration/README.md) を見る。
+- 出力は `integration/screenshots/<画面>/<状態>.png`。
+- `shot(page, "<画面>/<状態>")` の名前は base と head のスクショを突き合わせる鍵。変えると別のショットとして扱われる。
+- backend の時刻は固定されている。各シナリオは冒頭で `setServerTime(...)` を呼んで初期時刻を決め、時間経過を扱うときは同じ関数で明示的に進める。
+- 固定されるのは backend のプロセスの時刻だけ。DB の `created_at` などの既定値（`NOW()`）は固定されないので、撮る画面に出さない。
+- `@playwright/test`（`integration/package.json`）と `integration/Dockerfile` の Playwright イメージは同じ版に固定している。上げるときは両方を合わせる。
