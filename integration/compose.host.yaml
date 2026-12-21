@@ -1,0 +1,10 @@
+# 追加の CA が要る環境で、host ネットワークに切り替えるための上書き。run.sh が EXTRA_CA_CERT_PATH を受け取ったときに重ねる
+services:
+  db:
+    network_mode: host
+  backend:
+    network_mode: host
+  frontend:
+    network_mode: host
+  runner:
+    network_mode: host

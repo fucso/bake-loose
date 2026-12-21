@@ -8,12 +8,16 @@ cd "$(dirname "${BASH_SOURCE[0]}")/../.."
 # 追加の CA が要る環境（プロキシ越しなど）では、そのパスを EXTRA_CA_CERT_PATH で渡す。
 # プロキシはホストの localhost にしか無いので、host ネットワークに切り替える。
 if [[ -n "${EXTRA_CA_CERT_PATH:-}" ]]; then
-  export IT_NETWORK_MODE=host IT_BUILD_NETWORK=host
+  export IT_BUILD_NETWORK=host
   export IT_DB_HOST=localhost IT_BACKEND_HOST=localhost IT_FRONTEND_HOST=localhost
   export IT_DB_PORT=55432 # 開発用 DB（5432）と衝突しない
   export IT_NODE_EXTRA_CA_CERTS=/usr/local/share/ca-certificates/extra-ca.crt
 fi
-compose() { docker compose -f integration/compose.yaml "$@"; }
+compose_files=(-f integration/compose.yaml)
+if [[ -n "${EXTRA_CA_CERT_PATH:-}" ]]; then
+  compose_files+=(-f integration/compose.host.yaml)
+fi
+compose() { docker compose "${compose_files[@]}" "$@"; }
 
 trap 'compose down >/dev/null 2>&1 || true' EXIT
 
