@@ -88,6 +88,9 @@ jobs:
         id: base-capture
         if: github.event_name == 'pull_request' && steps.base-cache.outputs.cache-hit != 'true'
         continue-on-error: true
+        env:
+          # merge-base の compose.yaml は、作業ツリーの外にある。buildx が求める secret ファイルの読み取り権限の確認を省く
+          BUILDX_BAKE_ENTITLEMENTS_FS: "0"
         run: |
           echo "base のショットが保存されていないため、merge-base ${{ steps.base.outputs.sha }} を撮影する"
           git worktree add "$RUNNER_TEMP/base-src" "${{ steps.base.outputs.sha }}"
