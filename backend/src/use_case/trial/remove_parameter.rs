@@ -64,7 +64,7 @@ pub async fn execute<U: UnitOfWork>(uow: &mut U, input: Input) -> Result<Trial, 
         .await
         .map_err(|e| Error::Infrastructure(format!("{:?}", e)))?;
 
-    save_trial(uow, &trial, TrialScope::Parameter).await?;
+    save_trial(uow, &trial).await?;
 
     uow.commit()
         .await
@@ -91,7 +91,7 @@ mod tests {
             },
         );
         let parameter_id = parameter.id().clone();
-        step.add_parameter(parameter);
+        step = step.with_parameter(parameter);
         trial.add_step(step);
         (trial, step_id, parameter_id)
     }
@@ -102,10 +102,7 @@ mod tests {
         let (trial, step_id, parameter_id) = trial_with_parameter(&mut uow).await;
         let trial_id = trial.id().clone();
 
-        uow.trial_repository()
-            .save(&trial, TrialScope::Parameter)
-            .await
-            .unwrap();
+        uow.trial_repository().save(&trial).await.unwrap();
 
         let input = Input {
             owner_id: test_owner(),
@@ -153,10 +150,7 @@ mod tests {
         let (trial, step_id, _parameter_id) = trial_with_parameter(&mut uow).await;
         let trial_id = trial.id().clone();
 
-        uow.trial_repository()
-            .save(&trial, TrialScope::Parameter)
-            .await
-            .unwrap();
+        uow.trial_repository().save(&trial).await.unwrap();
 
         let input = Input {
             owner_id: test_owner(),
@@ -179,10 +173,7 @@ mod tests {
         let (trial, step_id, parameter_id) = trial_with_parameter(&mut uow).await;
         let trial_id = trial.id().clone();
 
-        uow.trial_repository()
-            .save(&trial, TrialScope::Parameter)
-            .await
-            .unwrap();
+        uow.trial_repository().save(&trial).await.unwrap();
         // テストデータ投入後に永続化だけを失敗させる
         uow.fail_save();
 

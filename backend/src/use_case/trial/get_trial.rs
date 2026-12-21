@@ -37,14 +37,8 @@ mod tests {
         let other = Trial::new(project_id.clone(), Some("別".to_string()), None);
         let target_id = target.id().clone();
 
-        uow.trial_repository()
-            .save(&other, TrialScope::Parameter)
-            .await
-            .unwrap();
-        uow.trial_repository()
-            .save(&target, TrialScope::Parameter)
-            .await
-            .unwrap();
+        uow.trial_repository().save(&other).await.unwrap();
+        uow.trial_repository().save(&target).await.unwrap();
 
         let result = execute(&mut uow, target_id.0, &test_owner(), TrialScope::Parameter).await;
 
@@ -59,10 +53,7 @@ mod tests {
         let mut uow = MockUnitOfWork::default();
         let project_id = uow.seed_project(&UserId::new()).await;
         let trial = Trial::new(project_id, None, None);
-        uow.trial_repository()
-            .save(&trial, TrialScope::Parameter)
-            .await
-            .unwrap();
+        uow.trial_repository().save(&trial).await.unwrap();
 
         let result = execute(&mut uow, trial.id().0, &test_owner(), TrialScope::Parameter).await;
 

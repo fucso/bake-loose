@@ -67,7 +67,7 @@ pub async fn execute<U: UnitOfWork>(
         .await
         .map_err(|e| Error::Infrastructure(format!("{:?}", e)))?;
 
-    save_trial(uow, &completed, TrialScope::Trial).await?;
+    save_trial(uow, &completed).await?;
 
     uow.commit()
         .await
@@ -91,10 +91,7 @@ mod tests {
         let mut uow = MockUnitOfWork::default();
         let trial = in_progress_trial(&mut uow).await;
         let trial_id = trial.id().clone();
-        uow.trial_repository()
-            .save(&trial, TrialScope::Parameter)
-            .await
-            .unwrap();
+        uow.trial_repository().save(&trial).await.unwrap();
 
         let input = Input {
             owner_id: test_owner(),
@@ -127,18 +124,16 @@ mod tests {
         let mut uow = MockUnitOfWork::default();
         let mut trial = in_progress_trial(&mut uow).await;
         let mut step = Step::new(trial.id().clone(), "こね".to_string(), 0, None);
-        step.add_parameter(Parameter::new(
-            step.id().clone(),
+        let step_id = step.id().clone();
+        step = step.with_parameter(Parameter::new(
+            step_id,
             ParameterContent::Text {
                 value: "打ち粉を追加".to_string(),
             },
         ));
         trial.add_step(step);
         let trial_id = trial.id().clone();
-        uow.trial_repository()
-            .save(&trial, TrialScope::Parameter)
-            .await
-            .unwrap();
+        uow.trial_repository().save(&trial).await.unwrap();
 
         let input = Input {
             owner_id: test_owner(),
@@ -160,10 +155,7 @@ mod tests {
         let mut uow = MockUnitOfWork::default();
         let trial = in_progress_trial(&mut uow).await;
         let trial_id = trial.id().clone();
-        uow.trial_repository()
-            .save(&trial, TrialScope::Parameter)
-            .await
-            .unwrap();
+        uow.trial_repository().save(&trial).await.unwrap();
 
         let completed_at = JstDateTime::now().into_fixed_offset();
         let input = Input {
@@ -202,10 +194,7 @@ mod tests {
         let mut trial = in_progress_trial(&mut uow).await;
         trial.complete(None);
         let trial_id = trial.id().clone();
-        uow.trial_repository()
-            .save(&trial, TrialScope::Parameter)
-            .await
-            .unwrap();
+        uow.trial_repository().save(&trial).await.unwrap();
 
         let input = Input {
             owner_id: test_owner(),
@@ -226,10 +215,7 @@ mod tests {
         let mut uow = MockUnitOfWork::default();
         let trial = in_progress_trial(&mut uow).await;
         let trial_id = trial.id().clone();
-        uow.trial_repository()
-            .save(&trial, TrialScope::Parameter)
-            .await
-            .unwrap();
+        uow.trial_repository().save(&trial).await.unwrap();
         // テストデータ投入後に永続化だけを失敗させる
         uow.fail_save();
 
