@@ -60,16 +60,30 @@ AGENTS.md・`.claude/rules/`・README に書いてよい内容は次のものだ
 
 ## 結合テスト（integration/）
 
-- `integration/` は、backend を含めた画面ごとのシナリオを Playwright で操作してスクショを撮る。
-- 実行（Docker 前提）: `integration/scripts/run.sh`。引数は `playwright test` に渡る（例: `integration/scripts/run.sh -g プロジェクト一覧`）。開発サーバーと同時に動かせる。
+### 考え方
+
+- 確かめるもの: ユーザーが目的を達成する操作の流れが、frontend・backend・DB をつないだ実物で最後まで通ること。下の層では確かめられない、層をまたぐつながりを見る。
+  - frontend のクエリと backend のスキーマが噛み合っている。
+  - 作成・更新・完了の結果が、別の画面や一覧に反映される。
+  - リロードしても記録が残る。
+  - 画面遷移と URL の ID の受け渡し。
+- 目的: ユーザー体験のリグレッションテストであり、PR でのユーザー体験の変化をレビュワーに見せる素材である。
+- シナリオの単位はユーザーの目的（ジャーニー）にする。何もない状態から始め、画面の操作で状態を作る。画面や状態ごとにシナリオを分けない。
+  - シードは、操作では作れない前提（過去の日時に完了した記録など）か、操作で作ると本筋がぼやける前提にだけ使う。
+- ショットは、ジャーニーの途中で画面が意味のある変化をした節目で撮る。
+- 応答は差し替えない。エラーは backend が実際に返すものだけを扱う。
+- 状態の網羅（読み込み中・通信失敗・入力エラー・キャンセル・確認ダイアログ・フォームの分岐）とコンポーネントの見た目の確認は、Storybook と vitest で行う。
+- 新しい画面やフローは、既存のジャーニーに足すか、新しい目的として 1 本足す。ジャーニーの数は少なく保つ。
+
+### 運用
+
+- `integration/scenarios/` に、ジャーニーごとに 1 ファイルを置く。ジャーニーの区切りは `test.step` で表す。
+- 実行（Docker 前提）: `integration/scripts/run.sh`。引数は `playwright test` に渡る（例: `integration/scripts/run.sh -g はじめての記録`）。開発サーバーと同時に動かせる。
 - Claude Code on the web で動かすときの環境設定は [integration/README.md](./integration/README.md) を見る。
 - 出力は `integration/screenshots/<画面>/<状態>.png`。
 - `shot(page, "<画面>/<状態>")` の名前は base と head のスクショを突き合わせる鍵。変えると別のショットとして扱われる。
 - backend の時刻は固定されている。各シナリオは冒頭で `setServerTime(...)` を呼んで初期時刻を決め、時間経過を扱うときは同じ関数で明示的に進める。
 - 固定されるのは backend のプロセスの時刻だけ。DB の `created_at` などの既定値（`NOW()`）は固定されないので、撮る画面に出さない。
 - `@playwright/test`（`integration/package.json`）と `integration/Dockerfile` の Playwright イメージは同じ版に固定している。上げるときは両方を合わせる。
-- 各シナリオは `beforeEach` で `resetDb()`（DB を TRUNCATE）を呼び、`support/seed.ts` で前提データを入れる。
-- UI から完了した直後の完了日時のようにサーバー時刻が出てしまう箇所は、`shot(page, name, { mask: [...] })` で塗りつぶす。
-- 読み込み中・取得失敗・送信失敗の画面は、`support/graphql.ts` の `holdOperation` / `abortOperation` / `rejectOperation` で応答を差し替えて撮る。
-- 画面 × 状態の網羅は、空 / データあり / 記録中 / 完了済み / 入力エラー / 確認ダイアログ / 読み込み中 / 取得失敗 / 見つからない、の観点で確認する。
+- 各シナリオは `beforeEach` で `resetDb()`（DB を TRUNCATE）を呼ぶ。前提データが要るときは `support/seed.ts` で入れる。
 - 撮影の決定性は `playwright.config.ts`（ロケール・タイムゾーン・モーション削減・Service Worker 無効）と `support/shot.ts`（ポインター退避・フォント読み込み待ち・アニメーション無効）で担保している。
