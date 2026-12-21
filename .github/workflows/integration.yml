@@ -17,6 +17,9 @@ jobs:
   screenshots:
     name: Screenshots
     runs-on: ubuntu-latest
+    env:
+      # compose.yaml の secrets.ca は、追加の CA が無いとき /dev/null を指す。buildx が求める読み取り権限の確認を省く
+      BUILDX_BAKE_ENTITLEMENTS_FS: "0"
 
     steps:
       - name: Checkout repository
