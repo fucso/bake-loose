@@ -11,9 +11,10 @@ x-build: &build
   secrets: [ca]
   args: *proxy
 
+# 追加の CA が無いときは、空のファイルを渡す（Dockerfile は空なら何もしない）
 secrets:
   ca:
-    file: ${EXTRA_CA_CERT_PATH:-/dev/null}
+    file: ${EXTRA_CA_CERT_PATH:-./no-ca.crt}
 
 services:
   db:

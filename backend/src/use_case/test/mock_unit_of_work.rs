@@ -1,51 +1,260 @@
 use std::sync::{Arc, Mutex as StdMutex};
 use tokio::sync::Mutex;
 
+use uuid::Uuid;
+
+use crate::domain::models::parameter::{Parameter, ParameterId};
 use crate::domain::models::project::{Project, ProjectId};
+use crate::domain::models::step::{Step, StepId};
 use crate::domain::models::trial::{Trial, TrialId};
+use crate::domain::models::trial_change::TrialChange;
 use crate::ports::project_repository::ProjectRepository;
 use crate::ports::scope::trial_scope::TrialScope;
 use crate::ports::trial_repository::TrialRepository;
 use crate::ports::{ProjectSort, ProjectSortColumn, RepositoryError, SortDirection, UnitOfWork};
 
 /// モックは常に完全な Trial を持つため、PgTrialRepository と同じ観測結果になるよう scope 外のレイヤーを取り除く
-fn truncate_to_scope(mut trial: Trial, scope: TrialScope) -> Trial {
-    match scope {
-        TrialScope::Trial => {
-            trial.steps_mut().clear();
-        }
-        TrialScope::Step => {
-            for step in trial.steps_mut() {
-                step.parameters_mut().clear();
-            }
-        }
-        TrialScope::Parameter => {}
-    }
-    trial
+fn truncate_to_scope(trial: Trial, scope: TrialScope) -> Trial {
+    let steps = match scope {
+        TrialScope::Trial => Vec::new(),
+        TrialScope::Step => trial
+            .steps()
+            .iter()
+            .map(|step| with_parameters(step, Vec::new()))
+            .collect(),
+        TrialScope::Parameter => trial.steps().to_vec(),
+    };
+    restore(&trial, steps)
 }
 
-/// PgTrialRepository::save は scope 外のレイヤーに触れないため、scope 外は既存の内容を引き継ぐ
-fn merge_with_scope(existing: Trial, incoming: Trial, scope: TrialScope) -> Trial {
-    match scope {
-        TrialScope::Trial => {
-            let mut merged = incoming;
-            *merged.steps_mut() = existing.steps().to_vec();
-            merged
-        }
-        TrialScope::Step => {
-            // 新規追加された Step は既存側にないため Parameter は空のまま
-            let mut merged = incoming;
-            for step in merged.steps_mut() {
-                let preserved_parameters = existing
-                    .step(step.id())
-                    .map(|s| s.parameters().to_vec())
-                    .unwrap_or_default();
-                *step.parameters_mut() = preserved_parameters;
-            }
-            merged
-        }
-        TrialScope::Parameter => incoming,
+fn restore(trial: &Trial, steps: Vec<Step>) -> Trial {
+    Trial::from_raw(
+        trial.id().clone(),
+        trial.project_id().clone(),
+        trial.name().map(str::to_string),
+        trial.memo().map(str::to_string),
+        *trial.status(),
+        trial.completed_at().copied(),
+        steps,
+    )
+}
+
+fn with_parameters(step: &Step, parameters: Vec<Parameter>) -> Step {
+    Step::from_raw(
+        step.id().clone(),
+        step.trial_id().clone(),
+        step.name().to_string(),
+        step.position(),
+        step.started_at().copied(),
+        step.completed_at().copied(),
+        parameters,
+    )
+}
+
+fn with_trial_id(step: &Step, trial_id: &TrialId, parameters: Vec<Parameter>) -> Step {
+    Step::from_raw(
+        step.id().clone(),
+        trial_id.clone(),
+        step.name().to_string(),
+        step.position(),
+        step.started_at().copied(),
+        step.completed_at().copied(),
+        parameters,
+    )
+}
+
+/// steps の `UNIQUE (trial_id, position)` に対応する
+fn require_unique_position(steps: &[Step], step: &Step) -> Result<(), RepositoryError> {
+    if steps.iter().any(|s| s.position() == step.position()) {
+        return Err(RepositoryError::Conflict {
+            entity: "step".to_string(),
+            field: "trial_id_position".to_string(),
+        });
     }
+    Ok(())
+}
+
+fn not_found(entity: &str, id: Uuid) -> RepositoryError {
+    RepositoryError::NotFound {
+        entity: entity.to_string(),
+        id: id.to_string(),
+    }
+}
+
+fn conflict(entity: &str) -> RepositoryError {
+    RepositoryError::Conflict {
+        entity: entity.to_string(),
+        field: "id".to_string(),
+    }
+}
+
+fn missing_in_aggregate(entity: &str, id: Uuid) -> RepositoryError {
+    RepositoryError::Internal {
+        message: format!("change refers to {entity} {id} not in the aggregate"),
+    }
+}
+
+fn edit_steps(
+    trials: &mut [Trial],
+    trial_id: &TrialId,
+    edit: impl FnOnce(&mut Vec<Step>) -> Result<(), RepositoryError>,
+) -> Result<(), RepositoryError> {
+    let stored = trials
+        .iter_mut()
+        .find(|t| t.id() == trial_id)
+        .ok_or_else(|| not_found("trial", trial_id.0))?;
+    let mut steps = stored.steps().to_vec();
+    edit(&mut steps)?;
+    *stored = restore(stored, steps);
+    Ok(())
+}
+
+/// Step が存在しない場合も、`PgTrialRepository` と同じく Parameter の `NotFound` を返す
+/// （Parameter への UPDATE / DELETE が 0 行になるため）。
+fn edit_parameters(
+    steps: &mut [Step],
+    step_id: &StepId,
+    parameter_id: &ParameterId,
+    edit: impl FnOnce(&mut Vec<Parameter>) -> Result<(), RepositoryError>,
+) -> Result<(), RepositoryError> {
+    let stored = steps
+        .iter_mut()
+        .find(|s| s.id() == step_id)
+        .ok_or_else(|| not_found("parameter", parameter_id.0))?;
+    let mut parameters = stored.parameters().to_vec();
+    edit(&mut parameters)?;
+    *stored = with_parameters(stored, parameters);
+    Ok(())
+}
+
+/// `PgTrialRepository::save` と同じく、記録された変更だけを書き込む。
+/// 更新・削除の対象が無ければ `NotFound`、追加の ID 重複は `Conflict` を返す。
+fn apply_changes(trials: &mut Vec<Trial>, incoming: &Trial) -> Result<(), RepositoryError> {
+    let trial_id = incoming.id();
+    // `PgTrialRepository::save` と同じく、削除を先に処理する
+    let removals = incoming.changes().iter().filter(|c| c.is_removal());
+    let others = incoming.changes().iter().filter(|c| !c.is_removal());
+    for change in removals.chain(others) {
+        match change {
+            TrialChange::TrialAdded => {
+                if trials.iter().any(|t| t.id() == trial_id) {
+                    return Err(conflict("trial"));
+                }
+                trials.push(restore(incoming, Vec::new()));
+            }
+            TrialChange::TrialUpdated => {
+                let stored = trials
+                    .iter_mut()
+                    .find(|t| t.id() == trial_id)
+                    .ok_or_else(|| not_found("trial", trial_id.0))?;
+                *stored = restore(incoming, stored.steps().to_vec());
+            }
+            TrialChange::StepAdded(step_id) => {
+                let step = incoming
+                    .step(step_id)
+                    .ok_or_else(|| missing_in_aggregate("step", step_id.0))?;
+                edit_steps(trials, trial_id, |steps| {
+                    if steps.iter().any(|s| s.id() == step_id) {
+                        return Err(conflict("step"));
+                    }
+                    require_unique_position(steps, step)?;
+                    steps.push(with_trial_id(step, trial_id, step.parameters().to_vec()));
+                    Ok(())
+                })?;
+            }
+            TrialChange::StepUpdated(step_id) => {
+                let step = incoming
+                    .step(step_id)
+                    .ok_or_else(|| missing_in_aggregate("step", step_id.0))?;
+                edit_steps(trials, trial_id, |steps| {
+                    let index = steps
+                        .iter()
+                        .position(|s| s.id() == step_id)
+                        .ok_or_else(|| not_found("step", step_id.0))?;
+                    let others: Vec<Step> = steps
+                        .iter()
+                        .filter(|s| s.id() != step_id)
+                        .cloned()
+                        .collect();
+                    require_unique_position(&others, step)?;
+                    steps[index] =
+                        with_trial_id(step, trial_id, steps[index].parameters().to_vec());
+                    Ok(())
+                })?;
+            }
+            TrialChange::StepRemoved(step_id) => {
+                edit_steps(trials, trial_id, |steps| {
+                    let index = steps
+                        .iter()
+                        .position(|s| s.id() == step_id)
+                        .ok_or_else(|| not_found("step", step_id.0))?;
+                    steps.remove(index);
+                    Ok(())
+                })?;
+            }
+            TrialChange::ParameterAdded {
+                step_id,
+                parameter_id,
+            } => {
+                let parameter = incoming
+                    .step(step_id)
+                    .and_then(|s| s.parameter(parameter_id))
+                    .ok_or_else(|| missing_in_aggregate("parameter", parameter_id.0))?;
+                edit_steps(trials, trial_id, |steps| {
+                    edit_parameters(steps, step_id, parameter_id, |parameters| {
+                        if parameters.iter().any(|p| p.id() == parameter_id) {
+                            return Err(conflict("parameter"));
+                        }
+                        parameters.push(Parameter::from_raw(
+                            parameter.id().clone(),
+                            step_id.clone(),
+                            parameter.content().clone(),
+                        ));
+                        Ok(())
+                    })
+                })?;
+            }
+            TrialChange::ParameterUpdated {
+                step_id,
+                parameter_id,
+            } => {
+                let parameter = incoming
+                    .step(step_id)
+                    .and_then(|s| s.parameter(parameter_id))
+                    .ok_or_else(|| missing_in_aggregate("parameter", parameter_id.0))?;
+                edit_steps(trials, trial_id, |steps| {
+                    edit_parameters(steps, step_id, parameter_id, |parameters| {
+                        let stored = parameters
+                            .iter_mut()
+                            .find(|p| p.id() == parameter_id)
+                            .ok_or_else(|| not_found("parameter", parameter_id.0))?;
+                        *stored = Parameter::from_raw(
+                            parameter.id().clone(),
+                            step_id.clone(),
+                            parameter.content().clone(),
+                        );
+                        Ok(())
+                    })
+                })?;
+            }
+            TrialChange::ParameterRemoved {
+                step_id,
+                parameter_id,
+            } => {
+                edit_steps(trials, trial_id, |steps| {
+                    edit_parameters(steps, step_id, parameter_id, |parameters| {
+                        let index = parameters
+                            .iter()
+                            .position(|p| p.id() == parameter_id)
+                            .ok_or_else(|| not_found("parameter", parameter_id.0))?;
+                        parameters.remove(index);
+                        Ok(())
+                    })
+                })?;
+            }
+        }
+    }
+    Ok(())
 }
 
 type SaveFailure = Arc<StdMutex<Option<RepositoryError>>>;
@@ -181,19 +390,16 @@ impl TrialRepository for MockTrialRepository {
             .collect())
     }
 
-    async fn save(&self, trial: &Trial, scope: TrialScope) -> Result<(), RepositoryError> {
+    async fn save(&self, trial: &Trial) -> Result<(), RepositoryError> {
         if let Some(error) = save_failure(&self.save_failure) {
             return Err(error);
         }
 
+        // 途中で失敗した場合に一部の変更だけが残らないよう、複製に適用してから差し替える
         let mut trials = self.trials.lock().await;
-        let merged = match trials.iter().find(|t| t.id() == trial.id()) {
-            Some(existing) => merge_with_scope(existing.clone(), trial.clone(), scope),
-            // PgTrialRepository は scope 外を INSERT しないため切り落とす（残すとモックだけ寛容になり実装ミスを隠す）
-            None => truncate_to_scope(trial.clone(), scope),
-        };
-        trials.retain(|t| t.id() != trial.id());
-        trials.push(merged);
+        let mut applied = trials.clone();
+        apply_changes(&mut applied, trial)?;
+        *trials = applied;
         Ok(())
     }
 }
@@ -391,19 +597,18 @@ mod tests {
         drop(repo);
     }
 
-    /// TrialScope に応じたモックの find/save の振る舞いが
-    /// `PgTrialRepository` と同じ観測結果になることを確認する
-    mod trial_scope {
+    /// 変更履歴を反映するモックの find/save が `PgTrialRepository` と同じ観測結果になることを確認する
+    mod trial_changes {
         use super::*;
-        use crate::domain::models::parameter::{Parameter, ParameterContent};
+        use crate::domain::models::parameter::ParameterContent;
         use crate::domain::models::project::ProjectId;
-        use crate::domain::models::step::Step;
 
-        fn trial_with_step_and_parameter() -> (Trial, crate::domain::models::step::StepId) {
+        fn trial_with_step_and_parameter() -> (Trial, StepId) {
             let mut trial = Trial::new(ProjectId::new(), Some("元の名前".to_string()), None);
             let mut step = Step::new(trial.id().clone(), "こね".to_string(), 0, None);
-            step.add_parameter(Parameter::new(
-                step.id().clone(),
+            let step_id = step.id().clone();
+            step = step.with_parameter(Parameter::new(
+                step_id,
                 ParameterContent::Text {
                     value: "打ち粉を追加".to_string(),
                 },
@@ -413,73 +618,72 @@ mod tests {
             (trial, step_id)
         }
 
-        #[tokio::test]
-        async fn test_find_by_id_with_trial_only_scope_returns_empty_steps() {
-            let mut uow = MockUnitOfWork::default();
-            let (trial, _) = trial_with_step_and_parameter();
-            uow.trial_repository()
-                .save(&trial, TrialScope::Parameter)
-                .await
-                .unwrap();
+        async fn saved(uow: &mut MockUnitOfWork) -> (Trial, StepId) {
+            let (trial, step_id) = trial_with_step_and_parameter();
+            uow.trial_repository().save(&trial).await.unwrap();
+            (trial, step_id)
+        }
 
-            let found = uow
-                .trial_repository()
-                .find_by_id(trial.id(), TrialScope::Trial)
+        async fn find(uow: &mut MockUnitOfWork, id: &TrialId, scope: TrialScope) -> Trial {
+            uow.trial_repository()
+                .find_by_id(id, scope)
                 .await
                 .unwrap()
-                .unwrap();
+                .unwrap()
+        }
+
+        #[tokio::test]
+        async fn test_find_by_id_with_trial_scope_returns_empty_steps() {
+            let mut uow = MockUnitOfWork::default();
+            let (trial, _) = saved(&mut uow).await;
+
+            let found = find(&mut uow, trial.id(), TrialScope::Trial).await;
 
             assert!(found.steps().is_empty());
         }
 
         #[tokio::test]
-        async fn test_find_by_id_with_with_steps_scope_returns_steps_without_parameters() {
+        async fn test_find_by_id_with_step_scope_returns_steps_without_parameters() {
             let mut uow = MockUnitOfWork::default();
-            let (trial, _) = trial_with_step_and_parameter();
-            uow.trial_repository()
-                .save(&trial, TrialScope::Parameter)
-                .await
-                .unwrap();
+            let (trial, _) = saved(&mut uow).await;
 
-            let found = uow
-                .trial_repository()
-                .find_by_id(trial.id(), TrialScope::Step)
-                .await
-                .unwrap()
-                .unwrap();
+            let found = find(&mut uow, trial.id(), TrialScope::Step).await;
 
             assert_eq!(found.steps().len(), 1);
             assert!(found.steps()[0].parameters().is_empty());
         }
 
         #[tokio::test]
-        async fn test_save_with_trial_only_scope_preserves_existing_steps_and_parameters() {
+        async fn test_found_trial_has_no_changes() {
             let mut uow = MockUnitOfWork::default();
-            let (trial, step_id) = trial_with_step_and_parameter();
-            uow.trial_repository()
-                .save(&trial, TrialScope::Parameter)
-                .await
-                .unwrap();
+            let (trial, _) = saved(&mut uow).await;
 
-            // Trial で取得した（steps が空の）Trial の name だけ変更して save する
-            let mut trial_only_view = uow
-                .trial_repository()
-                .find_by_id(trial.id(), TrialScope::Trial)
-                .await
-                .unwrap()
-                .unwrap();
-            trial_only_view.set_name(Some("新しい名前".to_string()));
-            uow.trial_repository()
-                .save(&trial_only_view, TrialScope::Trial)
-                .await
-                .unwrap();
+            let found = find(&mut uow, trial.id(), TrialScope::Parameter).await;
 
-            let found = uow
-                .trial_repository()
-                .find_by_id(trial.id(), TrialScope::Parameter)
-                .await
-                .unwrap()
-                .unwrap();
+            assert!(found.changes().is_empty());
+        }
+
+        #[tokio::test]
+        async fn test_save_new_trial_stores_steps_and_parameters() {
+            let mut uow = MockUnitOfWork::default();
+            let (trial, step_id) = saved(&mut uow).await;
+
+            let found = find(&mut uow, trial.id(), TrialScope::Parameter).await;
+
+            assert_eq!(found, trial);
+            assert_eq!(found.steps()[0].id(), &step_id);
+        }
+
+        #[tokio::test]
+        async fn test_save_trial_scope_view_preserves_existing_steps_and_parameters() {
+            let mut uow = MockUnitOfWork::default();
+            let (trial, step_id) = saved(&mut uow).await;
+
+            let mut view = find(&mut uow, trial.id(), TrialScope::Trial).await;
+            view.set_name(Some("新しい名前".to_string()));
+            uow.trial_repository().save(&view).await.unwrap();
+
+            let found = find(&mut uow, trial.id(), TrialScope::Parameter).await;
             assert_eq!(found.name(), Some("新しい名前"));
             assert_eq!(found.steps().len(), 1);
             assert_eq!(found.steps()[0].id(), &step_id);
@@ -487,85 +691,107 @@ mod tests {
         }
 
         #[tokio::test]
-        async fn test_save_with_with_steps_scope_preserves_existing_parameters() {
+        async fn test_save_step_scope_view_preserves_existing_parameters() {
             let mut uow = MockUnitOfWork::default();
-            let (trial, step_id) = trial_with_step_and_parameter();
-            uow.trial_repository()
-                .save(&trial, TrialScope::Parameter)
-                .await
-                .unwrap();
+            let (trial, step_id) = saved(&mut uow).await;
 
-            // Step で取得した（parameters が空の）Trial の Step 名だけ変更して save する
-            let mut with_steps_view = uow
-                .trial_repository()
-                .find_by_id(trial.id(), TrialScope::Step)
-                .await
-                .unwrap()
+            let mut view = find(&mut uow, trial.id(), TrialScope::Step).await;
+            view.update_step(&step_id, |s| Ok(s.set_name("発酵".to_string())))
                 .unwrap();
-            with_steps_view
-                .steps_mut()
-                .iter_mut()
-                .find(|s| s.id() == &step_id)
-                .unwrap()
-                .set_name("発酵".to_string());
-            uow.trial_repository()
-                .save(&with_steps_view, TrialScope::Step)
-                .await
-                .unwrap();
+            uow.trial_repository().save(&view).await.unwrap();
 
-            let found = uow
-                .trial_repository()
-                .find_by_id(trial.id(), TrialScope::Parameter)
-                .await
-                .unwrap()
-                .unwrap();
+            let found = find(&mut uow, trial.id(), TrialScope::Parameter).await;
             assert_eq!(found.steps()[0].name(), "発酵");
             assert_eq!(found.steps()[0].parameters().len(), 1);
         }
 
-        /// 未保存の Trial を `Trial` で save しても Step は保存されない
-        /// （`PgTrialRepository` が steps を INSERT しないことに対応）
         #[tokio::test]
-        async fn test_save_with_trial_only_scope_does_not_insert_steps_for_new_trial() {
+        async fn test_save_without_changes_writes_nothing() {
             let mut uow = MockUnitOfWork::default();
-            let (trial, _) = trial_with_step_and_parameter();
+            let (trial, _) = saved(&mut uow).await;
 
-            uow.trial_repository()
-                .save(&trial, TrialScope::Trial)
-                .await
-                .unwrap();
+            let view = find(&mut uow, trial.id(), TrialScope::Trial).await;
+            uow.trial_repository().save(&view).await.unwrap();
 
-            let found = uow
-                .trial_repository()
-                .find_by_id(trial.id(), TrialScope::Parameter)
-                .await
-                .unwrap()
-                .unwrap();
-            assert_eq!(found.name(), Some("元の名前"));
-            assert!(found.steps().is_empty());
+            let found = find(&mut uow, trial.id(), TrialScope::Parameter).await;
+            assert_eq!(found, trial);
         }
 
-        /// 未保存の Trial を `Step` で save すると Step は保存されるが
-        /// Parameter は保存されない（`PgTrialRepository` が parameters を INSERT しないことに対応）
         #[tokio::test]
-        async fn test_save_with_with_steps_scope_does_not_insert_parameters_for_new_trial() {
+        async fn test_save_removes_only_explicitly_removed_step() {
             let mut uow = MockUnitOfWork::default();
-            let (trial, step_id) = trial_with_step_and_parameter();
+            let (mut trial, step_id) = saved(&mut uow).await;
+            let other = Step::new(trial.id().clone(), "焼成".to_string(), 1, None);
+            let other_id = other.id().clone();
+            trial.add_step(other);
+            let mut view = find(&mut uow, trial.id(), TrialScope::Parameter).await;
+            view.add_step(trial.step(&other_id).unwrap().clone());
+            uow.trial_repository().save(&view).await.unwrap();
 
-            uow.trial_repository()
-                .save(&trial, TrialScope::Step)
-                .await
-                .unwrap();
+            let mut view = find(&mut uow, trial.id(), TrialScope::Step).await;
+            view.remove_step(&step_id).unwrap();
+            uow.trial_repository().save(&view).await.unwrap();
 
-            let found = uow
-                .trial_repository()
-                .find_by_id(trial.id(), TrialScope::Parameter)
-                .await
-                .unwrap()
-                .unwrap();
+            let found = find(&mut uow, trial.id(), TrialScope::Parameter).await;
             assert_eq!(found.steps().len(), 1);
-            assert_eq!(found.steps()[0].id(), &step_id);
-            assert!(found.steps()[0].parameters().is_empty());
+            assert_eq!(found.steps()[0].id(), &other_id);
+        }
+
+        #[tokio::test]
+        async fn test_save_returns_not_found_when_update_target_does_not_exist() {
+            let mut uow = MockUnitOfWork::default();
+            let (trial, step_id) = saved(&mut uow).await;
+            let mut view = find(&mut uow, trial.id(), TrialScope::Step).await;
+            view.update_step(&step_id, |s| Ok(s.set_name("発酵".to_string())))
+                .unwrap();
+
+            // 別リクエストが先に Trial ごと削除した状況を再現する
+            let mut other = MockUnitOfWork::default();
+            let result = other.trial_repository().save(&view).await;
+
+            assert!(matches!(result, Err(RepositoryError::NotFound { .. })));
+        }
+
+        #[tokio::test]
+        async fn test_save_returns_conflict_when_step_position_is_duplicated() {
+            let mut uow = MockUnitOfWork::default();
+            let (trial, _) = saved(&mut uow).await;
+
+            let mut view = find(&mut uow, trial.id(), TrialScope::Step).await;
+            view.add_step(Step::new(trial.id().clone(), "重複".to_string(), 0, None));
+            let result = uow.trial_repository().save(&view).await;
+
+            assert!(matches!(result, Err(RepositoryError::Conflict { .. })));
+        }
+
+        #[tokio::test]
+        async fn test_save_replaces_step_at_same_position() {
+            let mut uow = MockUnitOfWork::default();
+            let (trial, step_id) = saved(&mut uow).await;
+
+            let mut view = find(&mut uow, trial.id(), TrialScope::Step).await;
+            view.add_step(Step::new(
+                trial.id().clone(),
+                "置き換え".to_string(),
+                0,
+                None,
+            ));
+            view.remove_step(&step_id).unwrap();
+            uow.trial_repository().save(&view).await.unwrap();
+
+            let found = find(&mut uow, trial.id(), TrialScope::Parameter).await;
+            assert_eq!(found.steps().len(), 1);
+            assert_eq!(found.steps()[0].name(), "置き換え");
+        }
+
+        #[tokio::test]
+        async fn test_save_returns_conflict_when_trial_id_already_exists() {
+            let mut uow = MockUnitOfWork::default();
+            let (trial, _) = saved(&mut uow).await;
+
+            let result = uow.trial_repository().save(&trial).await;
+
+            assert!(matches!(result, Err(RepositoryError::Conflict { .. })));
         }
     }
 }
