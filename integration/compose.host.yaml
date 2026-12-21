@@ -1,5 +1,7 @@
 # host ネットワークで動かすための上書き。run.sh が、追加の CA が要る環境（プロキシがホストの localhost にしか無い）で重ねる。
 services:
+  firebase-emulator:
+    network_mode: host
   db:
     network_mode: host
   backend:

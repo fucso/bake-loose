@@ -33,6 +33,17 @@ services:
       timeout: 5s
       retries: 5
 
+  firebase-emulator:
+    build:
+      <<: *build
+      context: ../docker/firebase-emulator
+    command: ["firebase", "emulators:start", "--only", "auth", "--project", "demo-bake-loose"]
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://localhost:9099/ || exit 1"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
   # 開発用イメージを使う。サーバー時刻は libfaketime で固定し、固定時刻は共有ファイルで差し替える
   backend:
     build:
@@ -53,6 +64,7 @@ services:
       DATABASE_URL: postgres://bakeloose:bakeloose@${IT_DB_HOST:-db}:${IT_DB_PORT:-5432}/bakeloose
       SERVER_PORT: "8080"
       FIREBASE_PROJECT_ID: demo-bake-loose
+      FIREBASE_AUTH_EMULATOR_HOST: ${IT_AUTH_HOST:-firebase-emulator}:9099
       RUST_LOG: info
       CARGO_TARGET_DIR: /app/target
       FAKETIME_TIMESTAMP_FILE: /faketime/clock
@@ -71,6 +83,8 @@ services:
     depends_on:
       db:
         condition: service_healthy
+      firebase-emulator:
+        condition: service_healthy
 
   frontend:
     build:
@@ -80,6 +94,8 @@ services:
     environment:
       <<: *proxy
       VITE_GRAPHQL_ENDPOINT: http://${IT_BACKEND_HOST:-backend}:8080/graphql
+      VITE_FIREBASE_PROJECT_ID: demo-bake-loose
+      VITE_FIREBASE_AUTH_EMULATOR_HOST: ${IT_AUTH_HOST:-firebase-emulator}:9099
       __VITE_ADDITIONAL_SERVER_ALLOWED_HOSTS: frontend
     volumes:
       - ../frontend:/app
@@ -97,18 +113,19 @@ services:
     build:
       <<: *build
       context: .
-    working_dir: /work
+    working_dir: /repo/integration
     command: sleep infinity
     environment:
       <<: *proxy
       BASE_URL: http://${IT_FRONTEND_HOST:-frontend}:3000
       GRAPHQL_URL: http://${IT_BACKEND_HOST:-backend}:8080/graphql
       DATABASE_URL: postgres://bakeloose:bakeloose@${IT_DB_HOST:-db}:${IT_DB_PORT:-5432}/bakeloose
+      FIREBASE_AUTH_EMULATOR_HOST: ${IT_AUTH_HOST:-firebase-emulator}:9099
       FAKETIME_FILE: /faketime/clock
       npm_config_store_dir: /pnpm-store
     volumes:
-      - .:/work
-      - /work/node_modules
+      - ..:/repo
+      - /repo/integration/node_modules
       - pnpm_store:/pnpm-store
       - faketime:/faketime
 

@@ -2,7 +2,7 @@
 import type { APIRequestContext, BrowserContext, Page } from "@playwright/test"
 import { appendFileSync, mkdirSync } from "node:fs"
 import { join } from "node:path"
-import { persistedUserRecord, signIn } from "./emulator-auth.mjs"
+import { installLogin, signIn } from "./emulator-auth.mjs"
 
 const OUT = process.env.SCREENCAST_OUT!
 
@@ -21,24 +21,8 @@ export const shot = async (page: Page, name: string, caption: string) => {
 let session: Promise<Awaited<ReturnType<typeof signIn>>> | undefined
 const emulatorSession = () => (session ??= signIn())
 
-/**
- * page.goto の前に呼ぶ。Firebase Web SDK が IndexedDB に保存するログイン状態を、ページの読み込み前に書き込む。
- * 書き込みはタブごとに 1 回だけ行う。ログアウト後のリロードや page.goto でログイン状態に戻らないようにするため。
- * /login の画面操作を撮るときは呼ばない。
- */
-export const login = async (context: BrowserContext) => {
-  const record = persistedUserRecord(await emulatorSession())
-  await context.addInitScript((record) => {
-    if (sessionStorage.getItem("screencast-login-written")) return
-    sessionStorage.setItem("screencast-login-written", "1")
-    const open = indexedDB.open("firebaseLocalStorageDb", 1)
-    open.onupgradeneeded = () => open.result.createObjectStore("firebaseLocalStorage", { keyPath: "fbase_key" })
-    open.onsuccess = () => {
-      const store = open.result.transaction("firebaseLocalStorage", "readwrite").objectStore("firebaseLocalStorage")
-      store.put(record)
-    }
-  }, record)
-}
+/** page.goto の前に呼ぶ。/login の画面操作を撮るときは呼ばない */
+export const login = async (context: BrowserContext) => installLogin(context, await emulatorSession())
 
 /** backend の GraphQL を直接呼ぶ。撮影の前提データの投入に使う */
 export const gql = async <T>(request: APIRequestContext, query: string, variables?: object): Promise<T> => {

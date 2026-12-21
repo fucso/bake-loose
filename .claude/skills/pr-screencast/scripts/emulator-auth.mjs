@@ -52,6 +52,23 @@ export const persistedUserRecord = (session, apiKey = FIREBASE_API_KEY) => ({
   },
 })
 
+/**
+ * page.goto の前に呼ぶ。ログイン状態を、ページの読み込み前に IndexedDB へ書き込む。
+ * 書き込みはタブごとに 1 回だけ行う。ログアウト後のリロードや page.goto でログイン状態に戻らないようにするため。
+ */
+export const installLogin = async (context, session) => {
+  await context.addInitScript((record) => {
+    if (sessionStorage.getItem("emulator-login-written")) return
+    sessionStorage.setItem("emulator-login-written", "1")
+    const open = indexedDB.open("firebaseLocalStorageDb", 1)
+    open.onupgradeneeded = () => open.result.createObjectStore("firebaseLocalStorage", { keyPath: "fbase_key" })
+    open.onsuccess = () => {
+      const store = open.result.transaction("firebaseLocalStorage", "readwrite").objectStore("firebaseLocalStorage")
+      store.put(record)
+    }
+  }, persistedUserRecord(session))
+}
+
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const what = process.argv[2] ?? "token"
   const session = await signIn()

@@ -1,9 +1,8 @@
-import { expect, test } from "@playwright/test"
-
 import { setServerTime } from "../support/clock.ts"
 import { resetDb } from "../support/db.ts"
 import { createProject } from "../support/seed.ts"
 import { shot } from "../support/shot.ts"
+import { expect, test } from "../support/test.ts"
 
 test.beforeEach(() => resetDb())
 

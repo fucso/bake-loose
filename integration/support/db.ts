@@ -11,7 +11,7 @@ export const resetDb = () => {
       "-v",
       "ON_ERROR_STOP=1",
       "-c",
-      "TRUNCATE projects, trials, steps, parameters RESTART IDENTITY CASCADE",
+      "TRUNCATE users, projects, trials, steps, parameters RESTART IDENTITY CASCADE",
     ],
     { stdio: "pipe" },
   )
