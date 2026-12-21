@@ -80,12 +80,15 @@ services:
       GRAPHQL_URL: http://backend:8080/graphql
       DATABASE_URL: postgres://bakeloose:bakeloose@db:5432/bakeloose
       FAKETIME_FILE: /faketime/clock
+      npm_config_store_dir: /pnpm-store
     volumes:
       - .:/work
       - /work/node_modules
+      - pnpm_store:/pnpm-store
       - faketime:/faketime
 
 volumes:
   cargo_cache:
   target_cache:
   faketime:
+  pnpm_store:
