@@ -85,5 +85,3 @@ AGENTS.md・`.claude/rules/`・README に書いてよい内容は次のものだ
 - backend の時刻は固定されている。各シナリオは冒頭で `setServerTime(...)` を呼んで初期時刻を決め、時間経過を扱うときは同じ関数で明示的に進める。
 - 固定されるのは backend のプロセスの時刻だけ。DB の `created_at` などの既定値（`NOW()`）は固定されないので、撮る画面に出さない。
 - `@playwright/test`（`integration/package.json`）と `integration/Dockerfile` の Playwright イメージは同じ版に固定している。上げるときは両方を合わせる。
-- 各シナリオは `beforeEach` で `resetDb()`（DB を TRUNCATE）を呼ぶ。前提データが要るときは `support/seed.ts` で入れる。
-- 撮影の決定性は `playwright.config.ts`（ロケール・タイムゾーン・モーション削減・Service Worker 無効）と `support/shot.ts`（ポインター退避・フォント読み込み待ち・アニメーション無効）で担保している。
