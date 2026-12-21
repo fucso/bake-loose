@@ -67,7 +67,7 @@ pub async fn execute<U: UnitOfWork>(
         .await
         .map_err(|e| Error::Infrastructure(format!("{:?}", e)))?;
 
-    save_trial(uow, &trial, TrialScope::Step).await?;
+    save_trial(uow, &trial).await?;
 
     uow.commit()
         .await
@@ -88,10 +88,7 @@ mod tests {
         let step = Step::new(trial.id().clone(), "こね".to_string(), 0, None);
         let step_id = step.id().clone();
         trial.add_step(step);
-        uow.trial_repository()
-            .save(&trial, TrialScope::Parameter)
-            .await
-            .unwrap();
+        uow.trial_repository().save(&trial).await.unwrap();
         (trial, step_id)
     }
 
@@ -137,22 +134,24 @@ mod tests {
         use crate::domain::models::parameter::{Parameter, ParameterContent};
 
         let mut uow = MockUnitOfWork::default();
-        let (mut trial, step_id) = seed_trial_with_step(&mut uow).await;
-        trial
-            .steps_mut()
-            .iter_mut()
-            .find(|s| s.id() == &step_id)
-            .unwrap()
-            .add_parameter(Parameter::new(
-                step_id.clone(),
-                ParameterContent::Text {
-                    value: "打ち粉を追加".to_string(),
-                },
-            ));
-        uow.trial_repository()
-            .save(&trial, TrialScope::Parameter)
+        let (trial, step_id) = seed_trial_with_step(&mut uow).await;
+        let mut trial = uow
+            .trial_repository()
+            .find_by_id(trial.id(), TrialScope::Parameter)
             .await
+            .unwrap()
             .unwrap();
+        trial
+            .update_step(&step_id, |s| {
+                Ok(s.add_parameter(Parameter::new(
+                    step_id.clone(),
+                    ParameterContent::Text {
+                        value: "打ち粉を追加".to_string(),
+                    },
+                )))
+            })
+            .unwrap();
+        uow.trial_repository().save(&trial).await.unwrap();
 
         let input = Input {
             trial_id: trial.id().0,
@@ -184,22 +183,24 @@ mod tests {
         use crate::domain::models::parameter::{Parameter, ParameterContent};
 
         let mut uow = MockUnitOfWork::default();
-        let (mut trial, step_id) = seed_trial_with_step(&mut uow).await;
-        trial
-            .steps_mut()
-            .iter_mut()
-            .find(|s| s.id() == &step_id)
-            .unwrap()
-            .add_parameter(Parameter::new(
-                step_id.clone(),
-                ParameterContent::Text {
-                    value: "打ち粉を追加".to_string(),
-                },
-            ));
-        uow.trial_repository()
-            .save(&trial, TrialScope::Parameter)
+        let (trial, step_id) = seed_trial_with_step(&mut uow).await;
+        let mut trial = uow
+            .trial_repository()
+            .find_by_id(trial.id(), TrialScope::Parameter)
             .await
+            .unwrap()
             .unwrap();
+        trial
+            .update_step(&step_id, |s| {
+                Ok(s.add_parameter(Parameter::new(
+                    step_id.clone(),
+                    ParameterContent::Text {
+                        value: "打ち粉を追加".to_string(),
+                    },
+                )))
+            })
+            .unwrap();
+        uow.trial_repository().save(&trial).await.unwrap();
 
         let input = Input {
             trial_id: trial.id().0,
@@ -277,12 +278,15 @@ mod tests {
     #[tokio::test]
     async fn test_execute_returns_domain_error_when_trial_already_completed() {
         let mut uow = MockUnitOfWork::default();
-        let (mut trial, step_id) = seed_trial_with_step(&mut uow).await;
-        trial.complete(None);
-        uow.trial_repository()
-            .save(&trial, TrialScope::Parameter)
+        let (trial, step_id) = seed_trial_with_step(&mut uow).await;
+        let mut trial = uow
+            .trial_repository()
+            .find_by_id(trial.id(), TrialScope::Parameter)
             .await
+            .unwrap()
             .unwrap();
+        trial.complete(None);
+        uow.trial_repository().save(&trial).await.unwrap();
 
         let input = Input {
             trial_id: trial.id().0,

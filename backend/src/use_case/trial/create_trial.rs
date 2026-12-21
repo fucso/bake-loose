@@ -4,7 +4,6 @@ use crate::domain::actions::trial::create_trial;
 use crate::domain::models::project::ProjectId;
 use crate::domain::models::trial::Trial;
 use crate::ports::project_repository::ProjectRepository;
-use crate::ports::scope::trial_scope::TrialScope;
 use crate::ports::{RepositoryError, UnitOfWork};
 
 use super::save_trial;
@@ -54,9 +53,9 @@ pub async fn execute<U: UnitOfWork>(uow: &mut U, input: Input) -> Result<Trial, 
         .await
         .map_err(|e| Error::Infrastructure(format!("{:?}", e)))?;
 
-    // 新規作成した Trial は下位レイヤーが空なので Trial スコープで足り、return_scope も不要。
+    // 新規作成した Trial は下位レイヤーが空なので return_scope は不要。
     // 既存の集約を返すユースケースでは return_scope が必須（.claude/rules/backend/repository.md）
-    save_trial(uow, &trial, TrialScope::Trial).await?;
+    save_trial(uow, &trial).await?;
 
     uow.commit()
         .await
@@ -70,6 +69,7 @@ mod tests {
     use super::*;
     use crate::domain::models::project::Project;
     use crate::ports::project_repository::ProjectRepository;
+    use crate::ports::scope::trial_scope::TrialScope;
     use crate::ports::trial_repository::TrialRepository;
     use crate::use_case::test::MockUnitOfWork;
 

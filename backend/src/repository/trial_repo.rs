@@ -3,10 +3,11 @@ use std::collections::HashMap;
 use async_trait::async_trait;
 use uuid::Uuid;
 
-use crate::domain::models::parameter::Parameter;
+use crate::domain::models::parameter::{Parameter, ParameterId};
 use crate::domain::models::project::ProjectId;
-use crate::domain::models::step::Step;
+use crate::domain::models::step::{Step, StepId};
 use crate::domain::models::trial::{Trial, TrialId};
+use crate::domain::models::trial_change::TrialChange;
 use crate::ports::error::RepositoryError;
 use crate::ports::scope::trial_scope::TrialScope;
 use crate::ports::trial_repository::TrialRepository;
@@ -91,108 +92,71 @@ impl TrialRepository for PgTrialRepository {
             .collect()
     }
 
-    async fn save(&self, trial: &Trial, scope: TrialScope) -> Result<(), RepositoryError> {
-        let status = TrialRow::status_column(trial.status());
-
-        self.executor
-            .execute(
-                sqlx::query(
-                    r#"
-                    INSERT INTO trials (id, project_id, name, memo, status, completed_at, created_at, updated_at)
-                    VALUES ($1, $2, $3, $4, $5, $6, NOW(), NOW())
-                    ON CONFLICT (id) DO UPDATE SET
-                        name = EXCLUDED.name,
-                        memo = EXCLUDED.memo,
-                        status = EXCLUDED.status,
-                        completed_at = EXCLUDED.completed_at,
-                        updated_at = NOW()
-                    "#,
-                )
-                .bind(trial.id().0)
-                .bind(trial.project_id().0)
-                .bind(trial.name())
-                .bind(trial.memo())
-                .bind(status)
-                .bind(trial.completed_at().copied().map(|d| d.into_fixed_offset())),
-            )
-            .await
-            .map_err(|e| map_sqlx_error(e, "trial"))?;
-
-        if scope < TrialScope::Step {
-            return Ok(());
-        }
-
-        // cascade で Parameter も削除される
-        let step_ids: Vec<Uuid> = trial.steps().iter().map(|step| step.id().0).collect();
-
-        self.executor
-            .execute(
-                sqlx::query("DELETE FROM steps WHERE trial_id = $1 AND NOT (id = ANY($2))")
-                    .bind(trial.id().0)
-                    .bind(step_ids),
-            )
-            .await
-            .map_err(|e| map_sqlx_error(e, "step"))?;
-
-        for step in trial.steps() {
-            self.executor
-                .execute(
-                    sqlx::query(
-                        r#"
-                        INSERT INTO steps (id, trial_id, name, position, started_at, completed_at, created_at, updated_at)
-                        VALUES ($1, $2, $3, $4, $5, $6, NOW(), NOW())
-                        ON CONFLICT (id) DO UPDATE SET
-                            name = EXCLUDED.name,
-                            position = EXCLUDED.position,
-                            started_at = EXCLUDED.started_at,
-                            completed_at = EXCLUDED.completed_at,
-                            updated_at = NOW()
-                        "#,
+    async fn save(&self, trial: &Trial) -> Result<(), RepositoryError> {
+        let removals = trial.changes().iter().filter(|c| c.is_removal());
+        let others = trial.changes().iter().filter(|c| !c.is_removal());
+        for change in removals.chain(others) {
+            match change {
+                TrialChange::TrialAdded => self.insert_trial(trial).await?,
+                TrialChange::TrialUpdated => self.update_trial(trial).await?,
+                TrialChange::StepAdded(step_id) => {
+                    let step = Self::step_of(trial, step_id)?;
+                    self.insert_step(trial.id(), step).await?;
+                    for parameter in step.parameters() {
+                        self.insert_parameter(step_id, parameter).await?;
+                    }
+                }
+                TrialChange::StepUpdated(step_id) => {
+                    self.update_step(trial.id(), Self::step_of(trial, step_id)?)
+                        .await?
+                }
+                TrialChange::StepRemoved(step_id) => {
+                    self.expect_one_row(
+                        sqlx::query("DELETE FROM steps WHERE id = $1 AND trial_id = $2")
+                            .bind(step_id.0)
+                            .bind(trial.id().0),
+                        "step",
+                        step_id.0,
                     )
-                    .bind(step.id().0)
-                    .bind(trial.id().0)
-                    .bind(step.name())
-                    .bind(step.position())
-                    .bind(step.started_at().copied().map(|d| d.into_fixed_offset()))
-                    .bind(step.completed_at().copied().map(|d| d.into_fixed_offset())),
-                )
-                .await
-                .map_err(|e| map_sqlx_error(e, "step"))?;
-
-            if scope < TrialScope::Parameter {
-                continue;
-            }
-
-            let parameter_ids: Vec<Uuid> =
-                step.parameters().iter().map(|param| param.id().0).collect();
-
-            self.executor
-                .execute(
-                    sqlx::query("DELETE FROM parameters WHERE step_id = $1 AND NOT (id = ANY($2))")
-                        .bind(step.id().0)
-                        .bind(parameter_ids),
-                )
-                .await
-                .map_err(|e| map_sqlx_error(e, "parameter"))?;
-
-            for parameter in step.parameters() {
-                self.executor
-                    .execute(
+                    .await?
+                }
+                TrialChange::ParameterAdded {
+                    step_id,
+                    parameter_id,
+                } => {
+                    let parameter = Self::parameter_of(trial, step_id, parameter_id)?;
+                    self.insert_parameter(step_id, parameter).await?
+                }
+                TrialChange::ParameterUpdated {
+                    step_id,
+                    parameter_id,
+                } => {
+                    let parameter = Self::parameter_of(trial, step_id, parameter_id)?;
+                    self.expect_one_row(
                         sqlx::query(
-                            r#"
-                            INSERT INTO parameters (id, step_id, content, created_at, updated_at)
-                            VALUES ($1, $2, $3, NOW(), NOW())
-                            ON CONFLICT (id) DO UPDATE SET
-                                content = EXCLUDED.content,
-                                updated_at = NOW()
-                            "#,
+                            "UPDATE parameters SET content = $1, updated_at = NOW() WHERE id = $2 AND step_id = $3",
                         )
-                        .bind(parameter.id().0)
-                        .bind(step.id().0)
-                        .bind(sqlx::types::Json(parameter.content().clone())),
+                        .bind(sqlx::types::Json(parameter.content().clone()))
+                        .bind(parameter_id.0)
+                        .bind(step_id.0),
+                        "parameter",
+                        parameter_id.0,
                     )
-                    .await
-                    .map_err(|e| map_sqlx_error(e, "parameter"))?;
+                    .await?
+                }
+                TrialChange::ParameterRemoved {
+                    step_id,
+                    parameter_id,
+                } => {
+                    self.expect_one_row(
+                        sqlx::query("DELETE FROM parameters WHERE id = $1 AND step_id = $2")
+                            .bind(parameter_id.0)
+                            .bind(step_id.0),
+                        "parameter",
+                        parameter_id.0,
+                    )
+                    .await?
+                }
             }
         }
 
@@ -201,6 +165,155 @@ impl TrialRepository for PgTrialRepository {
 }
 
 impl PgTrialRepository {
+    fn step_of<'a>(trial: &'a Trial, step_id: &StepId) -> Result<&'a Step, RepositoryError> {
+        trial
+            .step(step_id)
+            .ok_or_else(|| RepositoryError::Internal {
+                message: format!("change refers to step {} not in the aggregate", step_id.0),
+            })
+    }
+
+    fn parameter_of<'a>(
+        trial: &'a Trial,
+        step_id: &StepId,
+        parameter_id: &ParameterId,
+    ) -> Result<&'a Parameter, RepositoryError> {
+        Self::step_of(trial, step_id)?
+            .parameter(parameter_id)
+            .ok_or_else(|| RepositoryError::Internal {
+                message: format!(
+                    "change refers to parameter {} not in the aggregate",
+                    parameter_id.0
+                ),
+            })
+    }
+
+    /// 対象が 0 行（別リクエストが先に削除したなど）のとき、黙って成功させず `NotFound` を返す
+    async fn expect_one_row(
+        &self,
+        query: sqlx::query::Query<'_, sqlx::Postgres, sqlx::postgres::PgArguments>,
+        entity: &str,
+        id: Uuid,
+    ) -> Result<(), RepositoryError> {
+        let result = self
+            .executor
+            .execute(query)
+            .await
+            .map_err(|e| map_sqlx_error(e, entity))?;
+        if result.rows_affected() == 0 {
+            return Err(RepositoryError::NotFound {
+                entity: entity.to_string(),
+                id: id.to_string(),
+            });
+        }
+        Ok(())
+    }
+
+    async fn insert_trial(&self, trial: &Trial) -> Result<(), RepositoryError> {
+        self.executor
+            .execute(
+                sqlx::query(
+                    r#"
+                    INSERT INTO trials (id, project_id, name, memo, status, completed_at, created_at, updated_at)
+                    VALUES ($1, $2, $3, $4, $5, $6, NOW(), NOW())
+                    "#,
+                )
+                .bind(trial.id().0)
+                .bind(trial.project_id().0)
+                .bind(trial.name())
+                .bind(trial.memo())
+                .bind(TrialRow::status_column(trial.status()))
+                .bind(trial.completed_at().copied().map(|d| d.into_fixed_offset())),
+            )
+            .await
+            .map_err(|e| map_sqlx_error(e, "trial"))?;
+        Ok(())
+    }
+
+    async fn update_trial(&self, trial: &Trial) -> Result<(), RepositoryError> {
+        self.expect_one_row(
+            sqlx::query(
+                r#"
+                UPDATE trials
+                SET name = $1, memo = $2, status = $3, completed_at = $4, updated_at = NOW()
+                WHERE id = $5
+                "#,
+            )
+            .bind(trial.name())
+            .bind(trial.memo())
+            .bind(TrialRow::status_column(trial.status()))
+            .bind(trial.completed_at().copied().map(|d| d.into_fixed_offset()))
+            .bind(trial.id().0),
+            "trial",
+            trial.id().0,
+        )
+        .await
+    }
+
+    async fn insert_step(&self, trial_id: &TrialId, step: &Step) -> Result<(), RepositoryError> {
+        self.executor
+            .execute(
+                sqlx::query(
+                    r#"
+                    INSERT INTO steps (id, trial_id, name, position, started_at, completed_at, created_at, updated_at)
+                    VALUES ($1, $2, $3, $4, $5, $6, NOW(), NOW())
+                    "#,
+                )
+                .bind(step.id().0)
+                .bind(trial_id.0)
+                .bind(step.name())
+                .bind(step.position())
+                .bind(step.started_at().copied().map(|d| d.into_fixed_offset()))
+                .bind(step.completed_at().copied().map(|d| d.into_fixed_offset())),
+            )
+            .await
+            .map_err(|e| map_sqlx_error(e, "step"))?;
+        Ok(())
+    }
+
+    async fn update_step(&self, trial_id: &TrialId, step: &Step) -> Result<(), RepositoryError> {
+        self.expect_one_row(
+            sqlx::query(
+                r#"
+                UPDATE steps
+                SET name = $1, position = $2, started_at = $3, completed_at = $4, updated_at = NOW()
+                WHERE id = $5 AND trial_id = $6
+                "#,
+            )
+            .bind(step.name())
+            .bind(step.position())
+            .bind(step.started_at().copied().map(|d| d.into_fixed_offset()))
+            .bind(step.completed_at().copied().map(|d| d.into_fixed_offset()))
+            .bind(step.id().0)
+            .bind(trial_id.0),
+            "step",
+            step.id().0,
+        )
+        .await
+    }
+
+    async fn insert_parameter(
+        &self,
+        step_id: &StepId,
+        parameter: &Parameter,
+    ) -> Result<(), RepositoryError> {
+        self.executor
+            .execute(
+                sqlx::query(
+                    r#"
+                    INSERT INTO parameters (id, step_id, content, created_at, updated_at)
+                    VALUES ($1, $2, $3, NOW(), NOW())
+                    "#,
+                )
+                .bind(parameter.id().0)
+                .bind(step_id.0)
+                .bind(sqlx::types::Json(parameter.content().clone())),
+            )
+            .await
+            .map_err(|e| map_sqlx_error(e, "parameter"))?;
+        Ok(())
+    }
+
     /// Step・Parameter をそれぞれ一括取得して Rust 側で組み立て、N+1 クエリを避ける
     async fn fetch_steps_by_trial_ids(
         &self,
@@ -326,15 +439,16 @@ mod tests {
             Some("メモ".to_string()),
         );
         let mut step = Step::new(trial.id().clone(), "こね".to_string(), 0, None);
-        step.add_parameter(Parameter::new(
-            step.id().clone(),
+        let step_id = step.id().clone();
+        step = step.with_parameter(Parameter::new(
+            step_id,
             ParameterContent::Text {
                 value: "打ち粉を追加".to_string(),
             },
         ));
         trial.add_step(step);
 
-        let result = repo.save(&trial, TrialScope::Parameter).await;
+        let result = repo.save(&trial).await;
         assert!(result.is_ok());
 
         let found = repo
@@ -365,12 +479,17 @@ mod tests {
         let project_id = ProjectId::new();
         insert_test_project(&pool, project_id.0).await;
 
-        let mut trial = Trial::new(project_id, Some("更新前".to_string()), None);
-        repo.save(&trial, TrialScope::Parameter).await.unwrap();
+        let trial = Trial::new(project_id, Some("更新前".to_string()), None);
+        repo.save(&trial).await.unwrap();
 
+        let mut trial = repo
+            .find_by_id(trial.id(), TrialScope::Parameter)
+            .await
+            .unwrap()
+            .unwrap();
         trial.set_name(Some("更新後".to_string()));
         trial.complete(None);
-        repo.save(&trial, TrialScope::Parameter).await.unwrap();
+        repo.save(&trial).await.unwrap();
 
         let found = repo
             .find_by_id(trial.id(), TrialScope::Parameter)
@@ -404,11 +523,9 @@ mod tests {
         let trial2 = Trial::new(project_id.clone(), Some("試行2".to_string()), None);
         let other_trial = Trial::new(other_project_id, Some("別プロジェクト".to_string()), None);
 
-        repo.save(&trial1, TrialScope::Parameter).await.unwrap();
-        repo.save(&trial2, TrialScope::Parameter).await.unwrap();
-        repo.save(&other_trial, TrialScope::Parameter)
-            .await
-            .unwrap();
+        repo.save(&trial1).await.unwrap();
+        repo.save(&trial2).await.unwrap();
+        repo.save(&other_trial).await.unwrap();
 
         let result = repo
             .find_all_by_project(&project_id, TrialScope::Parameter)
@@ -419,79 +536,105 @@ mod tests {
         assert!(trials.iter().all(|t| t.project_id() == &project_id));
     }
 
-    #[sqlx::test(migrations = "./migrations")]
-    async fn test_save_removes_steps_not_in_aggregate(pool: PgPool) {
-        let repo = PgTrialRepository::new(PgExecutor::from_pool(pool.clone()));
+    async fn reload(repo: &PgTrialRepository, trial: &Trial, scope: TrialScope) -> Trial {
+        repo.find_by_id(trial.id(), scope).await.unwrap().unwrap()
+    }
 
+    fn text(value: &str) -> ParameterContent {
+        ParameterContent::Text {
+            value: value.to_string(),
+        }
+    }
+
+    async fn count(pool: &PgPool, table: &str) -> i64 {
+        sqlx::query_scalar(&format!("SELECT COUNT(*) FROM {table}"))
+            .fetch_one(pool)
+            .await
+            .unwrap()
+    }
+
+    #[sqlx::test(migrations = "./migrations")]
+    async fn test_save_removes_only_explicitly_removed_step(pool: PgPool) {
+        let repo = PgTrialRepository::new(PgExecutor::from_pool(pool.clone()));
         let project_id = ProjectId::new();
         insert_test_project(&pool, project_id.0).await;
 
         let mut trial = Trial::new(project_id, None, None);
-        let step = Step::new(trial.id().clone(), "こね".to_string(), 0, None);
-        let step_id = step.id().clone();
-        trial.add_step(step);
-        repo.save(&trial, TrialScope::Parameter).await.unwrap();
+        let mut kept = Step::new(trial.id().clone(), "こね".to_string(), 0, None);
+        let kept_id = kept.id().clone();
+        kept = kept.with_parameter(Parameter::new(kept_id.clone(), text("打ち粉を追加")));
+        trial.add_step(kept);
+        let mut removed = Step::new(trial.id().clone(), "発酵".to_string(), 1, None);
+        let removed_id = removed.id().clone();
+        removed = removed.with_parameter(Parameter::new(removed_id.clone(), text("室温で60分")));
+        trial.add_step(removed);
+        repo.save(&trial).await.unwrap();
 
-        let found = repo
-            .find_by_id(trial.id(), TrialScope::Parameter)
-            .await
-            .unwrap()
-            .unwrap();
+        let mut view = reload(&repo, &trial, TrialScope::Step).await;
+        view.remove_step(&removed_id).unwrap();
+        repo.save(&view).await.unwrap();
+
+        let found = reload(&repo, &trial, TrialScope::Parameter).await;
         assert_eq!(found.steps().len(), 1);
-
-        trial.steps_mut().retain(|s| s.id() != &step_id);
-        repo.save(&trial, TrialScope::Parameter).await.unwrap();
-
-        let found_after = repo
-            .find_by_id(trial.id(), TrialScope::Parameter)
-            .await
-            .unwrap()
-            .unwrap();
-        assert!(found_after.steps().is_empty());
+        assert_eq!(found.steps()[0].id(), &kept_id);
+        assert_eq!(found.steps()[0].parameters().len(), 1);
+        // 削除した Step の Parameter は ON DELETE CASCADE で消える
+        assert_eq!(count(&pool, "parameters").await, 1);
     }
 
     #[sqlx::test(migrations = "./migrations")]
-    async fn test_save_removes_parameters_not_in_aggregate(pool: PgPool) {
+    async fn test_save_removes_only_explicitly_removed_parameter(pool: PgPool) {
         let repo = PgTrialRepository::new(PgExecutor::from_pool(pool.clone()));
-
         let project_id = ProjectId::new();
         insert_test_project(&pool, project_id.0).await;
 
         let mut trial = Trial::new(project_id, None, None);
         let mut step = Step::new(trial.id().clone(), "こね".to_string(), 0, None);
-        let parameter = Parameter::new(
-            step.id().clone(),
-            ParameterContent::Text {
-                value: "打ち粉を追加".to_string(),
-            },
-        );
-        let parameter_id = parameter.id().clone();
-        step.add_parameter(parameter);
         let step_id = step.id().clone();
+        let removed = Parameter::new(step_id.clone(), text("消す"));
+        let removed_id = removed.id().clone();
+        step = step.with_parameter(removed);
+        let kept = Parameter::new(step_id.clone(), text("残す"));
+        let kept_id = kept.id().clone();
+        step = step.with_parameter(kept);
         trial.add_step(step);
-        repo.save(&trial, TrialScope::Parameter).await.unwrap();
+        repo.save(&trial).await.unwrap();
 
-        let found = repo
-            .find_by_id(trial.id(), TrialScope::Parameter)
-            .await
-            .unwrap()
+        let mut view = reload(&repo, &trial, TrialScope::Parameter).await;
+        view.update_step(&step_id, |s| s.remove_parameter(&removed_id))
             .unwrap();
+        repo.save(&view).await.unwrap();
+
+        let found = reload(&repo, &trial, TrialScope::Parameter).await;
         assert_eq!(found.steps()[0].parameters().len(), 1);
+        assert_eq!(found.steps()[0].parameters()[0].id(), &kept_id);
+    }
 
-        let step_mut = trial
-            .steps_mut()
-            .iter_mut()
-            .find(|s| s.id() == &step_id)
-            .unwrap();
-        step_mut.remove_parameter(&parameter_id);
-        repo.save(&trial, TrialScope::Parameter).await.unwrap();
+    #[sqlx::test(migrations = "./migrations")]
+    async fn test_save_adds_and_updates_parameters_of_existing_step(pool: PgPool) {
+        let repo = PgTrialRepository::new(PgExecutor::from_pool(pool.clone()));
+        let trial = seed_full_trial(&repo, &pool).await;
+        let step_id = trial.steps()[0].id().clone();
+        let existing_id = trial.steps()[0].parameters()[0].id().clone();
 
-        let found_after = repo
-            .find_by_id(trial.id(), TrialScope::Parameter)
-            .await
-            .unwrap()
-            .unwrap();
-        assert!(found_after.steps()[0].parameters().is_empty());
+        let mut view = reload(&repo, &trial, TrialScope::Parameter).await;
+        view.update_step(&step_id, |s| {
+            s.update_parameter(&existing_id, text("更新後"))
+        })
+        .unwrap();
+        view.update_step(&step_id, |s| {
+            Ok(s.add_parameter(Parameter::new(step_id.clone(), text("追加"))))
+        })
+        .unwrap();
+        repo.save(&view).await.unwrap();
+
+        let found = reload(&repo, &trial, TrialScope::Parameter).await;
+        let contents: Vec<_> = found.steps()[0]
+            .parameters()
+            .iter()
+            .map(|p| p.content().clone())
+            .collect();
+        assert_eq!(contents, vec![text("更新後"), text("追加")]);
     }
 
     #[sqlx::test(migrations = "./migrations")]
@@ -503,14 +646,15 @@ mod tests {
 
         let mut trial = Trial::new(project_id, Some("焼成温度検証".to_string()), None);
         let mut step = Step::new(trial.id().clone(), "こね".to_string(), 0, None);
-        step.add_parameter(Parameter::new(
-            step.id().clone(),
+        let step_id = step.id().clone();
+        step = step.with_parameter(Parameter::new(
+            step_id,
             ParameterContent::Text {
                 value: "打ち粉を追加".to_string(),
             },
         ));
         trial.add_step(step);
-        repo.save(&trial, TrialScope::Parameter).await.unwrap();
+        repo.save(&trial).await.unwrap();
 
         let found = repo
             .find_by_id(trial.id(), TrialScope::Trial)
@@ -531,14 +675,15 @@ mod tests {
 
         let mut trial = Trial::new(project_id, None, None);
         let mut step = Step::new(trial.id().clone(), "こね".to_string(), 0, None);
-        step.add_parameter(Parameter::new(
-            step.id().clone(),
+        let step_id = step.id().clone();
+        step = step.with_parameter(Parameter::new(
+            step_id,
             ParameterContent::Text {
                 value: "打ち粉を追加".to_string(),
             },
         ));
         trial.add_step(step);
-        repo.save(&trial, TrialScope::Parameter).await.unwrap();
+        repo.save(&trial).await.unwrap();
 
         let found = repo
             .find_by_id(trial.id(), TrialScope::Step)
@@ -560,7 +705,7 @@ mod tests {
 
         let mut trial = Trial::new(project_id.clone(), None, None);
         trial.add_step(Step::new(trial.id().clone(), "こね".to_string(), 0, None));
-        repo.save(&trial, TrialScope::Parameter).await.unwrap();
+        repo.save(&trial).await.unwrap();
 
         let trials = repo
             .find_all_by_project(&project_id, TrialScope::Trial)
@@ -572,210 +717,180 @@ mod tests {
     }
 
     #[sqlx::test(migrations = "./migrations")]
-    async fn test_save_with_trial_only_scope_preserves_existing_steps_and_parameters(pool: PgPool) {
+    async fn test_save_trial_only_found_trial_preserves_steps(pool: PgPool) {
         let repo = PgTrialRepository::new(PgExecutor::from_pool(pool.clone()));
+        let trial = seed_full_trial(&repo, &pool).await;
 
-        let project_id = ProjectId::new();
-        insert_test_project(&pool, project_id.0).await;
+        let mut view = reload(&repo, &trial, TrialScope::Trial).await;
+        assert!(view.steps().is_empty());
+        view.set_name(Some("更新後".to_string()));
+        repo.save(&view).await.unwrap();
 
-        let mut trial = Trial::new(project_id, Some("更新前".to_string()), None);
-        let mut step = Step::new(trial.id().clone(), "こね".to_string(), 0, None);
-        step.add_parameter(Parameter::new(
-            step.id().clone(),
-            ParameterContent::Text {
-                value: "打ち粉を追加".to_string(),
-            },
-        ));
-        trial.add_step(step);
-        repo.save(&trial, TrialScope::Parameter).await.unwrap();
-
-        // update_trial ユースケース同様、Trial で find した（steps が空の）Trial を編集する
-        let mut trial_only_view = repo
-            .find_by_id(trial.id(), TrialScope::Trial)
-            .await
-            .unwrap()
-            .unwrap();
-        assert!(trial_only_view.steps().is_empty());
-        trial_only_view.set_name(Some("更新後".to_string()));
-
-        repo.save(&trial_only_view, TrialScope::Trial)
-            .await
-            .unwrap();
-
-        let found = repo
-            .find_by_id(trial.id(), TrialScope::Parameter)
-            .await
-            .unwrap()
-            .unwrap();
+        let found = reload(&repo, &trial, TrialScope::Parameter).await;
         assert_eq!(found.name(), Some("更新後"));
         assert_eq!(found.steps().len(), 1);
         assert_eq!(found.steps()[0].parameters().len(), 1);
     }
 
     #[sqlx::test(migrations = "./migrations")]
-    async fn test_save_with_with_steps_scope_preserves_existing_parameters(pool: PgPool) {
+    async fn test_save_with_steps_found_trial_preserves_parameters(pool: PgPool) {
         let repo = PgTrialRepository::new(PgExecutor::from_pool(pool.clone()));
+        let trial = seed_full_trial(&repo, &pool).await;
+        let step_id = trial.steps()[0].id().clone();
 
-        let project_id = ProjectId::new();
-        insert_test_project(&pool, project_id.0).await;
-
-        let mut trial = Trial::new(project_id, None, None);
-        let mut step = Step::new(trial.id().clone(), "こね".to_string(), 0, None);
-        let step_id = step.id().clone();
-        step.add_parameter(Parameter::new(
-            step_id.clone(),
-            ParameterContent::Text {
-                value: "打ち粉を追加".to_string(),
-            },
-        ));
-        trial.add_step(step);
-        repo.save(&trial, TrialScope::Parameter).await.unwrap();
-
-        // update_step ユースケース同様、Step で find した（parameters が空の）Trial を編集する
-        let mut with_steps_view = repo
-            .find_by_id(trial.id(), TrialScope::Step)
-            .await
-            .unwrap()
+        let mut view = reload(&repo, &trial, TrialScope::Step).await;
+        assert!(view.steps()[0].parameters().is_empty());
+        view.update_step(&step_id, |s| Ok(s.set_name("発酵".to_string())))
             .unwrap();
-        assert!(with_steps_view.steps()[0].parameters().is_empty());
-        with_steps_view
-            .steps_mut()
-            .iter_mut()
-            .find(|s| s.id() == &step_id)
-            .unwrap()
-            .set_name("発酵".to_string());
+        repo.save(&view).await.unwrap();
 
-        repo.save(&with_steps_view, TrialScope::Step).await.unwrap();
-
-        let found = repo
-            .find_by_id(trial.id(), TrialScope::Parameter)
-            .await
-            .unwrap()
-            .unwrap();
+        let found = reload(&repo, &trial, TrialScope::Parameter).await;
         assert_eq!(found.steps()[0].name(), "発酵");
         assert_eq!(found.steps()[0].parameters().len(), 1);
         assert_eq!(
             found.steps()[0].parameters()[0].content(),
-            &ParameterContent::Text {
-                value: "打ち粉を追加".to_string(),
-            }
+            &text("打ち粉を追加")
         );
     }
 
+    /// 行を消した後でも成功する（書き込みを発行すると UPDATE の対象がなく失敗する）ことで証明する。
     #[sqlx::test(migrations = "./migrations")]
-    async fn test_save_with_with_steps_scope_does_not_insert_parameters_for_new_trial(
-        pool: PgPool,
-    ) {
+    async fn test_save_without_changes_issues_no_writes(pool: PgPool) {
         let repo = PgTrialRepository::new(PgExecutor::from_pool(pool.clone()));
+        let trial = seed_full_trial(&repo, &pool).await;
 
-        let project_id = ProjectId::new();
-        insert_test_project(&pool, project_id.0).await;
-
-        let mut trial = Trial::new(project_id, None, None);
-        let mut step = Step::new(trial.id().clone(), "こね".to_string(), 0, None);
-        let step_id = step.id().clone();
-        step.add_parameter(Parameter::new(
-            step_id.clone(),
-            ParameterContent::Text {
-                value: "打ち粉を追加".to_string(),
-            },
-        ));
-        trial.add_step(step);
-
-        repo.save(&trial, TrialScope::Step).await.unwrap();
-
-        let found = repo
-            .find_by_id(trial.id(), TrialScope::Parameter)
-            .await
-            .unwrap()
-            .unwrap();
-        assert_eq!(found.steps().len(), 1);
-        assert_eq!(found.steps()[0].id(), &step_id);
-        assert!(found.steps()[0].parameters().is_empty());
-
-        // parameters テーブルへ INSERT が飛んでいないことを直接確認する
-        let parameter_count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM parameters")
-            .fetch_one(&pool)
+        let view = reload(&repo, &trial, TrialScope::Parameter).await;
+        assert!(view.changes().is_empty());
+        sqlx::query("DELETE FROM trials WHERE id = $1")
+            .bind(trial.id().0)
+            .execute(&pool)
             .await
             .unwrap();
-        assert_eq!(parameter_count, 0);
+
+        repo.save(&view).await.unwrap();
+
+        assert_eq!(count(&pool, "trials").await, 0);
     }
 
-    /// 取り除いた Step の Parameter は ON DELETE CASCADE で消え、残した Step の Parameter は scope 外のため保持される
     #[sqlx::test(migrations = "./migrations")]
-    async fn test_save_with_with_steps_scope_removes_steps_not_in_aggregate(pool: PgPool) {
+    async fn test_save_does_not_remove_step_added_by_other_request(pool: PgPool) {
         let repo = PgTrialRepository::new(PgExecutor::from_pool(pool.clone()));
+        let trial = seed_full_trial(&repo, &pool).await;
 
-        let project_id = ProjectId::new();
-        insert_test_project(&pool, project_id.0).await;
+        let mut view = reload(&repo, &trial, TrialScope::Parameter).await;
+        // find の後に、別リクエストが Step を追加して commit した状況を再現する
+        let other_step_id = Uuid::new_v4();
+        sqlx::query(
+            "INSERT INTO steps (id, trial_id, name, position, created_at, updated_at) VALUES ($1, $2, $3, 1, NOW(), NOW())",
+        )
+        .bind(other_step_id)
+        .bind(trial.id().0)
+        .bind("別リクエストの工程")
+        .execute(&pool)
+        .await
+        .unwrap();
 
-        let mut trial = Trial::new(project_id, None, None);
+        view.set_name(Some("更新後".to_string()));
+        repo.save(&view).await.unwrap();
 
-        let mut kept_step = Step::new(trial.id().clone(), "こね".to_string(), 0, None);
-        let kept_step_id = kept_step.id().clone();
-        kept_step.add_parameter(Parameter::new(
-            kept_step_id.clone(),
-            ParameterContent::Text {
-                value: "打ち粉を追加".to_string(),
-            },
+        let found = reload(&repo, &trial, TrialScope::Parameter).await;
+        assert_eq!(found.name(), Some("更新後"));
+        let ids: Vec<_> = found.steps().iter().map(|s| s.id().clone()).collect();
+        assert!(ids.iter().any(|id| id.0 == other_step_id));
+        assert_eq!(found.steps().len(), 2);
+    }
+
+    #[sqlx::test(migrations = "./migrations")]
+    async fn test_save_returns_error_when_updated_step_not_exists(pool: PgPool) {
+        let repo = PgTrialRepository::new(PgExecutor::from_pool(pool.clone()));
+        let trial = seed_full_trial(&repo, &pool).await;
+        let step_id = trial.steps()[0].id().clone();
+
+        let mut view = reload(&repo, &trial, TrialScope::Step).await;
+        view.update_step(&step_id, |s| Ok(s.set_name("発酵".to_string())))
+            .unwrap();
+        sqlx::query("DELETE FROM steps WHERE id = $1")
+            .bind(step_id.0)
+            .execute(&pool)
+            .await
+            .unwrap();
+
+        let result = repo.save(&view).await;
+
+        assert!(matches!(
+            result,
+            Err(RepositoryError::NotFound { entity, .. }) if entity == "step"
         ));
-        trial.add_step(kept_step);
+    }
 
-        let mut removed_step = Step::new(trial.id().clone(), "発酵".to_string(), 1, None);
-        let removed_step_id = removed_step.id().clone();
-        let removed_parameter = Parameter::new(
-            removed_step_id.clone(),
-            ParameterContent::Text {
-                value: "室温で60分".to_string(),
-            },
-        );
-        let removed_parameter_id = removed_parameter.id().clone();
-        removed_step.add_parameter(removed_parameter);
-        trial.add_step(removed_step);
+    #[sqlx::test(migrations = "./migrations")]
+    async fn test_save_returns_error_when_removed_parameter_not_exists(pool: PgPool) {
+        let repo = PgTrialRepository::new(PgExecutor::from_pool(pool.clone()));
+        let trial = seed_full_trial(&repo, &pool).await;
+        let step_id = trial.steps()[0].id().clone();
+        let parameter_id = trial.steps()[0].parameters()[0].id().clone();
 
-        repo.save(&trial, TrialScope::Parameter).await.unwrap();
-
-        // Step で find した（parameters が空の）Trial から Step を取り除く
-        let mut with_steps_view = repo
-            .find_by_id(trial.id(), TrialScope::Step)
-            .await
-            .unwrap()
+        let mut view = reload(&repo, &trial, TrialScope::Parameter).await;
+        view.update_step(&step_id, |s| s.remove_parameter(&parameter_id))
             .unwrap();
-        assert_eq!(with_steps_view.steps().len(), 2);
-        assert!(with_steps_view
-            .steps()
-            .iter()
-            .all(|s| s.parameters().is_empty()));
-        with_steps_view
-            .steps_mut()
-            .retain(|s| s.id() != &removed_step_id);
-
-        repo.save(&with_steps_view, TrialScope::Step).await.unwrap();
-
-        let found = repo
-            .find_by_id(trial.id(), TrialScope::Parameter)
+        sqlx::query("DELETE FROM parameters WHERE id = $1")
+            .bind(parameter_id.0)
+            .execute(&pool)
             .await
-            .unwrap()
             .unwrap();
+
+        let result = repo.save(&view).await;
+
+        assert!(matches!(
+            result,
+            Err(RepositoryError::NotFound { entity, .. }) if entity == "parameter"
+        ));
+    }
+
+    /// 削除を先に処理するため、同じ position の Step の入れ替えが一意制約に途中で違反しない。
+    #[sqlx::test(migrations = "./migrations")]
+    async fn test_save_replaces_step_at_same_position(pool: PgPool) {
+        let repo = PgTrialRepository::new(PgExecutor::from_pool(pool.clone()));
+        let trial = seed_full_trial(&repo, &pool).await;
+        let old_id = trial.steps()[0].id().clone();
+
+        let mut view = reload(&repo, &trial, TrialScope::Step).await;
+        let new_step = Step::new(trial.id().clone(), "置き換え".to_string(), 0, None);
+        let new_id = new_step.id().clone();
+        view.add_step(new_step);
+        view.remove_step(&old_id).unwrap();
+        repo.save(&view).await.unwrap();
+
+        let found = reload(&repo, &trial, TrialScope::Parameter).await;
         assert_eq!(found.steps().len(), 1);
-        assert_eq!(found.steps()[0].id(), &kept_step_id);
-        // 残した Step の Parameter は scope 外のため削除されない
-        assert_eq!(found.steps()[0].parameters().len(), 1);
-        assert_eq!(
-            found.steps()[0].parameters()[0].content(),
-            &ParameterContent::Text {
-                value: "打ち粉を追加".to_string(),
-            }
-        );
+        assert_eq!(found.steps()[0].id(), &new_id);
+    }
 
-        // 取り除いた Step の Parameter が cascade で削除されていることを直接確認する
-        let removed_parameter_count: i64 =
-            sqlx::query_scalar("SELECT COUNT(*) FROM parameters WHERE id = $1")
-                .bind(removed_parameter_id.0)
-                .fetch_one(&pool)
-                .await
-                .unwrap();
-        assert_eq!(removed_parameter_count, 0);
+    #[sqlx::test(migrations = "./migrations")]
+    async fn test_save_writes_parameter_under_the_step_it_was_added_to(pool: PgPool) {
+        let repo = PgTrialRepository::new(PgExecutor::from_pool(pool.clone()));
+        let trial = seed_full_trial(&repo, &pool).await;
+        let step_id = trial.steps()[0].id().clone();
+
+        let mut view = reload(&repo, &trial, TrialScope::Step).await;
+        view.update_step(&step_id, |s| {
+            Ok(s.add_parameter(Parameter::new(StepId::new(), text("別の step_id"))))
+        })
+        .unwrap();
+        repo.save(&view).await.unwrap();
+
+        let found = reload(&repo, &trial, TrialScope::Parameter).await;
+        assert_eq!(found.steps()[0].parameters().len(), 2);
+    }
+
+    #[sqlx::test(migrations = "./migrations")]
+    async fn test_save_returns_conflict_when_trial_id_already_exists(pool: PgPool) {
+        let repo = PgTrialRepository::new(PgExecutor::from_pool(pool.clone()));
+        let trial = seed_full_trial(&repo, &pool).await;
+
+        let result = repo.save(&trial).await;
+
+        assert!(matches!(result, Err(RepositoryError::Conflict { .. })));
     }
 
     /// テーブルを退避してアクセスを SQL エラーにし、「触れていない」ことを直接証明する
@@ -799,14 +914,15 @@ mod tests {
 
         let mut trial = Trial::new(project_id, Some("更新前".to_string()), None);
         let mut step = Step::new(trial.id().clone(), "こね".to_string(), 0, None);
-        step.add_parameter(Parameter::new(
-            step.id().clone(),
+        let step_id = step.id().clone();
+        step = step.with_parameter(Parameter::new(
+            step_id,
             ParameterContent::Text {
                 value: "打ち粉を追加".to_string(),
             },
         ));
         trial.add_step(step);
-        repo.save(&trial, TrialScope::Parameter).await.unwrap();
+        repo.save(&trial).await.unwrap();
         trial
     }
 
@@ -823,12 +939,9 @@ mod tests {
             .await
             .expect("Step の find は parameters テーブルにアクセスしてはならない")
             .unwrap();
-        view.steps_mut()
-            .iter_mut()
-            .find(|s| s.id() == &step_id)
-            .unwrap()
-            .set_name("発酵".to_string());
-        repo.save(&view, TrialScope::Step)
+        view.update_step(&step_id, |s| Ok(s.set_name("発酵".to_string())))
+            .unwrap();
+        repo.save(&view)
             .await
             .expect("Step の save は parameters テーブルにアクセスしてはならない");
 
@@ -861,7 +974,7 @@ mod tests {
             .expect("Trial の find は steps / parameters テーブルにアクセスしてはならない")
             .unwrap();
         view.set_name(Some("更新後".to_string()));
-        repo.save(&view, TrialScope::Trial)
+        repo.save(&view)
             .await
             .expect("Trial の save は steps / parameters テーブルにアクセスしてはならない");
 

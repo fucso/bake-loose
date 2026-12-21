@@ -23,12 +23,11 @@ pub fn validate(state: &Trial, command: &Command) -> Result<(), Error> {
 }
 
 pub fn execute(mut state: Trial, command: Command) -> Trial {
-    let step = state
-        .steps_mut()
-        .iter_mut()
-        .find(|step| step.id() == &command.step_id)
+    state
+        .update_step(&command.step_id, |step| {
+            Ok(step.complete(command.completed_at))
+        })
         .expect("step must exist (validated)");
-    step.complete(command.completed_at);
     state
 }
 
