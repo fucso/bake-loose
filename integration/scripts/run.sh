@@ -15,7 +15,13 @@ if [[ -n "${EXTRA_CA_CERT_PATH:-}" ]]; then
 fi
 compose() { docker compose -f integration/compose.yaml "$@"; }
 
-trap 'compose down >/dev/null 2>&1 || true' EXIT
+cleanup() {
+  local status=$?
+  # 失敗したときは、原因を追えるようにコンテナのログを出す
+  [[ $status == 0 ]] || compose logs --no-color --tail 100 >&2 || true
+  compose down >/dev/null 2>&1 || true
+}
+trap cleanup EXIT
 
 compose up -d --build --wait
 compose exec -T runner scripts/test.sh "$@"
