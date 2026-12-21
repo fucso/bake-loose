@@ -9,7 +9,8 @@ RUN --mount=type=secret,id=ca,required=false \
     if [ -s /run/secrets/ca ]; then \
       mkdir -p /usr/local/share/ca-certificates \
       && cp /run/secrets/ca /usr/local/share/ca-certificates/extra-ca.crt \
-      && cat /run/secrets/ca >> /etc/ssl/certs/ca-certificates.crt; \
+      && cat /run/secrets/ca >> /etc/ssl/certs/ca-certificates.crt \
+      && sed -i 's|http://|https://|' /etc/apt/sources.list.d/*.sources; \
     fi
 
 # 必要なパッケージをインストール
