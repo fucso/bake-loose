@@ -1,0 +1,119 @@
+name: bakeloose-integration
+
+# 通常はブリッジネットワークで動く。追加の CA が要る環境では run.sh が IT_* を設定し、compose.host.yaml を重ねて host ネットワークに切り替える
+x-proxy: &proxy
+  HTTPS_PROXY: ${HTTPS_PROXY:-}
+  https_proxy: ${HTTPS_PROXY:-}
+  NODE_EXTRA_CA_CERTS: ${IT_NODE_EXTRA_CA_CERTS:-}
+
+x-build: &build
+  network: ${IT_BUILD_NETWORK:-default}
+  secrets: [ca]
+  args: *proxy
+
+# 追加の CA が無いときは、空のファイルを渡す（Dockerfile は空なら何もしない）
+secrets:
+  ca:
+    file: ${EXTRA_CA_CERT_PATH:-./no-ca.crt}
+
+services:
+  db:
+    image: postgres:17-alpine
+    command: ["postgres", "-p", "${IT_DB_PORT:-5432}"]
+    environment:
+      PGPORT: "${IT_DB_PORT:-5432}"
+      POSTGRES_USER: bakeloose
+      POSTGRES_PASSWORD: bakeloose
+      POSTGRES_DB: bakeloose
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U bakeloose -d bakeloose"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  # 開発用イメージを使う。サーバー時刻は libfaketime で固定し、固定時刻は共有ファイルで差し替える
+  backend:
+    build:
+      <<: *build
+      context: ../backend
+      target: development
+    command:
+      - bash
+      - -c
+      - |
+        set -e
+        sqlx migrate run
+        cargo build
+        export LD_PRELOAD="$$(ls /usr/lib/*/faketime/libfaketime.so.1)"
+        exec /app/target/debug/bake-loose
+    environment:
+      <<: *proxy
+      DATABASE_URL: postgres://bakeloose:bakeloose@${IT_DB_HOST:-db}:${IT_DB_PORT:-5432}/bakeloose
+      SERVER_PORT: "8080"
+      FIREBASE_PROJECT_ID: demo-bake-loose
+      RUST_LOG: info
+      CARGO_TARGET_DIR: /app/target
+      FAKETIME_TIMESTAMP_FILE: /faketime/clock
+      FAKETIME_NO_CACHE: "1"
+      FAKETIME_DONT_FAKE_MONOTONIC: "1"
+    volumes:
+      - ../backend:/app
+      - cargo_cache:/usr/local/cargo/registry
+      - target_cache:/app/target
+      - faketime:/faketime
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/8080'"]
+      interval: 5s
+      timeout: 5s
+      retries: 120
+    depends_on:
+      db:
+        condition: service_healthy
+
+  frontend:
+    build:
+      <<: *build
+      context: ../frontend
+      target: development
+    environment:
+      <<: *proxy
+      VITE_GRAPHQL_ENDPOINT: http://${IT_BACKEND_HOST:-backend}:8080/graphql
+      __VITE_ADDITIONAL_SERVER_ALLOWED_HOSTS: frontend
+    volumes:
+      - ../frontend:/app
+      - /app/node_modules
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:3000/"]
+      interval: 5s
+      timeout: 5s
+      retries: 60
+    depends_on:
+      - backend
+
+  # ブラウザとフォントを固定するため、Playwright 公式イメージを使う（開発用イメージにはブラウザが無い）
+  runner:
+    build:
+      <<: *build
+      context: .
+    working_dir: /work
+    command: sleep infinity
+    environment:
+      <<: *proxy
+      BASE_URL: http://${IT_FRONTEND_HOST:-frontend}:3000
+      GRAPHQL_URL: http://${IT_BACKEND_HOST:-backend}:8080/graphql
+      DATABASE_URL: postgres://bakeloose:bakeloose@${IT_DB_HOST:-db}:${IT_DB_PORT:-5432}/bakeloose
+      FAKETIME_FILE: /faketime/clock
+      npm_config_store_dir: /pnpm-store
+    volumes:
+      - .:/work
+      - /work/node_modules
+      - pnpm_store:/pnpm-store
+      - faketime:/faketime
+
+volumes:
+  cargo_cache:
+  target_cache:
+  faketime:
+  pnpm_store:
