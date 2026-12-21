@@ -49,14 +49,3 @@ jobs:
           else
             gh api -X POST "repos/$REPO/issues/$PR_NUMBER/comments" -F body=@comment-ratio.md
           fi
-
-  test:
-    name: Test script
-    runs-on: ubuntu-latest
-
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Run tests
-        run: python3 -m unittest discover -s scripts/comment_ratio -v

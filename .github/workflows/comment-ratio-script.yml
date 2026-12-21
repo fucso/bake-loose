@@ -1,0 +1,19 @@
+name: Comment Ratio Script
+
+on:
+  pull_request:
+    paths:
+      - "scripts/comment_ratio/**"
+      - ".github/workflows/comment-ratio-script.yml"
+
+jobs:
+  test:
+    name: Test
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Run tests
+        run: python3 -m unittest discover -s scripts/comment_ratio -v
