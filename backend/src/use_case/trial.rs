@@ -18,7 +18,6 @@ use crate::use_case::rollback_on_error;
 
 /// find した集約をそのまま返すため、write_scope だけで find すると
 /// return_scope 分のレイヤーが空で返り GraphQL から黙って消える。
-/// save は write_scope のままなので、戻り値用に読んだレイヤーが書き戻されることはない。
 pub(crate) fn read_scope_for_write(
     write_scope: TrialScope,
     return_scope: TrialScope,
@@ -31,11 +30,10 @@ pub(crate) fn read_scope_for_write(
 pub(crate) async fn save_trial<U: UnitOfWork>(
     uow: &mut U,
     trial: &Trial,
-    scope: TrialScope,
 ) -> Result<(), RepositoryError> {
     let save_result = {
         let repo = uow.trial_repository();
-        repo.save(trial, scope).await
+        repo.save(trial).await
     };
 
     rollback_on_error(uow, save_result).await

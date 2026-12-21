@@ -17,5 +17,5 @@ pub trait TrialRepository: Send + Sync {
         scope: TrialScope,
     ) -> Result<Vec<Trial>, RepositoryError>;
 
-    async fn save(&self, trial: &Trial, scope: TrialScope) -> Result<(), RepositoryError>;
+    async fn save(&self, trial: &Trial) -> Result<(), RepositoryError>;
 }

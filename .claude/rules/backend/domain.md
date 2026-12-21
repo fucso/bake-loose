@@ -9,6 +9,8 @@ paths: backend/src/domain/**/*.rs
 - ID は NewType（`ProjectId(pub Uuid)` など）。
 - モデルのミューテーションメソッドにバリデーションを入れない。バリデーションは Action の `validate` で行う。
 - `from_raw()` は repository 層の復元専用。Action・use_case から呼ばない。
+- 子エンティティ（`Trial` の `Step` / `Parameter`）への変更は `Trial::update_step` を通す。Step の書き換えメソッドは `StepChange`（`#[must_use]`、`step.rs` の外では作れない）を返し、`update_step` が変更履歴（`Trial::changes()`）に記録する。Trial に Step / Parameter ごとの操作メソッドを足さない。リポジトリは履歴の変更だけを反映するので、記録されない変更は保存されない。
+- 1 回の `update_step` で記録できる変更は 1 つ。複数の操作は `update_step` を複数回呼ぶ。変更を返さない `Step::with_parameter` は、集約に追加する前の新規 Step の組み立てにだけ使う。
 - 親子のある集約は親→子→孫の順に構築する。子は親の ID を引数に取る。
 - 1 つの Action が操作するのは、独立したライフサイクルを持たない範囲までにする。複数の集約にまたがる流れは use_case が Action を順に呼んで組み立てる。use_case は Action の `Command` を再定義せずそのまま使う。
 
