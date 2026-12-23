@@ -52,4 +52,30 @@ describe('TrialCard', () => {
       '/projects/project-1/trials/trial-1',
     )
   })
+
+  describe('レビューの表示', () => {
+    const completed: Trial = {
+      ...baseTrial,
+      status: 'COMPLETED',
+      completedAt: '2026-03-01T09:30:00+09:00',
+    }
+
+    it('完了済みの Trial に、平均・自分の星・他の人の件数を表示する', () => {
+      renderCard({ ...completed, myRating: 5, otherReviewCount: 4, weightedAverageRating: 3.66 })
+
+      expect(screen.getByText('★3.7 ・ 自分 ★5 ・ 他の人 4件')).toBeInTheDocument()
+    })
+
+    it('完了済みで未レビューなら、星0とは別の表示にする', () => {
+      renderCard({ ...completed, myRating: null, otherReviewCount: 0, weightedAverageRating: null })
+
+      expect(screen.getByText('レビューなし ・ 自分 未レビュー ・ 他の人 0件')).toBeInTheDocument()
+    })
+
+    it('完了していない Trial にはレビューを表示しない', () => {
+      renderCard({ ...baseTrial, myRating: 5, otherReviewCount: 4, weightedAverageRating: 3.66 })
+
+      expect(screen.queryByText(/他の人/)).not.toBeInTheDocument()
+    })
+  })
 })

@@ -99,6 +99,25 @@ export const Completed: Story = {
   ],
 }
 
+/** 自分が星をつけ済みの完了済みTrial。つけた星が選択状態になる */
+export const CompletedRated: Story = {
+  decorators: [
+    withRouter({
+      Trial: {
+        trial: {
+          ...trial,
+          status: 'COMPLETED',
+          completedAt: '2026-01-01T12:00:00+09:00',
+          myRating: 4,
+          otherReviewCount: 2,
+          weightedAverageRating: 3.7,
+          steps: steps.map((step) => ({ ...step, isCompleted: true })),
+        },
+      },
+    }),
+  ],
+}
+
 export const WithoutSteps: Story = {
   decorators: [withRouter({ Trial: { trial: { ...trial, steps: [] } } })],
 }

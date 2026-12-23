@@ -63,6 +63,13 @@ type Trial = {
   status: TrialStatus
   completedAt: string | null
   steps: Step[]
+} & Partial<TrialReview>
+
+/** 完成した Trial のレビューの集計。未レビューの null は星0と区別する */
+type TrialReview = {
+  myRating: number | null
+  otherReviewCount: number
+  weightedAverageRating: number | null
 }
 
 const FALLBACK_TRIAL_NAME = "名称未設定の試行"
@@ -77,5 +84,6 @@ export type {
   ParameterValue,
   Step,
   Trial,
+  TrialReview,
   TrialStatus,
 }
