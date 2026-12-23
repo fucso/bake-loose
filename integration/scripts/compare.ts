@@ -1,6 +1,6 @@
 // base と head のスクショをショット名で照合し、PR artifact に載せる Markdown レポートと添付画像を出力する。
 // 使い方: node --experimental-strip-types scripts/compare.ts <base-dir> <head-dir> <out-dir> <base-sha> <head-sha>
-// base-dir が無いときは base を撮影できなかったものとして扱い、比較せずに head のショットだけを載せる。
+// base-dir が無いときは base を撮影できなかったものとして扱い、比較せずに head の GIF だけを載せる。
 // 見た目の差分では失敗しない。head のショットが無いなど、レポートを作れないときだけ非ゼロで終了する。
 import { execFileSync } from "node:child_process"
 import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs"
@@ -8,7 +8,7 @@ import { dirname, join } from "node:path"
 import pixelmatch from "pixelmatch"
 import { PNG } from "pngjs"
 
-type Status = "changed" | "added" | "removed" | "unchanged" | "uncompared"
+type Status = "changed" | "added" | "removed" | "unchanged"
 type Shot = { name: string; status: Status; note: string; image: Buffer }
 type Scenario = { id: string; title: string; names: string[] }
 
@@ -63,9 +63,6 @@ const compareShot = (name: string, before: Buffer, after: Buffer): Shot => {
 const collectShots = (baseDir: string, headDir: string): Shot[] => {
   const read = (dir: string, name: string) => readFileSync(join(dir, `${name}.png`))
   const head = listShots(headDir)
-  if (!existsSync(baseDir)) {
-    return head.map((name) => ({ name, status: "uncompared", note: "", image: read(headDir, name) }))
-  }
   const base = listShots(baseDir)
   return [
     ...head.map((name): Shot =>
@@ -110,8 +107,8 @@ const main = () => {
     process.exit(1)
   }
 
-  const shots = collectShots(baseDir, headDir)
   const compared = existsSync(baseDir)
+  const shots = compared ? collectShots(baseDir, headDir) : []
   const of = (status: Status) => shots.filter((s) => s.status === status)
   const changed = of("changed")
   const added = of("added")
@@ -120,11 +117,8 @@ const main = () => {
   const scenarios = readScenarios(headDir)
   const gifPath = (s: Scenario) => `gifs/${s.id}.gif`
 
-  // 上限を超えるときは、GIF と差分のあるショットの画像を優先して残す
-  const attached = [...changed, ...added, ...removed, ...of("unchanged"), ...of("uncompared")].slice(
-    0,
-    MAX_ATTACHMENTS - scenarios.length,
-  )
+  const diffs = [...changed, ...added, ...removed]
+  const attached = diffs.slice(0, MAX_ATTACHMENTS - scenarios.length)
   const imagePath = (s: Shot) => `images/${s.name}.png`
 
   const renderShot = (s: Shot) => {
@@ -152,18 +146,15 @@ const main = () => {
       `- 結果: ${result}`,
     ].join("\n"),
   ]
-  const hasDiff = changed.length + added.length + removed.length > 0
-  const all = shots.filter((s) => s.status !== "removed")
+  const hasDiff = diffs.length > 0
   const report = [
     ...overview,
     ...section("変化あり: 左から before / after / diff", changed),
     ...section("追加", added),
     ...section("削除", removed),
     ...(compared && !hasDiff ? ["差分のあるスクショは無い。"] : []),
-    `### シナリオごとの流れ（${scenarios.length}）`,
+    `<details>\n<summary>シナリオごとの流れ（${scenarios.length}）</summary>`,
     ...scenarios.map((s) => `#### ${s.title}（${s.names.length} 枚）\n\n![${s.id}](${gifPath(s)})`),
-    `<details>\n<summary>すべてのスクショ（${all.length}）</summary>`,
-    ...all.map(renderShot),
     "</details>",
   ]
 

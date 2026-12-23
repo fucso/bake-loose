@@ -88,7 +88,7 @@ jobs:
         run: echo "base のショットは保存済み（merge-base ${{ steps.base.outputs.sha }}、環境 ${{ steps.env.outputs.key }}）のため、撮影を飛ばした"
 
       # base の撮影に失敗しても、ワークフローは失敗にしない。
-      # 失敗した base はキャッシュに保存せず、レポートには head のショットだけを載せる
+      # 失敗した base はキャッシュに保存せず、レポートには head の GIF だけを載せる
       - name: Capture base screenshots
         id: base-capture
         if: github.event_name == 'pull_request' && steps.base-cache.outputs.cache-hit != 'true'
