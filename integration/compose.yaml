@@ -33,7 +33,7 @@ services:
       timeout: 5s
       retries: 5
 
-  # ブラウザとシナリオ（runner）から直接つなぐ。シナリオは、このエミュレーターに作ったユーザーでログインする
+  # ブラウザとシナリオ（runner）から直接つなぐ。シナリオは、固定の Google アカウントでこのエミュレーターにログインする
   firebase-emulator:
     build:
       <<: *build
