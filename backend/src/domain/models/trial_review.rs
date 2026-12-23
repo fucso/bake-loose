@@ -4,7 +4,6 @@ use uuid::Uuid;
 use crate::domain::models::trial::TrialId;
 use crate::domain::models::user::UserId;
 
-/// 所有者自身のレビューは、他の人のレビュー何件分として加重平均に数えるか
 pub const OWN_REVIEW_WEIGHT: i64 = 2;
 
 pub const MIN_RATING: i32 = 0;
@@ -25,7 +24,6 @@ impl Default for TrialReviewId {
     }
 }
 
-/// ブラウザごとの識別子。ログイン中のレビューにも残す
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct BrowserId(pub Uuid);
 
@@ -33,7 +31,6 @@ pub struct BrowserId(pub Uuid);
 pub struct TrialReview {
     id: TrialReviewId,
     trial_id: TrialId,
-    /// 未ログインの人のレビューは None
     user_id: Option<UserId>,
     browser_id: BrowserId,
     rating: u8,
@@ -92,7 +89,6 @@ impl TrialReview {
     }
 }
 
-/// Trial 1 件分のレビューの生の集計。閲覧者（所有者）自身のレビューと、それ以外に分ける
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct ReviewTally {
     pub my_rating: Option<u8>,

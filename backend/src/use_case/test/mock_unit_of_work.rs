@@ -453,7 +453,6 @@ pub struct MockTrialReviewRepository {
 
 #[async_trait::async_trait]
 impl TrialReviewRepository for MockTrialReviewRepository {
-    /// `trial_reviews` の部分ユニークインデックス（同じ Trial・同じユーザーは 1 件）と外部キーに対応する
     async fn save(&self, review: &TrialReview) -> Result<(), RepositoryError> {
         if let Some(error) = save_failure(&self.save_failure) {
             return Err(error);

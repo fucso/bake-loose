@@ -1,5 +1,3 @@
-//! `X-Browser-Id` ヘッダーが、HTTP から `rateTrial` のレビューまで届くことを確かめる。
-
 mod support;
 
 use std::sync::Arc;
@@ -44,7 +42,6 @@ async fn call(app: &Router, query: &str, browser_id: Option<&str>) -> Value {
     serde_json::from_slice(&bytes).unwrap()
 }
 
-/// ログイン中のユーザーが所有する、完成した Trial を作る
 async fn seed_completed_trial(app: &Router, pool: &PgPool) -> Uuid {
     call(app, "{ projects { id } }", None).await;
     let owner: Uuid = sqlx::query_scalar("SELECT id FROM users WHERE firebase_uid = $1")

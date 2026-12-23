@@ -114,7 +114,6 @@ async fn graphql_handler(
     req: GraphQLRequest,
 ) -> GraphQLResponse {
     let mut request = req.into_inner().data(user);
-    // 識別子が必要な操作だけが、無い・UUID でないことを理由に拒否する
     if let Some(browser_id) = browser_id(&headers) {
         request = request.data(browser_id);
     }

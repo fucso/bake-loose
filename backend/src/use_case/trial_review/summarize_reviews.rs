@@ -11,7 +11,6 @@ pub enum Error {
     Infrastructure(String),
 }
 
-/// Trial の件数によらず 1 回の問い合わせで集計する。レビューのない Trial も空の集計として返す
 pub async fn execute<U: UnitOfWork>(
     uow: &mut U,
     owner_id: &UserId,

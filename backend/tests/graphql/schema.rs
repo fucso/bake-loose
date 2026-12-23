@@ -27,7 +27,6 @@ async fn ensure_user(pool: &PgPool, user: &User) {
         .expect("Failed to ensure test user");
 }
 
-/// 既定のリクエストが送るブラウザの識別子
 pub const TEST_BROWSER_ID: Uuid = Uuid::from_u128(0xb0b0b0b0_b0b0_b0b0_b0b0_b0b0b0b0b0b0);
 
 fn authenticated_request(query: &str, user: &User, browser_id: Option<BrowserId>) -> Request {
@@ -66,7 +65,6 @@ pub async fn execute_graphql_with_errors_as(
     execute_graphql_with_browser_id(pool, user, Some(BrowserId(TEST_BROWSER_ID)), query).await
 }
 
-/// `browser_id` が None のときは、リクエストヘッダーに識別子がない場合と同じ状態にする
 pub async fn execute_graphql_with_browser_id(
     pool: PgPool,
     user: &User,

@@ -134,7 +134,6 @@ const ID_OPERATIONS: &[Operation] = &[
             )
         },
     },
-    // 完成した Trial にしかつけられないため、completeTrial の後に置く
     Operation {
         field: "rateTrial",
         build: |ids| {

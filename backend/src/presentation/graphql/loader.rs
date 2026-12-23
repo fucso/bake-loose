@@ -11,8 +11,6 @@ use crate::presentation::graphql::error::UserFacingError;
 use crate::repository::PgUnitOfWork;
 use crate::use_case::trial_review::summarize_reviews;
 
-/// Trial の一覧で Trial ごとにクエリが走らないよう、同じ時点で要求された集計を 1 回の問い合わせにまとめる。
-/// キャッシュは持たない（リクエストをまたいで古い集計を返さないため）
 pub struct ReviewSummaryLoader {
     pool: PgPool,
 }

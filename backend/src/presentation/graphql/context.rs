@@ -12,7 +12,6 @@ pub trait ContextExt {
     /// 認証を通ったリクエストにだけ入っている
     fn current_user(&self) -> Result<&User>;
 
-    /// リクエストヘッダーの識別子が UUID として読めたときだけ入っている
     fn browser_id(&self) -> Result<BrowserId>;
 }
 

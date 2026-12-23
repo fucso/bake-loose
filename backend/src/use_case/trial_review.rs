@@ -6,8 +6,6 @@ use crate::ports::trial_review_repository::TrialReviewRepository;
 use crate::ports::{RepositoryError, UnitOfWork};
 use crate::use_case::rollback_on_error;
 
-/// save() の判定前にリポジトリを drop しないと rollback() 内の `Arc::try_unwrap` が失敗し、
-/// ROLLBACK が発行されない。ブロックで生存範囲を閉じる形をここに集約する。
 pub(crate) async fn save_review<U: UnitOfWork>(
     uow: &mut U,
     review: &TrialReview,

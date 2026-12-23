@@ -29,7 +29,6 @@ pub enum Error {
 impl From<RepositoryError> for Error {
     fn from(error: RepositoryError) -> Self {
         match error {
-            // レビューの参照先は Trial だけ。検証後に Trial が並行して削除された場合
             RepositoryError::NotFound { .. } => Error::NotFound,
             RepositoryError::Conflict { entity, field } => Error::Conflict { entity, field },
             other => Error::Infrastructure(format!("{:?}", other)),
@@ -37,7 +36,6 @@ impl From<RepositoryError> for Error {
     }
 }
 
-/// レビューを保存して、Trial を `return_scope` の深さで返す。Trial 自体は変わらない
 pub async fn execute<U: UnitOfWork>(
     uow: &mut U,
     input: Input,
