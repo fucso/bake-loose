@@ -25,6 +25,23 @@ describe('ShareLinkButton', () => {
     expect(writeText).toHaveBeenCalledWith(EXPECTED_URL)
   })
 
+  it('navigator.clipboard が無い環境では、copy コマンドで URL をコピーする', async () => {
+    stubNavigator({})
+    let copied = ''
+    const execCommand = vi.fn((command: string) => {
+      copied = (document.activeElement as HTMLTextAreaElement).value
+      return command === 'copy'
+    })
+    Object.defineProperty(document, 'execCommand', { value: execCommand, configurable: true })
+    render(<ShareLinkButton trialId={TRIAL_ID} />)
+
+    fireEvent.click(screen.getByRole('button', { name: '共有リンクをコピー' }))
+
+    expect(await screen.findByText('共有リンクをコピーしました')).toBeInTheDocument()
+    expect(copied).toBe(EXPECTED_URL)
+    expect(document.querySelector('textarea')).toBeNull()
+  })
+
   it('コピーに失敗したら知らせる', async () => {
     stubNavigator({ clipboard: { writeText: vi.fn().mockRejectedValue(new Error('denied')) } })
     render(<ShareLinkButton trialId={TRIAL_ID} />)

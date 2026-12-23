@@ -19,9 +19,8 @@ test.beforeEach(() => {
 
 test("所有者がリンクをコピーし、別のユーザーと未ログインの人がレビューすると、所有者のリストに集計が出る", async ({ page, browser, request }) => {
   const projectId = await createProject(request, "ナポリピッツァ")
-  await seedTrial(request, projectId, { name: "加水率65%", day: "2026-12-01", completedAt: "2026-12-02T18:00:00+09:00" })
+  const trialId = await seedTrial(request, projectId, { name: "加水率65%", day: "2026-12-01", completedAt: "2026-12-02T18:00:00+09:00" })
   await createTrial(request, projectId, { name: "加水率68%" })
-  await page.context().grantPermissions(["clipboard-read", "clipboard-write"])
   await signIn(page)
 
   await page.goto(`/projects/${projectId}`)
@@ -31,10 +30,16 @@ test("所有者がリンクをコピーし、別のユーザーと未ログイ�
 
   await page.getByText("加水率65%", { exact: true }).click()
   await page.getByRole("radio", { name: `星${OWNER_RATING}` }).click()
+  // テストの接続先は HTTPS でも localhost でもなく、クリップボードの API を読めないため、copy 時の選択範囲を記録する
+  await page.evaluate(() => {
+    document.addEventListener("copy", () => {
+      ;(window as unknown as { copiedText: string }).copiedText = document.activeElement instanceof HTMLTextAreaElement ? document.activeElement.value : ""
+    })
+  })
   await page.getByRole("button", { name: "共有リンクをコピー" }).click()
   await expect(page.getByText("共有リンクをコピーしました")).toBeVisible()
-  const link = await page.evaluate(() => navigator.clipboard.readText())
-  expect(link).toMatch(/\/shared\/[0-9a-f-]{36}$/)
+  const link = await page.evaluate(() => (window as unknown as { copiedText: string }).copiedText)
+  expect(link).toMatch(new RegExp(`/shared/${trialId}$`))
 
   await test.step("別のユーザーが、ログインした状態でレビューする", async () => {
     const context = await browser.newContext()

@@ -7,6 +7,27 @@ type ShareLinkButtonProps = {
   trialId: string
 }
 
+// navigator.clipboard は HTTPS と localhost 以外（LAN の IP で開いた dev サーバーなど）では未定義
+const writeToClipboard = async (text: string): Promise<void> => {
+  if (navigator.clipboard) {
+    await navigator.clipboard.writeText(text)
+    return
+  }
+  const field = document.createElement("textarea")
+  field.value = text
+  field.setAttribute("readonly", "")
+  field.style.position = "fixed"
+  field.style.opacity = "0"
+  document.body.appendChild(field)
+  try {
+    field.focus()
+    field.select()
+    if (!document.execCommand("copy")) throw new Error("copy command was rejected")
+  } finally {
+    field.remove()
+  }
+}
+
 type Feedback = { kind: "copied" | "failed"; message: string }
 
 const ShareLinkButton = ({ trialId }: ShareLinkButtonProps) => {
@@ -15,7 +36,7 @@ const ShareLinkButton = ({ trialId }: ShareLinkButtonProps) => {
 
   const copy = async () => {
     try {
-      await navigator.clipboard.writeText(sharedTrialUrl(trialId))
+      await writeToClipboard(sharedTrialUrl(trialId))
       setFeedback({ kind: "copied", message: "共有リンクをコピーしました" })
     } catch {
       setFeedback({ kind: "failed", message: "コピーに失敗しました" })
