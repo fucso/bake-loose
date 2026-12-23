@@ -1,6 +1,6 @@
-import type { Page } from "@playwright/test"
-import { mkdirSync } from "node:fs"
-import { join } from "node:path"
+import { test, type Page } from "@playwright/test"
+import { appendFileSync, mkdirSync } from "node:fs"
+import { basename, join } from "node:path"
 
 import { SCREENSHOT_DIR } from "./env.ts"
 
@@ -22,4 +22,7 @@ export const shot = async (page: Page, name: string) => {
     caret: "hide",
     scale: "css",
   })
+  const { file: specFile, title } = test.info()
+  const entry = { scenario: basename(specFile, ".spec.ts"), title, name }
+  appendFileSync(join(SCREENSHOT_DIR, "shots.jsonl"), `${JSON.stringify(entry)}\n`)
 }

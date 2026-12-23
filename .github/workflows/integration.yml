@@ -1,41 +1,164 @@
 name: Integration
 
 on:
+  pull_request:
+    types: [opened, synchronize]
   push:
-    paths:
-      - "backend/**"
-      - "frontend/**"
-      - "integration/**"
-      - ".github/workflows/integration.yml"
+    branches: [main]
+
+# PR artifact への画像の添付（gh pr-artifact publish --attach）には、両方の write が要る
+permissions:
+  contents: write
+  pull-requests: write
 
 concurrency:
   group: integration-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  scenarios:
-    name: Scenarios
+  screenshots:
+    name: Screenshots
     runs-on: ubuntu-latest
-    timeout-minutes: 40
 
     steps:
-      - uses: actions/checkout@v4
-
-      - name: Run scenarios
-        run: integration/scripts/run.sh
-
-      - name: Upload screenshots
-        if: always()
-        uses: actions/upload-artifact@v4
+      - name: Checkout repository
+        uses: actions/checkout@v4
         with:
-          name: screenshots
-          path: integration/screenshots
-          if-no-files-found: ignore
+          # 既定の仮マージコミットだと、merge-base より後に main へ入った変更まで差分に出る
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
 
-      - name: Upload test results
+      - name: Install pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: "10"
+
+      - name: Install Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      # 撮影は Docker（integration/compose.yaml）で行う。ここで入れるのは比較スクリプト用
+      - name: Install integration dependencies
+        working-directory: integration
+        run: pnpm install --frozen-lockfile
+
+      # 撮影環境のバージョン。これが変わったら base を撮り直す
+      - name: Resolve capture environment
+        id: env
+        run: |
+          playwright_version="$(jq -r '.devDependencies["@playwright/test"]' integration/package.json)"
+          image="${ImageOS:-unknown}-${ImageVersion:-unknown}"
+          scripts_hash="${{ hashFiles('integration/scripts/run.sh', 'integration/scripts/test.sh', 'integration/Dockerfile', 'integration/playwright.config.ts', 'integration/support/**', 'integration/compose.yaml', '.github/workflows/integration.yml') }}"
+          echo "key=${image}-pw${playwright_version}-${scripts_hash:0:12}" | tee -a "$GITHUB_OUTPUT"
+
+      - name: Resolve base revision
+        id: base
+        run: |
+          if [[ "${{ github.event_name }}" == "pull_request" ]]; then
+            sha="$(git merge-base "${{ github.event.pull_request.base.sha }}" "${{ github.event.pull_request.head.sha }}")"
+          else
+            sha="${{ github.sha }}"
+          fi
+          echo "sha=$sha" | tee -a "$GITHUB_OUTPUT"
+
+      # PR では merge-base の、main への push ではその SHA のショットを保存・再利用する
+      - name: Restore base screenshots
+        id: base-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/base-shots
+          key: shots-${{ steps.base.outputs.sha }}-${{ steps.env.outputs.key }}
+
+      - name: Capture head screenshots
+        run: |
+          docker compose -f integration/compose.yaml up -d --build --wait
+          docker compose -f integration/compose.yaml exec -T runner scripts/test.sh
+          docker compose -f integration/compose.yaml down -v
+          rm -rf "$RUNNER_TEMP/head-shots"
+          cp -r integration/screenshots "$RUNNER_TEMP/head-shots"
+
+      - name: Show compose logs on failure
         if: failure()
-        uses: actions/upload-artifact@v4
+        run: docker compose -f integration/compose.yaml logs --no-color --tail 80 || true
+
+      - name: Skip base capture
+        if: github.event_name == 'pull_request' && steps.base-cache.outputs.cache-hit == 'true'
+        run: echo "base のショットは保存済み（merge-base ${{ steps.base.outputs.sha }}、環境 ${{ steps.env.outputs.key }}）のため、撮影を飛ばした"
+
+      # base の撮影に失敗しても、ワークフローは失敗にしない。
+      # 失敗した base はキャッシュに保存せず、レポートには head の GIF だけを載せる
+      - name: Capture base screenshots
+        id: base-capture
+        if: github.event_name == 'pull_request' && steps.base-cache.outputs.cache-hit != 'true'
+        continue-on-error: true
+        env:
+          # merge-base の compose.yaml は、作業ツリーの外にある。buildx が求める secret ファイルの読み取り権限の確認を省く
+          BUILDX_BAKE_ENTITLEMENTS_FS: "0"
+        run: |
+          echo "base のショットが保存されていないため、merge-base ${{ steps.base.outputs.sha }} を撮影する"
+          git worktree add "$RUNNER_TEMP/base-src" "${{ steps.base.outputs.sha }}"
+          mkdir -p "$RUNNER_TEMP/base-shots"
+          if [[ -f "$RUNNER_TEMP/base-src/integration/compose.yaml" ]]; then
+            compose=(docker compose -f "$RUNNER_TEMP/base-src/integration/compose.yaml")
+            "${compose[@]}" up -d --build --wait
+            # runner 内のスクリプトは、merge-base の版によって test.sh（新）か run.sh（旧）
+            if [[ -f "$RUNNER_TEMP/base-src/integration/scripts/test.sh" ]]; then
+              runner_script=scripts/test.sh
+            else
+              runner_script=scripts/run.sh
+            fi
+            "${compose[@]}" exec -T runner "$runner_script"
+            "${compose[@]}" down -v
+            cp -r "$RUNNER_TEMP/base-src/integration/screenshots/." "$RUNNER_TEMP/base-shots/"
+          else
+            echo "merge-base に integration/compose.yaml が無いため、base のショットは空にする"
+          fi
+
+      - name: Discard failed base capture
+        if: steps.base-capture.outcome == 'failure'
+        run: |
+          echo "::warning title=base のスクショを撮影できませんでした::merge-base ${{ steps.base.outputs.sha }} の撮影が失敗したため、差分の比較を飛ばしました"
+          rm -rf "$RUNNER_TEMP/base-shots"
+
+      - name: Prepare base screenshots from head
+        if: github.event_name == 'push' && steps.base-cache.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p "$RUNNER_TEMP/base-shots"
+          cp -r "$RUNNER_TEMP/head-shots/." "$RUNNER_TEMP/base-shots/"
+
+      - name: Save base screenshots
+        if: steps.base-cache.outputs.cache-hit != 'true' && steps.base-capture.outcome != 'failure'
+        uses: actions/cache/save@v4
         with:
-          name: test-results
-          path: integration/test-results
-          if-no-files-found: ignore
+          path: ${{ runner.temp }}/base-shots
+          key: shots-${{ steps.base.outputs.sha }}-${{ steps.env.outputs.key }}
+
+      # シナリオごとの GIF の作成に使う
+      - name: Install ffmpeg
+        if: github.event_name == 'pull_request'
+        run: command -v ffmpeg || { sudo apt-get update -q && sudo apt-get install -yq --no-install-recommends ffmpeg; }
+
+      - name: Compare screenshots
+        if: github.event_name == 'pull_request'
+        working-directory: integration
+        run: |
+          node --experimental-strip-types scripts/compare.ts \
+            "$RUNNER_TEMP/base-shots" "$RUNNER_TEMP/head-shots" "$RUNNER_TEMP/report" \
+            "${{ steps.base.outputs.sha }}" "${{ github.event.pull_request.head.sha }}"
+
+      # fork からの PR では GITHUB_TOKEN が読み取り専用になり、投稿できない
+      - name: Publish PR artifact
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_URL: ${{ github.event.pull_request.html_url }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          gh extension install github/gh-pr-artifact --pin v0.5.1
+          cd "$RUNNER_TEMP/report"
+          attach=()
+          while IFS= read -r file; do attach+=(--attach "$file"); done < attachments.txt
+          gh pr-artifact publish "$PR_URL" --name screenshot-report --body-file report.md \
+            --commit "$HEAD_SHA" "${attach[@]}"
