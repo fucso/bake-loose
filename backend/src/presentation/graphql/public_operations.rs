@@ -6,49 +6,41 @@ use async_graphql::Name;
 pub const PUBLIC_ROOT_FIELDS: &[&str] = &["sharedTrial", "rateSharedTrial"];
 
 /// イントロスペクションの項目（`__schema` など）は、スキーマの構造だけを返すので許可する。
+/// フラグメントの連鎖が深くてもスタックを使い切らないよう、再帰せず明示的なスタックで辿る。
 pub fn is_public_document(document: &ExecutableDocument) -> bool {
-    document.operations.iter().all(|(_, operation)| {
-        selection_set_is_public(
-            document,
-            &operation.node.selection_set.node,
-            &mut HashSet::new(),
-        )
-    })
-}
-
-fn selection_set_is_public<'a>(
-    document: &'a ExecutableDocument,
-    selection_set: &'a SelectionSet,
-    visited_fragments: &mut HashSet<&'a Name>,
-) -> bool {
-    selection_set
-        .items
+    let mut pending: Vec<&SelectionSet> = document
+        .operations
         .iter()
-        .all(|selection| match &selection.node {
-            Selection::Field(field) => {
-                let name = field.node.name.node.as_str();
-                name.starts_with("__") || PUBLIC_ROOT_FIELDS.contains(&name)
-            }
-            Selection::InlineFragment(fragment) => selection_set_is_public(
-                document,
-                &fragment.node.selection_set.node,
-                visited_fragments,
-            ),
-            Selection::FragmentSpread(spread) => {
-                let name = &spread.node.fragment_name.node;
-                if !visited_fragments.insert(name) {
-                    return true;
+        .map(|(_, operation)| &operation.node.selection_set.node)
+        .collect();
+    let mut visited_fragments: HashSet<&Name> = HashSet::new();
+
+    while let Some(selection_set) = pending.pop() {
+        for selection in &selection_set.items {
+            match &selection.node {
+                Selection::Field(field) => {
+                    let name = field.node.name.node.as_str();
+                    if !(name.starts_with("__") || PUBLIC_ROOT_FIELDS.contains(&name)) {
+                        return false;
+                    }
                 }
-                match document.fragments.get(name) {
-                    Some(fragment) => selection_set_is_public(
-                        document,
-                        &fragment.node.selection_set.node,
-                        visited_fragments,
-                    ),
-                    None => false,
+                Selection::InlineFragment(fragment) => {
+                    pending.push(&fragment.node.selection_set.node);
+                }
+                Selection::FragmentSpread(spread) => {
+                    let name = &spread.node.fragment_name.node;
+                    if !visited_fragments.insert(name) {
+                        continue;
+                    }
+                    match document.fragments.get(name) {
+                        Some(fragment) => pending.push(&fragment.node.selection_set.node),
+                        None => return false,
+                    }
                 }
             }
-        })
+        }
+    }
+    true
 }
 
 #[cfg(test)]
@@ -68,6 +60,21 @@ mod tests {
         ));
         assert!(is_public("{ __schema { types { name } } __typename }"));
         assert!(!is_public("{ projects { id } }"));
+    }
+
+    #[test]
+    fn test_deep_fragment_chain_does_not_overflow_the_stack() {
+        let depth = 50_000;
+        let mut query = String::from("{ ...F0 }");
+        for i in 0..depth {
+            query.push_str(&format!(" fragment F{i} on Query {{ ...F{} }}", i + 1));
+        }
+        query.push_str(&format!(
+            " fragment F{depth} on Query {{ projects {{ id }} }}"
+        ));
+        let document = parse_query(&query).unwrap();
+
+        assert!(!is_public_document(&document));
     }
 
     #[test]
