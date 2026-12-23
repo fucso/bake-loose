@@ -3,7 +3,7 @@ use uuid::Uuid;
 
 use crate::domain::actions::trial::complete_trial;
 use crate::domain::models::trial::{Trial, TrialId};
-use crate::domain::models::user::UserId;
+use crate::domain::models::user::User;
 use crate::domain::timezone::JstDateTime;
 use crate::ports::scope::trial_scope::TrialScope;
 use crate::ports::trial_repository::TrialRepository;
@@ -13,7 +13,7 @@ use super::{read_scope_for_write, save_trial};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Input {
-    pub owner_id: UserId,
+    pub user: User,
     pub trial_id: Uuid,
     pub completed_at: Option<DateTime<FixedOffset>>,
 }
@@ -48,7 +48,7 @@ pub async fn execute<U: UnitOfWork>(
         .trial_repository()
         .find_by_id(
             &trial_id,
-            &input.owner_id,
+            input.user.id(),
             read_scope_for_write(TrialScope::Trial, return_scope),
         )
         .await
@@ -80,7 +80,7 @@ pub async fn execute<U: UnitOfWork>(
 mod tests {
     use super::*;
     use crate::domain::models::trial::TrialStatus;
-    use crate::use_case::test::{test_owner, MockUnitOfWork};
+    use crate::use_case::test::{test_owner, test_user, MockUnitOfWork};
 
     async fn in_progress_trial(uow: &mut MockUnitOfWork) -> Trial {
         Trial::new(uow.seed_project(&test_owner()).await, None, None)
@@ -94,7 +94,7 @@ mod tests {
         uow.trial_repository().save(&trial).await.unwrap();
 
         let input = Input {
-            owner_id: test_owner(),
+            user: test_user(),
             trial_id: trial_id.0,
             completed_at: None,
         };
@@ -136,7 +136,7 @@ mod tests {
         uow.trial_repository().save(&trial).await.unwrap();
 
         let input = Input {
-            owner_id: test_owner(),
+            user: test_user(),
             trial_id: trial_id.0,
             completed_at: None,
         };
@@ -159,7 +159,7 @@ mod tests {
 
         let completed_at = JstDateTime::now().into_fixed_offset();
         let input = Input {
-            owner_id: test_owner(),
+            user: test_user(),
             trial_id: trial_id.0,
             completed_at: Some(completed_at),
         };
@@ -178,7 +178,7 @@ mod tests {
     async fn test_execute_returns_not_found_when_trial_does_not_exist() {
         let mut uow = MockUnitOfWork::default();
         let input = Input {
-            owner_id: test_owner(),
+            user: test_user(),
             trial_id: Uuid::new_v4(),
             completed_at: None,
         };
@@ -197,7 +197,7 @@ mod tests {
         uow.trial_repository().save(&trial).await.unwrap();
 
         let input = Input {
-            owner_id: test_owner(),
+            user: test_user(),
             trial_id: trial_id.0,
             completed_at: None,
         };
@@ -220,7 +220,7 @@ mod tests {
         uow.fail_save();
 
         let input = Input {
-            owner_id: test_owner(),
+            user: test_user(),
             trial_id: trial_id.0,
             completed_at: None,
         };

@@ -3,7 +3,7 @@ use uuid::Uuid;
 
 use crate::domain::actions::trial::add_step;
 use crate::domain::models::trial::{Trial, TrialId};
-use crate::domain::models::user::UserId;
+use crate::domain::models::user::User;
 use crate::domain::timezone::JstDateTime;
 use crate::ports::scope::trial_scope::TrialScope;
 use crate::ports::trial_repository::TrialRepository;
@@ -12,7 +12,7 @@ use crate::ports::{RepositoryError, UnitOfWork};
 use super::save_trial;
 
 pub struct Input {
-    pub owner_id: UserId,
+    pub user: User,
     pub trial_id: Uuid,
     pub name: String,
     pub started_at: Option<DateTime<FixedOffset>>,
@@ -44,7 +44,7 @@ pub async fn execute<U: UnitOfWork>(uow: &mut U, input: Input) -> Result<Trial, 
     let trial_id = TrialId(input.trial_id);
     let trial = match uow
         .trial_repository()
-        .find_by_id(&trial_id, &input.owner_id, TrialScope::Step)
+        .find_by_id(&trial_id, input.user.id(), TrialScope::Step)
         .await
     {
         Ok(Some(trial)) => trial,
@@ -76,11 +76,11 @@ mod tests {
     use super::*;
     use crate::domain::actions::trial::add_step;
     use crate::domain::models::trial::Trial;
-    use crate::use_case::test::{test_owner, MockUnitOfWork};
+    use crate::use_case::test::{test_owner, test_user, MockUnitOfWork};
 
     fn input(trial_id: Uuid, name: &str) -> Input {
         Input {
-            owner_id: test_owner(),
+            user: test_user(),
             trial_id,
             name: name.to_string(),
             started_at: None,
