@@ -15,6 +15,12 @@ if [[ -n "${EXTRA_CA_CERT_PATH:-}" ]]; then
   export IT_DB_PORT=55432 # 開発用 DB（5432）と衝突しない
   export IT_NODE_EXTRA_CA_CERTS=/usr/local/share/ca-certificates/extra-ca.crt
 fi
+# CI では、依存とイメージのキャッシュを使う（IT_CACHE_DIR は actions/cache が保存するディレクトリ）
+if [[ -n "${IT_CACHE_DIR:-}" ]]; then
+  files+=(-f integration/compose.ci.yaml)
+  export IT_CACHE_SCOPE="${IT_CACHE_SCOPE:-default}"
+  mkdir -p "$IT_CACHE_DIR"/{cargo,target,pnpm}
+fi
 compose() { docker compose "${files[@]}" "$@"; }
 
 cleanup() {
