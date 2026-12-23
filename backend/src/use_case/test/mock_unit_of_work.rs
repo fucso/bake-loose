@@ -408,7 +408,7 @@ impl TrialRepository for MockTrialRepository {
 
 #[derive(Clone)]
 pub struct MockUserRepository {
-    users: Arc<Mutex<Vec<User>>>,
+    users: Arc<Mutex<Vec<(String, User)>>>,
     save_failure: SaveFailure,
     _tx_handle: Option<TxHandle>,
 }
@@ -422,20 +422,17 @@ impl UserRepository for MockUserRepository {
         let users = self.users.lock().await;
         Ok(users
             .iter()
-            .find(|u| u.firebase_uid() == firebase_uid)
-            .cloned())
+            .find(|(uid, _)| uid == firebase_uid)
+            .map(|(_, user)| user.clone()))
     }
 
-    async fn save_if_absent(&self, user: &User) -> Result<(), RepositoryError> {
+    async fn save_if_absent(&self, user: &User, firebase_uid: &str) -> Result<(), RepositoryError> {
         if let Some(error) = save_failure(&self.save_failure) {
             return Err(error);
         }
         let mut users = self.users.lock().await;
-        if !users
-            .iter()
-            .any(|u| u.firebase_uid() == user.firebase_uid())
-        {
-            users.push(user.clone());
+        if !users.iter().any(|(uid, _)| uid == firebase_uid) {
+            users.push((firebase_uid.to_string(), user.clone()));
         }
         Ok(())
     }
@@ -444,7 +441,7 @@ impl UserRepository for MockUserRepository {
 pub struct MockUnitOfWork {
     projects: Arc<Mutex<Vec<Project>>>,
     trials: Arc<Mutex<Vec<Trial>>>,
-    users: Arc<Mutex<Vec<User>>>,
+    users: Arc<Mutex<Vec<(String, User)>>>,
     save_failure: SaveFailure,
     commit_count: usize,
     rollback_count: usize,

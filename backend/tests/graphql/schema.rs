@@ -4,7 +4,7 @@ use bake_loose::presentation::graphql::build_schema;
 use sqlx::PgPool;
 
 fn authenticated_request(query: &str) -> Request {
-    Request::new(query).data(User::new("test-firebase-uid".to_string()))
+    Request::new(query).data(User::new())
 }
 
 pub async fn execute_graphql(pool: PgPool, query: &str) -> serde_json::Value {
