@@ -13,7 +13,6 @@ fn infrastructure(e: impl std::fmt::Debug) -> Error {
     Error::Infrastructure(format!("{:?}", e))
 }
 
-/// 紐づけるレビューがないときは、トランザクションを開かず何も書かない
 pub async fn execute<U: UnitOfWork>(
     uow: &mut U,
     user_id: &UserId,
@@ -35,7 +34,6 @@ pub async fn execute<U: UnitOfWork>(
     uow.commit().await.map_err(infrastructure)
 }
 
-/// リポジトリを drop してからロールバックする理由は `use_case::trial::save_trial` と同じ
 async fn claim<U: UnitOfWork>(
     uow: &mut U,
     user_id: &UserId,

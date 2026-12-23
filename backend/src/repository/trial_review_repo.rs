@@ -160,10 +160,11 @@ impl TrialReviewRepository for PgTrialReviewRepository {
             self.lock_trial_user(*trial_id, user_id.0).await?;
         }
 
+        let locked: Vec<uuid::Uuid> = trial_ids.iter().map(|(trial_id,)| *trial_id).collect();
         let drop_duplicates = sqlx::query(
             r#"
             DELETE FROM trial_reviews guest
-            WHERE guest.browser_id = $1 AND guest.user_id IS NULL
+            WHERE guest.browser_id = $1 AND guest.user_id IS NULL AND guest.trial_id = ANY($3)
               AND EXISTS (
                   SELECT 1 FROM trial_reviews owned
                   WHERE owned.trial_id = guest.trial_id AND owned.user_id = $2
@@ -171,7 +172,8 @@ impl TrialReviewRepository for PgTrialReviewRepository {
             "#,
         )
         .bind(browser_id.0)
-        .bind(user_id.0);
+        .bind(user_id.0)
+        .bind(&locked);
         self.executor
             .execute(drop_duplicates)
             .await
@@ -181,11 +183,12 @@ impl TrialReviewRepository for PgTrialReviewRepository {
             r#"
             UPDATE trial_reviews
             SET user_id = $2, updated_at = NOW()
-            WHERE browser_id = $1 AND user_id IS NULL
+            WHERE browser_id = $1 AND user_id IS NULL AND trial_id = ANY($3)
             "#,
         )
         .bind(browser_id.0)
-        .bind(user_id.0);
+        .bind(user_id.0)
+        .bind(&locked);
         self.executor
             .execute(claim)
             .await

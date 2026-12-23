@@ -110,7 +110,6 @@ async fn guest_rates(app: &Router, browser: Uuid, trials: &[Uuid], ratings: &[i3
     }
 }
 
-/// (trial_id, user の firebase_uid（未ログインは None）, rating)
 async fn reviews(pool: &PgPool) -> Vec<(Uuid, Option<String>, i16)> {
     sqlx::query_as(
         r#"
