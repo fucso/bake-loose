@@ -1,5 +1,5 @@
 import { useRef, useState } from "react"
-import { useMutation } from "urql"
+import { useMutation, type CombinedError } from "urql"
 
 import { toUserFacingErrorMessage } from "@/lib/graphql-error"
 import type { TrialReview } from "@/lib/trial"
@@ -7,6 +7,10 @@ import { cn } from "@/lib/utils"
 
 type RateTrialData = {
   rateTrial: { id: string } & TrialReview
+}
+
+type RateSharedTrialData = {
+  rateSharedTrial: { id: string; myRating: number | null }
 }
 
 type RateTrialVariables = {
@@ -25,19 +29,32 @@ const RATE_TRIAL_MUTATION = `
   }
 `
 
+const RATE_SHARED_TRIAL_MUTATION = `
+  mutation RateSharedTrial($trialId: ID!, $rating: Int!) {
+    rateSharedTrial(trialId: $trialId, rating: $rating) {
+      id
+      myRating
+    }
+  }
+`
+
 const RATINGS = [0, 1, 2, 3, 4, 5]
 
 type TrialRatingControlProps = {
   trialId: string
   rating: number | null
-  onRated?: (review: TrialReview) => void
+  shared?: boolean
+  onRejected?: (error: CombinedError) => void
+  onRated?: (review: Pick<TrialReview, "myRating"> & Partial<TrialReview>) => void
 }
 
-const TrialRatingControl = ({ trialId, rating, onRated }: TrialRatingControlProps) => {
+const TrialRatingControl = ({ trialId, rating, shared = false, onRated, onRejected }: TrialRatingControlProps) => {
   const [pendingRating, setPendingRating] = useState<number | null>(null)
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
   const inFlightRef = useRef(false)
-  const [, rateTrial] = useMutation<RateTrialData, RateTrialVariables>(RATE_TRIAL_MUTATION)
+  const [, rateTrial] = useMutation<RateTrialData & RateSharedTrialData, RateTrialVariables>(
+    shared ? RATE_SHARED_TRIAL_MUTATION : RATE_TRIAL_MUTATION,
+  )
 
   const shown = pendingRating ?? rating
 
@@ -51,7 +68,15 @@ const TrialRatingControl = ({ trialId, rating, onRated }: TrialRatingControlProp
     try {
       const result = await rateTrial({ trialId, rating: next })
       if (result.error) {
+        onRejected?.(result.error)
         setErrorMessage(toUserFacingErrorMessage(result.error, "星の送信に失敗しました"))
+        return
+      }
+      if (shared) {
+        const rated = result.data?.rateSharedTrial
+        if (rated) {
+          onRated?.({ myRating: rated.myRating })
+        }
         return
       }
       const rated = result.data?.rateTrial

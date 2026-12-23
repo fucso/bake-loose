@@ -3,11 +3,13 @@ import { Link, useParams } from "react-router-dom"
 import { useQuery } from "urql"
 
 import { StepTimeline } from "@/components/trials/StepTimeline"
+import { ShareLinkButton } from "@/components/trials/ShareLinkButton"
 import { TrialHeader, type TrialPatch } from "@/components/trials/TrialHeader"
 import { TrialRatingControl } from "@/components/trials/TrialRatingControl"
 import { ErrorState } from "@/components/ui-states/ErrorState"
 import { LoadingSpinner } from "@/components/ui-states/LoadingSpinner"
 import type { Trial, TrialReview } from "@/lib/trial"
+import { normalizeTrialId } from "@/lib/trial-id"
 
 type TrialQueryData = {
   trial: Trial | null
@@ -46,34 +48,6 @@ const TRIAL_QUERY = `
     }
   }
 `
-
-const HYPHENATED = "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"
-// バックエンド（uuid クレートの parse_str）が受け付ける表記: ハイフン区切り・ハイフンなし・
-// 波括弧つき・`urn:uuid:` つき（urn の接頭辞は小文字のみ）。それ以外は UUID として扱わない
-const UUID_FORMS = [
-  new RegExp(`^(${HYPHENATED})$`),
-  new RegExp(`^\\{(${HYPHENATED})\\}$`),
-  new RegExp(`^urn:uuid:(${HYPHENATED})$`),
-]
-const SIMPLE_UUID = /^[0-9a-fA-F]{32}$/
-
-// バックエンドが返す正規形（小文字・ハイフン区切り）へそろえる。UUID でなければ null
-const normalizeTrialId = (raw: string | undefined): string | null => {
-  if (raw === undefined) {
-    return null
-  }
-  if (SIMPLE_UUID.test(raw)) {
-    const h = raw.toLowerCase()
-    return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`
-  }
-  for (const form of UUID_FORMS) {
-    const match = form.exec(raw)
-    if (match) {
-      return match[1].toLowerCase()
-    }
-  }
-  return null
-}
 
 const TrialDetailPage = () => {
   const { id, trialId } = useParams<{ id: string; trialId: string }>()
@@ -121,7 +95,7 @@ const TrialDetailPage = () => {
     setSynced({ source: data.trial, trial: data.trial })
   }
 
-  const applyPatch = (patch: (TrialPatch | TrialReview) | undefined) => {
+  const applyPatch = (patch: (TrialPatch | Partial<TrialReview>) | undefined) => {
     if (patch) {
       setSynced((current) =>
         current.trial ? { ...current, trial: { ...current.trial, ...patch } } : current,
@@ -172,6 +146,7 @@ const TrialDetailPage = () => {
               onCompletionPendingChange={setCompletionPending}
               completeDisabled={busyStepOperations > 0}
             />
+            {trial.status === "COMPLETED" && <ShareLinkButton trialId={trial.id} />}
             {trial.status === "COMPLETED" && (
               <TrialRatingControl
                 trialId={trial.id}

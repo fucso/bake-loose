@@ -4,7 +4,10 @@ import { delay, map, pipe, tap } from 'wonka'
 
 // レスポンスとして登録すると、データの代わりに GraphQL エラー（`CombinedError`）を返す
 export class MockGraphQLError {
-  constructor(public message: string) {}
+  constructor(
+    public message: string,
+    public code?: string,
+  ) {}
 }
 
 export type MockQueryResponses = Record<string, unknown | MockGraphQLError>
@@ -30,7 +33,11 @@ export const createMockExchange = (responses: MockQueryResponses): Exchange => {
           operation,
           data: isMockError ? undefined : response,
           error: isMockError
-            ? new CombinedError({ graphQLErrors: [response.message] })
+            ? new CombinedError({ graphQLErrors: [
+                response.code
+                  ? { message: response.message, extensions: { code: response.code } }
+                  : response.message,
+              ] })
             : undefined,
           extensions: undefined,
           hasNext: false,
