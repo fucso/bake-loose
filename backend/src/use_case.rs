@@ -1,5 +1,6 @@
 pub mod project;
 pub mod trial;
+pub mod trial_review;
 pub mod user;
 
 #[cfg(test)]

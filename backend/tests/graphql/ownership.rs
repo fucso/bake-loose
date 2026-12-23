@@ -134,6 +134,16 @@ const ID_OPERATIONS: &[Operation] = &[
             )
         },
     },
+    // 完成した Trial にしかつけられないため、completeTrial の後に置く
+    Operation {
+        field: "rateTrial",
+        build: |ids| {
+            format!(
+                r#"mutation {{ rateTrial(trialId: "{}", rating: 1) {{ __typename }} }}"#,
+                ids.trial
+            )
+        },
+    },
 ];
 
 /// 自分のデータだけを返す・作る操作。所有者の扱いは `tests/graphql/projects/{list,create}.rs` で確かめている
@@ -195,7 +205,7 @@ async fn snapshot_of_b(pool: &PgPool, ids: &Ids) -> Value {
         r#"{{
             projects {{ id name }}
             trial(id: "{}") {{
-                id name memo status completedAt
+                id name memo status completedAt myRating otherReviewCount weightedAverageRating
                 steps {{ id name position isCompleted parameters {{ id content }} }}
             }}
             trialsByProject(projectId: "{}") {{ id }}
@@ -269,7 +279,7 @@ async fn other_users_ids_get_the_same_response_as_nonexistent_ids(pool: PgPool) 
 async fn operations_succeed_for_the_owner(pool: PgPool) {
     let victim = seed_victim(&pool).await;
 
-    // 状態遷移の都合で、ID_OPERATIONS の並び順に呼ぶ（Parameter の削除は Step の完了より前、Trial の完了は最後）
+    // 状態遷移の都合で、ID_OPERATIONS の並び順に呼ぶ（Parameter の削除は Step の完了より前、Trial の完了、Trial のレビューの順）
     for operation in ID_OPERATIONS {
         let response =
             execute_graphql_with_errors_as(pool.clone(), &user_b(), &(operation.build)(&victim))

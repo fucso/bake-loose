@@ -19,6 +19,7 @@ use crate::use_case::trial::{
     add_parameter, add_step, complete_step, complete_trial, create_trial, remove_parameter,
     update_parameter, update_step, update_trial,
 };
+use crate::use_case::trial_review::rate_trial;
 
 fn to_double_option<T>(value: MaybeUndefined<T>) -> Option<Option<T>> {
     match value {
@@ -135,6 +136,26 @@ impl TrialMutation {
         let return_scope = trial_scope_from_look_ahead(ctx.look_ahead());
 
         let trial = complete_trial::execute(&mut uow, use_case_input, return_scope)
+            .await
+            .map_err(|e| e.to_user_facing().extend())?;
+
+        Ok(trial.into())
+    }
+
+    async fn rate_trial(&self, ctx: &Context<'_>, trial_id: ID, rating: i32) -> Result<Trial> {
+        let mut uow = ctx.create_unit_of_work()?;
+        let trial_id = parse_uuid(&trial_id)?;
+
+        let use_case_input = rate_trial::Input {
+            owner_id: ctx.current_user()?.id().clone(),
+            trial_id,
+            browser_id: ctx.browser_id()?,
+            rating,
+        };
+
+        let return_scope = trial_scope_from_look_ahead(ctx.look_ahead());
+
+        let trial = rate_trial::execute(&mut uow, use_case_input, return_scope)
             .await
             .map_err(|e| e.to_user_facing().extend())?;
 

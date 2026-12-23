@@ -1,4 +1,5 @@
 use async_graphql::Request;
+use bake_loose::domain::models::trial_review::BrowserId;
 use bake_loose::domain::models::user::{User, UserId};
 use bake_loose::presentation::graphql::build_schema;
 use sqlx::PgPool;
@@ -26,8 +27,15 @@ async fn ensure_user(pool: &PgPool, user: &User) {
         .expect("Failed to ensure test user");
 }
 
-fn authenticated_request(query: &str, user: &User) -> Request {
-    Request::new(query).data(user.clone())
+/// 既定のリクエストが送るブラウザの識別子
+pub const TEST_BROWSER_ID: Uuid = Uuid::from_u128(0xb0b0b0b0_b0b0_b0b0_b0b0_b0b0b0b0b0b0);
+
+fn authenticated_request(query: &str, user: &User, browser_id: Option<BrowserId>) -> Request {
+    let request = Request::new(query).data(user.clone());
+    match browser_id {
+        Some(id) => request.data(id),
+        None => request,
+    }
 }
 
 pub async fn execute_graphql(pool: PgPool, query: &str) -> serde_json::Value {
@@ -55,7 +63,19 @@ pub async fn execute_graphql_with_errors_as(
     user: &User,
     query: &str,
 ) -> async_graphql::Response {
+    execute_graphql_with_browser_id(pool, user, Some(BrowserId(TEST_BROWSER_ID)), query).await
+}
+
+/// `browser_id` が None のときは、リクエストヘッダーに識別子がない場合と同じ状態にする
+pub async fn execute_graphql_with_browser_id(
+    pool: PgPool,
+    user: &User,
+    browser_id: Option<BrowserId>,
+    query: &str,
+) -> async_graphql::Response {
     ensure_user(&pool, user).await;
     let schema = build_schema(pool);
-    schema.execute(authenticated_request(query, user)).await
+    schema
+        .execute(authenticated_request(query, user, browser_id))
+        .await
 }

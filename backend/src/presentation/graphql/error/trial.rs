@@ -7,6 +7,7 @@ use crate::use_case::trial::{
     add_parameter, add_step, complete_step, complete_trial, create_trial, get_trial,
     list_trials_by_project, remove_parameter, update_parameter, update_step, update_trial,
 };
+use crate::use_case::trial_review::{rate_trial, summarize_reviews};
 
 fn internal_error(e: &str) -> GraphQLError {
     log::error!("Infrastructure error: {}", e);
@@ -30,6 +31,12 @@ impl UserFacingError for trial_error::Error {
         match self {
             trial_error::Error::TrialAlreadyCompleted => {
                 validation_error("Trialは既に完了しています")
+            }
+            trial_error::Error::TrialNotCompleted => {
+                validation_error("完成していないTrialにはレビューできません")
+            }
+            trial_error::Error::RatingOutOfRange => {
+                validation_error("星は0から5の整数で指定してください")
             }
             trial_error::Error::StepNotFound => not_found("Step"),
             trial_error::Error::StepAlreadyCompleted => {
@@ -107,6 +114,37 @@ impl UserFacingError for complete_trial::Error {
 
 impl From<complete_trial::Error> for async_graphql::Error {
     fn from(e: complete_trial::Error) -> Self {
+        e.to_user_facing().extend()
+    }
+}
+
+impl UserFacingError for rate_trial::Error {
+    fn to_user_facing(&self) -> GraphQLError {
+        match self {
+            rate_trial::Error::NotFound => not_found("Trial"),
+            rate_trial::Error::Domain(e) => e.to_user_facing(),
+            rate_trial::Error::Conflict { entity, field } => conflict_error(entity, field),
+            rate_trial::Error::Infrastructure(e) => internal_error(e),
+        }
+    }
+}
+
+impl From<rate_trial::Error> for async_graphql::Error {
+    fn from(e: rate_trial::Error) -> Self {
+        e.to_user_facing().extend()
+    }
+}
+
+impl UserFacingError for summarize_reviews::Error {
+    fn to_user_facing(&self) -> GraphQLError {
+        match self {
+            summarize_reviews::Error::Infrastructure(e) => internal_error(e),
+        }
+    }
+}
+
+impl From<summarize_reviews::Error> for async_graphql::Error {
+    fn from(e: summarize_reviews::Error) -> Self {
         e.to_user_facing().extend()
     }
 }

@@ -8,10 +8,12 @@ use crate::domain::models::project::{Project, ProjectId};
 use crate::domain::models::step::{Step, StepId};
 use crate::domain::models::trial::{Trial, TrialId};
 use crate::domain::models::trial_change::TrialChange;
+use crate::domain::models::trial_review::{ReviewTally, TrialReview};
 use crate::domain::models::user::{User, UserId};
 use crate::ports::project_repository::ProjectRepository;
 use crate::ports::scope::trial_scope::TrialScope;
 use crate::ports::trial_repository::TrialRepository;
+use crate::ports::trial_review_repository::TrialReviewRepository;
 use crate::ports::user_repository::UserRepository;
 use crate::ports::{ProjectSort, ProjectSortColumn, RepositoryError, SortDirection, UnitOfWork};
 
@@ -441,6 +443,82 @@ impl TrialRepository for MockTrialRepository {
 }
 
 #[derive(Clone)]
+pub struct MockTrialReviewRepository {
+    reviews: Arc<Mutex<Vec<TrialReview>>>,
+    trials: Arc<Mutex<Vec<Trial>>>,
+    projects: Arc<Mutex<Vec<Project>>>,
+    save_failure: SaveFailure,
+    _tx_handle: Option<TxHandle>,
+}
+
+#[async_trait::async_trait]
+impl TrialReviewRepository for MockTrialReviewRepository {
+    /// `trial_reviews` の部分ユニークインデックス（同じ Trial・同じユーザーは 1 件）と外部キーに対応する
+    async fn save(&self, review: &TrialReview) -> Result<(), RepositoryError> {
+        if let Some(error) = save_failure(&self.save_failure) {
+            return Err(error);
+        }
+        if !self
+            .trials
+            .lock()
+            .await
+            .iter()
+            .any(|t| t.id() == review.trial_id())
+        {
+            return Err(not_found("trial", review.trial_id().0));
+        }
+
+        let mut reviews = self.reviews.lock().await;
+        let existing = review.user_id().and_then(|user_id| {
+            reviews
+                .iter()
+                .position(|r| r.trial_id() == review.trial_id() && r.user_id() == Some(user_id))
+        });
+        match existing {
+            Some(index) => {
+                let id = reviews[index].id().clone();
+                reviews[index] = TrialReview::from_raw(
+                    id,
+                    review.trial_id().clone(),
+                    review.user_id().cloned(),
+                    *review.browser_id(),
+                    review.rating(),
+                );
+            }
+            None => reviews.push(review.clone()),
+        }
+        Ok(())
+    }
+
+    async fn tally_by_trials(
+        &self,
+        trial_ids: &[TrialId],
+        owner_id: &UserId,
+    ) -> Result<std::collections::HashMap<TrialId, ReviewTally>, RepositoryError> {
+        let projects = self.projects.lock().await;
+        let trials = self.trials.lock().await;
+        let reviews = self.reviews.lock().await;
+        let mut tallies = std::collections::HashMap::new();
+        for review in reviews.iter() {
+            let owned = trials.iter().any(|t| {
+                t.id() == review.trial_id() && owned_by(&projects, t.project_id(), owner_id)
+            });
+            if !owned || !trial_ids.contains(review.trial_id()) {
+                continue;
+            }
+            let tally: &mut ReviewTally = tallies.entry(review.trial_id().clone()).or_default();
+            if review.user_id() == Some(owner_id) {
+                tally.my_rating = Some(review.rating());
+            } else {
+                tally.others_count += 1;
+                tally.others_rating_sum += i64::from(review.rating());
+            }
+        }
+        Ok(tallies)
+    }
+}
+
+#[derive(Clone)]
 pub struct MockUserRepository {
     users: Arc<Mutex<Vec<User>>>,
     save_failure: SaveFailure,
@@ -478,6 +556,7 @@ impl UserRepository for MockUserRepository {
 pub struct MockUnitOfWork {
     projects: Arc<Mutex<Vec<Project>>>,
     trials: Arc<Mutex<Vec<Trial>>>,
+    reviews: Arc<Mutex<Vec<TrialReview>>>,
     users: Arc<Mutex<Vec<User>>>,
     save_failure: SaveFailure,
     commit_count: usize,
@@ -491,6 +570,7 @@ impl Default for MockUnitOfWork {
         Self {
             projects: Arc::new(Mutex::new(Vec::new())),
             trials: Arc::new(Mutex::new(Vec::new())),
+            reviews: Arc::new(Mutex::new(Vec::new())),
             users: Arc::new(Mutex::new(Vec::new())),
             save_failure: Arc::new(StdMutex::new(None)),
             commit_count: 0,
@@ -541,6 +621,7 @@ impl MockUnitOfWork {
 impl UnitOfWork for MockUnitOfWork {
     type ProjectRepo = MockProjectRepository;
     type TrialRepo = MockTrialRepository;
+    type TrialReviewRepo = MockTrialReviewRepository;
     type UserRepo = MockUserRepository;
 
     fn project_repository(&mut self) -> Self::ProjectRepo {
@@ -558,6 +639,16 @@ impl UnitOfWork for MockUnitOfWork {
             self.save_failure.clone(),
             self.tx_handle.clone(),
         )
+    }
+
+    fn trial_review_repository(&mut self) -> Self::TrialReviewRepo {
+        MockTrialReviewRepository {
+            reviews: self.reviews.clone(),
+            trials: self.trials.clone(),
+            projects: self.projects.clone(),
+            save_failure: self.save_failure.clone(),
+            _tx_handle: self.tx_handle.clone(),
+        }
     }
 
     fn user_repository(&mut self) -> Self::UserRepo {
