@@ -195,3 +195,8 @@ jobs:
           while IFS= read -r file; do attach+=(--attach "$file"); done < attachments.txt
           gh pr-artifact publish "$PR_URL" --name screenshot-report --body-file report.md \
             --commit "$HEAD_SHA" "${attach[@]}"
+
+      # コンテナ内の root が作ったファイルは、actions/cache の保存（post step）が読めない。所有者を戻す
+      - name: Fix cache ownership
+        if: always()
+        run: sudo chown -R "$(id -u):$(id -g)" "$IT_CACHE_DIR"
