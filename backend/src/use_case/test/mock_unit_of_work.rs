@@ -8,7 +8,9 @@ use crate::domain::models::project::{Project, ProjectId};
 use crate::domain::models::step::{Step, StepId};
 use crate::domain::models::trial::{Trial, TrialId};
 use crate::domain::models::trial_change::TrialChange;
-use crate::domain::models::trial_review::{ReviewTally, Reviewer, ReviewerStanding, TrialReview};
+use crate::domain::models::trial_review::{
+    BrowserId, ReviewTally, Reviewer, ReviewerStanding, TrialReview,
+};
 use crate::domain::models::user::{User, UserId};
 use crate::ports::project_repository::ProjectRepository;
 use crate::ports::scope::trial_scope::TrialScope;
@@ -532,6 +534,44 @@ impl TrialReviewRepository for MockTrialReviewRepository {
         Ok(GuestSaveOutcome::Saved)
     }
 
+    async fn has_guest_reviews(&self, browser_id: &BrowserId) -> Result<bool, RepositoryError> {
+        let reviews = self.reviews.lock().await;
+        Ok(reviews
+            .iter()
+            .any(|r| r.browser_id() == browser_id && r.user_id().is_none()))
+    }
+
+    async fn claim_guest_reviews(
+        &self,
+        browser_id: &BrowserId,
+        user_id: &UserId,
+    ) -> Result<(), RepositoryError> {
+        if let Some(error) = save_failure(&self.save_failure) {
+            return Err(error);
+        }
+        let mut reviews = self.reviews.lock().await;
+        let owned: Vec<TrialId> = reviews
+            .iter()
+            .filter(|r| r.user_id() == Some(user_id))
+            .map(|r| r.trial_id().clone())
+            .collect();
+        reviews.retain(|r| {
+            !(r.browser_id() == browser_id && r.user_id().is_none() && owned.contains(r.trial_id()))
+        });
+        for review in reviews.iter_mut() {
+            if review.browser_id() == browser_id && review.user_id().is_none() {
+                *review = TrialReview::from_raw(
+                    review.id().clone(),
+                    review.trial_id().clone(),
+                    Some(user_id.clone()),
+                    *review.browser_id(),
+                    review.rating(),
+                );
+            }
+        }
+        Ok(())
+    }
+
     async fn standing(
         &self,
         trial_id: &TrialId,
@@ -660,6 +700,11 @@ impl MockUnitOfWork {
         let project_id = project.id().clone();
         self.projects.lock().await.push(project);
         project_id
+    }
+
+    pub async fn seed_guest_review(&mut self, browser_id: &BrowserId, rating: u8) {
+        let review = TrialReview::new(TrialId(uuid::Uuid::new_v4()), None, *browser_id, rating);
+        self.reviews.lock().await.push(review);
     }
 
     pub fn fail_save(&mut self) {

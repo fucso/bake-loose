@@ -1,3 +1,4 @@
+pub mod claim_guest_reviews;
 pub mod rate_trial;
 pub mod summarize_reviews;
 

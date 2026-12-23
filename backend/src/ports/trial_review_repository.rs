@@ -1,7 +1,9 @@
 use std::collections::HashMap;
 
 use crate::domain::models::trial::TrialId;
-use crate::domain::models::trial_review::{ReviewTally, Reviewer, ReviewerStanding, TrialReview};
+use crate::domain::models::trial_review::{
+    BrowserId, ReviewTally, Reviewer, ReviewerStanding, TrialReview,
+};
 use crate::domain::models::user::UserId;
 use crate::ports::error::RepositoryError;
 
@@ -28,4 +30,15 @@ pub trait TrialReviewRepository: Send + Sync {
         trial_id: &TrialId,
         reviewer: &Reviewer,
     ) -> Result<ReviewerStanding, RepositoryError>;
+
+    async fn has_guest_reviews(&self, browser_id: &BrowserId) -> Result<bool, RepositoryError>;
+
+    /// ブラウザの未ログインのレビューを、すべての Trial についてユーザーのものにする。
+    /// 同じ Trial にユーザーのレビューがあるときは、そちらを残して未ログインのレビューを消す。
+    /// ユーザーに紐づいたレビューは動かさない。
+    async fn claim_guest_reviews(
+        &self,
+        browser_id: &BrowserId,
+        user_id: &UserId,
+    ) -> Result<(), RepositoryError>;
 }
