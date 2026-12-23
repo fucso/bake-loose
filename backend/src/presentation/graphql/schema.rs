@@ -22,11 +22,14 @@ pub fn build_schema(pool: PgPool) -> AppSchema {
         MutationRoot::default(),
         EmptySubscription,
     )
-    .data(DataLoader::with_cache(
-        ReviewSummaryLoader::new(pool.clone()),
-        tokio::spawn,
-        NoCache,
-    ))
+    .data(
+        DataLoader::with_cache(
+            ReviewSummaryLoader::new(pool.clone()),
+            tokio::spawn,
+            NoCache,
+        )
+        .max_batch_size(usize::MAX),
+    )
     .data(pool)
     .finish()
 }
