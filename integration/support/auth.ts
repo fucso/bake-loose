@@ -14,10 +14,14 @@ const createEmulatorUser = async (): Promise<EmulatorUser> => {
   return res.json()
 }
 
+// シードと画面が同じユーザーのデータを扱うように、1 回の実行で 1 人のユーザーを使い回す
+let user: Promise<EmulatorUser> | undefined
+export const emulatorUser = () => (user ??= createEmulatorUser())
+
 // ログインの操作はシナリオの本筋ではないので、画面では行わない。
 // エミュレーターに作ったユーザーの資格情報を、Firebase SDK が永続化に使う IndexedDB に書き、次の読み込みで SDK に復元させる
 export const signIn = async (page: Page) => {
-  const user = await createEmulatorUser()
+  const user = await emulatorUser()
   await page.goto("/login")
   await page.evaluate(
     async ({ user, apiKey }) => {

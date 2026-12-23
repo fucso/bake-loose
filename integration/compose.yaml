@@ -66,6 +66,7 @@ services:
       DATABASE_URL: postgres://bakeloose:bakeloose@${IT_DB_HOST:-db}:${IT_DB_PORT:-5432}/bakeloose
       SERVER_PORT: "8080"
       FIREBASE_PROJECT_ID: demo-bake-loose
+      FIREBASE_AUTH_EMULATOR_HOST: ${IT_FIREBASE_HOST:-firebase-emulator}:9099
       RUST_LOG: info
       CARGO_TARGET_DIR: /app/target
       FAKETIME_TIMESTAMP_FILE: /faketime/clock
