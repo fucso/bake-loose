@@ -6,8 +6,10 @@ on:
   push:
     branches: [main]
 
+# PR artifact への画像の添付（gh pr-artifact publish --attach）には、両方の write が要る
 permissions:
-  contents: read
+  contents: write
+  pull-requests: write
 
 concurrency:
   group: integration-${{ github.ref }}
@@ -22,7 +24,10 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
         with:
+          # 既定の仮マージコミットだと、merge-base より後に main へ入った変更まで差分に出る
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
           fetch-depth: 0
+          persist-credentials: false
 
       - name: Install pnpm
         uses: pnpm/action-setup@v4
@@ -82,8 +87,8 @@ jobs:
         if: github.event_name == 'pull_request' && steps.base-cache.outputs.cache-hit == 'true'
         run: echo "base のショットは保存済み（merge-base ${{ steps.base.outputs.sha }}、環境 ${{ steps.env.outputs.key }}）のため、撮影を飛ばした"
 
-      # base の撮影に失敗しても、ワークフローは失敗にしない（失敗にするのは head のシナリオだけ）。
-      # 失敗した base はキャッシュに保存せず、比較も飛ばす
+      # base の撮影に失敗しても、ワークフローは失敗にしない。
+      # 失敗した base はキャッシュに保存せず、レポートには head のショットだけを載せる
       - name: Capture base screenshots
         id: base-capture
         if: github.event_name == 'pull_request' && steps.base-cache.outputs.cache-hit != 'true'
@@ -111,12 +116,11 @@ jobs:
             echo "merge-base に integration/compose.yaml が無いため、base のショットは空にする"
           fi
 
-      - name: Report base capture failure
+      - name: Discard failed base capture
         if: steps.base-capture.outcome == 'failure'
         run: |
           echo "::warning title=base のスクショを撮影できませんでした::merge-base ${{ steps.base.outputs.sha }} の撮影が失敗したため、差分の比較を飛ばしました"
-          echo "## スクショ差分" >> "$GITHUB_STEP_SUMMARY"
-          echo "merge-base の撮影に失敗したため、比較を飛ばした。" >> "$GITHUB_STEP_SUMMARY"
+          rm -rf "$RUNNER_TEMP/base-shots"
 
       - name: Prepare base screenshots from head
         if: github.event_name == 'push' && steps.base-cache.outputs.cache-hit != 'true'
@@ -132,18 +136,24 @@ jobs:
           key: shots-${{ steps.base.outputs.sha }}-${{ steps.env.outputs.key }}
 
       - name: Compare screenshots
-        id: compare
-        if: github.event_name == 'pull_request' && steps.base-capture.outcome != 'failure'
+        if: github.event_name == 'pull_request'
         working-directory: integration
         run: |
           node --experimental-strip-types scripts/compare.ts \
-            "$RUNNER_TEMP/base-shots" "$RUNNER_TEMP/head-shots" "$RUNNER_TEMP/report"
-          echo "has_diff=$(jq -r .hasDiff "$RUNNER_TEMP/report/result.json")" >> "$GITHUB_OUTPUT"
+            "$RUNNER_TEMP/base-shots" "$RUNNER_TEMP/head-shots" "$RUNNER_TEMP/report" \
+            "${{ steps.base.outputs.sha }}" "${{ github.event.pull_request.head.sha }}"
 
-      - name: Upload report
-        if: steps.compare.outputs.has_diff == 'true'
-        uses: actions/upload-artifact@v4
-        with:
-          name: screenshot-report
-          path: ${{ runner.temp }}/report
-          retention-days: 14
+      # fork からの PR では GITHUB_TOKEN が読み取り専用になり、投稿できない
+      - name: Publish PR artifact
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_URL: ${{ github.event.pull_request.html_url }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          gh extension install github/gh-pr-artifact --pin v0.5.1
+          cd "$RUNNER_TEMP/report"
+          attach=()
+          while IFS= read -r file; do attach+=(--attach "$file"); done < attachments.txt
+          gh pr-artifact publish "$PR_URL" --name screenshot-report --body-file report.md \
+            --commit "$HEAD_SHA" "${attach[@]}"
