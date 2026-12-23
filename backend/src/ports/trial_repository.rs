@@ -13,7 +13,6 @@ pub trait TrialRepository: Send + Sync {
         scope: TrialScope,
     ) -> Result<Option<Trial>, RepositoryError>;
 
-    /// 所有者を問わず、工程を含まない Trial を返す。共有リンク専用で、呼び出し側が公開してよい項目だけを使う。
     async fn find_for_sharing(&self, id: &TrialId) -> Result<Option<Trial>, RepositoryError>;
 
     async fn find_all_by_project(

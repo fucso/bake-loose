@@ -1,7 +1,3 @@
-//! 未ログインで呼べる操作の許可リスト。
-//! ここに無いルートの項目は、未ログインのリクエストでは GraphQL の実行に入る前に拒否する。
-//! 許可リストが正しいことは `backend/tests/public_operations.rs` が検査する。
-
 use std::collections::HashSet;
 
 use async_graphql::parser::types::{ExecutableDocument, Selection, SelectionSet};
@@ -9,7 +5,6 @@ use async_graphql::Name;
 
 pub const PUBLIC_ROOT_FIELDS: &[&str] = &["sharedTrial", "rateSharedTrial"];
 
-/// 文書に含まれるすべての操作のルートの項目が許可リストにあるか。
 /// イントロスペクションの項目（`__schema` など）は、スキーマの構造だけを返すので許可する。
 pub fn is_public_document(document: &ExecutableDocument) -> bool {
     document.operations.iter().all(|(_, operation)| {

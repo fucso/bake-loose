@@ -1,6 +1,3 @@
-//! 共有リンク（Trial の ID）から、未ログインの人も含めて完成した Trial を見る・レビューする操作を、
-//! HTTP の入口から確かめる。
-
 mod support;
 
 use std::collections::BTreeSet;
@@ -28,7 +25,6 @@ fn app(pool: PgPool) -> Router {
     create_app(pool, Arc::new(verifier))
 }
 
-/// `uid` が None なら未ログイン、`browser` が None ならブラウザの識別子なし
 async fn call(
     app: &Router,
     uid: Option<&str>,
@@ -112,7 +108,6 @@ async fn users_and_guests_each_review_once_and_the_owner_sees_the_summary(pool: 
     let (guest_1, guest_2, guest_3) = (Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4());
     let (reviewer_browser, owner_browser) = (Uuid::new_v4(), Uuid::new_v4());
 
-    // ログイン中の別のユーザー: 2 回目は上書き
     for rating in [4, 2] {
         let (_, body) = call(
             &app,
@@ -126,12 +121,10 @@ async fn users_and_guests_each_review_once_and_the_owner_sees_the_summary(pool: 
             json!({ "data": { "rateSharedTrial": { "myRating": rating, "canReview": true } } })
         );
     }
-    // 未ログインのブラウザ: 2 回目は上書き
     for rating in [3, 5] {
         call(&app, None, Some(guest_1), &rate(trial_id, rating)).await;
     }
     call(&app, None, Some(guest_2), &rate(trial_id, 1)).await;
-    // 同じブラウザからの同時の投稿
     let posts: Vec<_> = (0..10)
         .map(|_| {
             let app = app.clone();
@@ -143,7 +136,6 @@ async fn users_and_guests_each_review_once_and_the_owner_sees_the_summary(pool: 
         assert_eq!(status, StatusCode::OK);
         assert!(body["errors"].is_null(), "{body}");
     }
-    // 所有者が共有リンクから投稿すると、自分のレビューとして数える（2 回目は上書き）
     for rating in [1, 5] {
         call(
             &app,
@@ -237,7 +229,6 @@ async fn guest_sees_only_the_shared_fields(pool: PgPool) {
         BTreeSet::from(["id", "name", "completedAt", "myRating", "canReview"])
     );
 
-    // メモや他の人の評価は、型にないので選択できない
     for field in ["memo", "steps", "projectId", "otherReviewCount"] {
         let (_, body) = call(
             &app,

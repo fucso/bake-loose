@@ -1,5 +1,4 @@
 //! ユーザー A が B の ID を指定してすべての query・mutation を呼んでも、存在しない ID と同じ応答になり、B のデータが変わらないことを確かめる。
-//! query・mutation を足したら `ID_OPERATIONS`・`OWN_DATA_OPERATIONS`・`SHARED_LINK_OPERATIONS` のどれかに加える（`every_operation_is_covered` が検査する）。
 
 use std::collections::BTreeSet;
 
@@ -332,7 +331,6 @@ async fn every_operation_is_covered(pool: PgPool) {
     );
 }
 
-/// 共有リンク用の操作は、他のユーザーの完成した Trial を対象にできる
 #[sqlx::test(migrations = "./migrations")]
 async fn shared_link_operations_reach_other_users_completed_trials(pool: PgPool) {
     let victim = seed_victim(&pool).await;

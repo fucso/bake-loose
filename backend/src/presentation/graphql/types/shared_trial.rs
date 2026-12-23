@@ -3,7 +3,6 @@ use chrono::{DateTime, FixedOffset};
 
 use crate::use_case::shared_trial::SharedTrialView;
 
-/// 共有リンクから見える Trial。メモ・工程・パラメーター・他の人の評価・Project の情報は持たない。
 pub struct SharedTrial(pub SharedTrialView);
 
 #[Object]

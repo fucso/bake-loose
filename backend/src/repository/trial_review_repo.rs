@@ -25,10 +25,31 @@ impl PgTrialReviewRepository {
     }
 }
 
+impl PgTrialReviewRepository {
+    /// 同じ Trial・同じブラウザの保存をトランザクションの終わりまで直列化する。
+    /// READ COMMITTED では、文の実行中にコミットされた行は同じ文から見えない。
+    /// ロックを取った後の文は新しいスナップショットで始まるので、先に保存した側の行が見える。
+    async fn lock_trial_browser(
+        &self,
+        trial_id: uuid::Uuid,
+        browser_id: uuid::Uuid,
+    ) -> Result<(), RepositoryError> {
+        let query = sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))")
+            .bind(format!("trial_reviews:{trial_id}:{browser_id}"));
+        self.executor
+            .execute(query)
+            .await
+            .map(|_| ())
+            .map_err(|e| map_sqlx_error(e, ENTITY))
+    }
+}
+
 #[async_trait]
 impl TrialReviewRepository for PgTrialReviewRepository {
     async fn save(&self, review: &TrialReview) -> Result<(), RepositoryError> {
         // 未ログインの行は部分ユニークインデックスの対象外なので、user_id がある行だけが ON CONFLICT に当たる
+        self.lock_trial_browser(review.trial_id().0, review.browser_id().0)
+            .await?;
         let query = sqlx::query(
             r#"
             INSERT INTO trial_reviews (id, trial_id, user_id, browser_id, rating)
@@ -53,8 +74,8 @@ impl TrialReviewRepository for PgTrialReviewRepository {
     }
 
     async fn save_guest(&self, review: &TrialReview) -> Result<GuestSaveOutcome, RepositoryError> {
-        // 部分ユニークインデックス (trial_id, browser_id) WHERE user_id IS NULL が、同じブラウザの重複を防ぐ。
-        // NOT EXISTS を同じ文に含めるので、ログイン中のレビューの有無の確認と保存の間に隙間がない。
+        self.lock_trial_browser(review.trial_id().0, review.browser_id().0)
+            .await?;
         let query = sqlx::query(
             r#"
             INSERT INTO trial_reviews (id, trial_id, user_id, browser_id, rating)
@@ -123,7 +144,6 @@ impl TrialReviewRepository for PgTrialReviewRepository {
                     .fetch_one(query)
                     .await
                     .map_err(|e| map_sqlx_error(e, ENTITY))?;
-                // つけてある星は返さない（ログインしていないブラウザに、ログイン中の評価を見せない）
                 Ok(ReviewerStanding {
                     my_rating: if logged_in {
                         None
@@ -261,6 +281,44 @@ mod tests {
             handle.await.unwrap().unwrap();
         }
 
+        assert_eq!(count(&pool).await, 1);
+    }
+
+    /// ログイン中の保存がコミットされる前に始まった未ログインの保存は、コミットを待って拒否される
+    #[sqlx::test(migrations = "./migrations")]
+    async fn test_guest_save_waits_for_concurrent_logged_in_save(pool: PgPool) {
+        use std::sync::Arc;
+        use tokio::sync::Mutex;
+
+        let owner = test_owner();
+        let trial_id = insert_trial(&pool, &owner).await;
+        let browser = BrowserId(Uuid::new_v4());
+        let logged_in = TrialReview::new(trial_id.clone(), Some(owner.clone()), browser, 4);
+        let guest = TrialReview::new(trial_id.clone(), None, browser, 1);
+
+        let tx = Arc::new(Mutex::new(pool.begin().await.unwrap()));
+        PgTrialReviewRepository::new(PgExecutor::from_transaction(tx.clone()))
+            .save(&logged_in)
+            .await
+            .unwrap();
+
+        let guest_repo = repo(&pool);
+        let guest_save = tokio::spawn(async move { guest_repo.save_guest(&guest).await });
+        tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+        assert!(!guest_save.is_finished(), "ロックを待たずに保存が進んだ");
+
+        Arc::try_unwrap(tx)
+            .ok()
+            .unwrap()
+            .into_inner()
+            .commit()
+            .await
+            .unwrap();
+
+        assert_eq!(
+            guest_save.await.unwrap().unwrap(),
+            GuestSaveOutcome::BlockedByLoggedInReview
+        );
         assert_eq!(count(&pool).await, 1);
     }
 

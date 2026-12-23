@@ -9,10 +9,8 @@ use crate::repository::PgUnitOfWork;
 pub trait ContextExt {
     fn create_unit_of_work(&self) -> Result<PgUnitOfWork>;
 
-    /// ログイン必須の操作が使う。未ログインのリクエストでは UNAUTHENTICATED のエラーにする
     fn current_user(&self) -> Result<&User>;
 
-    /// 共有リンク用の操作が使う。ログイン中か未ログインかを区別し、ブラウザの識別子を必須にする
     fn reviewer(&self) -> Result<Reviewer>;
 
     fn browser_id(&self) -> Result<BrowserId>;

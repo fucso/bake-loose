@@ -69,7 +69,6 @@ struct AuthState {
 }
 
 async fn authenticate(State(auth): State<AuthState>, mut req: Request, next: Next) -> Response {
-    // トークンのないリクエストは未ログインとして通す。許される操作かどうかは graphql_handler と use_case が決める
     if !req.headers().contains_key(header::AUTHORIZATION) {
         req.extensions_mut().insert(Caller(None));
         return next.run(req).await;
@@ -98,7 +97,6 @@ async fn authenticate(State(auth): State<AuthState>, mut req: Request, next: Nex
     }
 }
 
-/// トークンの検証で決まった「誰か」。トークンがなければ `None`（未ログイン）
 #[derive(Clone)]
 struct Caller(Option<User>);
 
