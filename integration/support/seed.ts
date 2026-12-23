@@ -1,10 +1,10 @@
 import type { APIRequestContext } from "@playwright/test"
 
-import { emulatorUser } from "./auth.ts"
+import { signInWithGoogle, USERS } from "./auth.ts"
 import { GRAPHQL_URL } from "./env.ts"
 
 export const gql = async <T>(request: APIRequestContext, query: string, variables?: object): Promise<T> => {
-  const { idToken } = await emulatorUser()
+  const { idToken } = await signInWithGoogle(USERS.main)
   const res = await request.post(GRAPHQL_URL, {
     headers: { authorization: `Bearer ${idToken}` },
     data: { query, variables },
