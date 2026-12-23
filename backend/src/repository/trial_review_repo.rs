@@ -56,7 +56,6 @@ impl TrialReviewRepository for PgTrialReviewRepository {
             VALUES ($1, $2, $3, $4, $5)
             ON CONFLICT (trial_id, user_id) WHERE user_id IS NOT NULL
             DO UPDATE SET rating = EXCLUDED.rating,
-                          browser_id = EXCLUDED.browser_id,
                           updated_at = NOW()
             "#,
         )
@@ -282,6 +281,25 @@ mod tests {
         }
 
         assert_eq!(count(&pool).await, 1);
+    }
+
+    #[sqlx::test(migrations = "./migrations")]
+    async fn test_logged_in_overwrite_keeps_the_first_browser(pool: PgPool) {
+        let owner = test_owner();
+        let trial_id = insert_trial(&pool, &owner).await;
+        let first = BrowserId(Uuid::new_v4());
+        let repo = repo(&pool);
+
+        for browser in [first, BrowserId(Uuid::new_v4())] {
+            let review = TrialReview::new(trial_id.clone(), Some(owner.clone()), browser, 4);
+            repo.save(&review).await.unwrap();
+        }
+
+        let guest = TrialReview::new(trial_id.clone(), None, first, 1);
+        assert_eq!(
+            repo.save_guest(&guest).await.unwrap(),
+            GuestSaveOutcome::BlockedByLoggedInReview
+        );
     }
 
     /// ログイン中の保存がコミットされる前に始まった未ログインの保存は、コミットを待って拒否される
