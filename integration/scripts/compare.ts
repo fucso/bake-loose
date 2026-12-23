@@ -2,6 +2,7 @@
 // 使い方: node --experimental-strip-types scripts/compare.ts <base-dir> <head-dir> <out-dir> <base-sha> <head-sha>
 // base-dir が無いときは base を撮影できなかったものとして扱い、比較せずに head のショットだけを載せる。
 // 見た目の差分では失敗しない。head のショットが無いなど、レポートを作れないときだけ非ゼロで終了する。
+import { execFileSync } from "node:child_process"
 import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs"
 import { dirname, join } from "node:path"
 import pixelmatch from "pixelmatch"
@@ -9,10 +10,12 @@ import { PNG } from "pngjs"
 
 type Status = "changed" | "added" | "removed" | "unchanged" | "uncompared"
 type Shot = { name: string; status: Status; note: string; image: Buffer }
+type Scenario = { id: string; title: string; names: string[] }
 
 // gh pr-artifact が 1 回の publish で受け付ける --attach の上限
 const MAX_ATTACHMENTS = 50
 const GAP = 16
+const GIF_SECONDS_PER_SHOT = 1.5
 
 const listShots = (dir: string): string[] =>
   readdirSync(dir, { recursive: true, withFileTypes: true })
@@ -76,6 +79,26 @@ const collectShots = (baseDir: string, headDir: string): Shot[] => {
   ]
 }
 
+// shots.jsonl は support/shot.ts が撮影順に書き出す
+const readScenarios = (headDir: string): Scenario[] => {
+  const scenarios = new Map<string, Scenario>()
+  for (const line of readFileSync(join(headDir, "shots.jsonl"), "utf8").trim().split("\n")) {
+    const { scenario: id, title, name } = JSON.parse(line) as { scenario: string; title: string; name: string }
+    const scenario = scenarios.get(id) ?? { id, title, names: [] }
+    scenario.names.push(name)
+    scenarios.set(id, scenario)
+  }
+  return [...scenarios.values()]
+}
+
+const writeGif = (headDir: string, names: string[], file: string) => {
+  mkdirSync(dirname(file), { recursive: true })
+  const input = Buffer.concat(names.map((name) => readFileSync(join(headDir, `${name}.png`))))
+  const args = ["-loglevel", "error", "-y", "-f", "image2pipe", "-framerate", String(1 / GIF_SECONDS_PER_SHOT), "-c:v", "png", "-i", "-"]
+  const filter = "split[a][b];[a]palettegen[p];[b][p]paletteuse"
+  execFileSync("ffmpeg", [...args, "-vf", filter, file], { input, stdio: ["pipe", "inherit", "inherit"] })
+}
+
 const main = () => {
   const [baseDir, headDir, outDir, baseSha, headSha] = process.argv.slice(2)
   if (!baseDir || !headDir || !outDir || !baseSha || !headSha) {
@@ -94,8 +117,14 @@ const main = () => {
   const added = of("added")
   const removed = of("removed")
 
-  // 上限を超えるときは、差分のあるショットの画像を優先して残す
-  const attached = [...changed, ...added, ...removed, ...of("unchanged"), ...of("uncompared")].slice(0, MAX_ATTACHMENTS)
+  const scenarios = readScenarios(headDir)
+  const gifPath = (s: Scenario) => `gifs/${s.id}.gif`
+
+  // 上限を超えるときは、GIF と差分のあるショットの画像を優先して残す
+  const attached = [...changed, ...added, ...removed, ...of("unchanged"), ...of("uncompared")].slice(
+    0,
+    MAX_ATTACHMENTS - scenarios.length,
+  )
   const imagePath = (s: Shot) => `images/${s.name}.png`
 
   const renderShot = (s: Shot) => {
@@ -131,6 +160,8 @@ const main = () => {
     ...section("追加", added),
     ...section("削除", removed),
     ...(compared && !hasDiff ? ["差分のあるスクショは無い。"] : []),
+    `### シナリオごとの流れ（${scenarios.length}）`,
+    ...scenarios.map((s) => `#### ${s.title}（${s.names.length} 枚）\n\n![${s.id}](${gifPath(s)})`),
     `<details>\n<summary>すべてのスクショ（${all.length}）</summary>`,
     ...all.map(renderShot),
     "</details>",
@@ -143,8 +174,9 @@ const main = () => {
     mkdirSync(dirname(file), { recursive: true })
     writeFileSync(file, s.image)
   }
+  for (const s of scenarios) writeGif(headDir, s.names, join(outDir, gifPath(s)))
   writeFileSync(join(outDir, "report.md"), `${report.join("\n\n")}\n`)
-  writeFileSync(join(outDir, "attachments.txt"), attached.map((s) => `${imagePath(s)}\n`).join(""))
+  writeFileSync(join(outDir, "attachments.txt"), [...scenarios.map(gifPath), ...attached.map(imagePath)].map((path) => `${path}\n`).join(""))
 
   const summary = `${overview.join("\n\n")}\n\n画像は PR の Artifacts タブの \`screenshot-report\` にある。\n`
   console.log(summary)

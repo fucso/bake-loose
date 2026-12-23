@@ -135,6 +135,11 @@ jobs:
           path: ${{ runner.temp }}/base-shots
           key: shots-${{ steps.base.outputs.sha }}-${{ steps.env.outputs.key }}
 
+      # シナリオごとの GIF の作成に使う
+      - name: Install ffmpeg
+        if: github.event_name == 'pull_request'
+        run: command -v ffmpeg || { sudo apt-get update -q && sudo apt-get install -yq --no-install-recommends ffmpeg; }
+
       - name: Compare screenshots
         if: github.event_name == 'pull_request'
         working-directory: integration

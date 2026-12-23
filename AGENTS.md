@@ -91,7 +91,7 @@ AGENTS.md・`.claude/rules/`・README に書いてよい内容は次のものだ
 - `.github/workflows/integration.yml` が、PR（opened / synchronize）ごとに merge-base と head のスクショを同じジョブで撮り、`integration/scripts/compare.ts` でショット名ごとに「変化なし / 変化あり / 追加 / 削除」に分ける。ピクセル差分ゼロを一致とする。
 - 見た目の差分ではチェックは失敗しない。失敗するのは、シナリオが通らないときと、レポートの作成・投稿ができないとき。
 - base のショットは Actions のキャッシュに保存する。キー: merge-base の SHA ＋ 撮影環境（runner image、Playwright の版、`integration/compose.yaml`・`run.sh`・`test.sh`・設定・ワークフローのハッシュ）。キーが同じなら撮影を飛ばす（ログに「撮影を飛ばした」と出る）。main への push でも撮影し、その SHA を base 用に保存する。
-- 見方: PR の Artifacts タブの `screenshot-report`。差分の有無にかかわらず push ごとに更新する（fork からの PR を除く）。比較コミット、作成日時、差分のあったスクショ（変化ありは before / after / diff を横に並べた 1 枚）、折りたたみの全スクショが載る。base の撮影に失敗したときは、比較せずに head の全スクショだけを載せる。
+- 見方: PR の Artifacts タブの `screenshot-report`。差分の有無にかかわらず push ごとに更新する（fork からの PR を除く）。比較コミット、作成日時、差分のあったスクショ（変化ありは before / after / diff を横に並べた 1 枚）、シナリオごとに head のショットを撮影順につないだ GIF、折りたたみの全スクショが載る。base の撮影に失敗したときは、比較せずに head の GIF と全スクショだけを載せる。
   - PR artifacts は GitHub の公開プレビュー機能。タブを見るには、各自が Feature Preview で「Pull Request Artifacts」を有効にする。
   - 添付は 50 件まで（`gh pr-artifact` の上限）。超えた分は変化なしのショットから画像を省く。
 - エージェントが差分を確認する手順: `gh api repos/{owner}/{repo}/pulls/<PR 番号>/artifacts` で `screenshot-report` の本文を取得し、`commit_oid` が PR の head と一致することを確かめてから、変化ありの画像を見て意図した変化かを判断する。
