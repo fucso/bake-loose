@@ -1,20 +1,20 @@
-# CI 用の上書き。run.sh が IT_CACHE_DIR を受け取ったときに重ねる。
+# CI 用の上書き。ワークフローが IT_CACHE_DIR と IT_CACHE_SCOPE を渡して重ねる。
 # 依存のキャッシュ（cargo・pnpm）を actions/cache で保存できるよう、名前付きボリュームをホストのディレクトリに差し替える。
 # イメージのレイヤーは、buildx の GitHub Actions キャッシュ（type=gha）に載せる。
-x-gha-cache: &gha-cache
-  cache_from: ["type=gha,scope=integration-${IT_CACHE_SCOPE}"]
-  cache_to: ["type=gha,mode=max,scope=integration-${IT_CACHE_SCOPE}"]
-
+# 同じ scope に複数のイメージを書くと、後から書いたもので上書きされるため、サービスごとに scope を分ける。
 services:
   backend:
     build:
-      <<: *gha-cache
+      cache_from: ["type=gha,scope=integration-${IT_CACHE_SCOPE}-backend"]
+      cache_to: ["type=gha,mode=max,scope=integration-${IT_CACHE_SCOPE}-backend"]
   frontend:
     build:
-      <<: *gha-cache
+      cache_from: ["type=gha,scope=integration-${IT_CACHE_SCOPE}-frontend"]
+      cache_to: ["type=gha,mode=max,scope=integration-${IT_CACHE_SCOPE}-frontend"]
   runner:
     build:
-      <<: *gha-cache
+      cache_from: ["type=gha,scope=integration-${IT_CACHE_SCOPE}-runner"]
+      cache_to: ["type=gha,mode=max,scope=integration-${IT_CACHE_SCOPE}-runner"]
 
 volumes:
   cargo_cache:
