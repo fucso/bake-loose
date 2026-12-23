@@ -32,4 +32,11 @@ describe('getBrowserId', () => {
 
     expect(getBrowserId()).toBe(getBrowserId())
   })
+
+  it('crypto.randomUUID が使えない環境でも UUID を作る', () => {
+    vi.stubGlobal('crypto', { getRandomValues: (a: Uint8Array) => crypto.getRandomValues(a) })
+
+    expect(getBrowserId()).toMatch(UUID)
+    vi.unstubAllGlobals()
+  })
 })

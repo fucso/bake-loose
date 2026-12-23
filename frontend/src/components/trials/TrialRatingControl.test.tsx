@@ -83,4 +83,16 @@ describe('TrialRatingControl', () => {
     expect(screen.getByRole('radio', { name: '星4' })).not.toBeChecked()
     expect(onRated).not.toHaveBeenCalled()
   })
+
+  it('送信中に別の星を押しても、先の送信を優先し、見た目は送信中の星のまま', async () => {
+    const { client, operations } = createRecordingClient({ RateTrial: rated(4) })
+    setup(client, 1)
+
+    fireEvent.click(screen.getByRole('radio', { name: '星4' }))
+    fireEvent.click(screen.getByRole('radio', { name: '星5' }))
+
+    expect(screen.getByRole('radio', { name: '星4' })).toBeChecked()
+    expect(screen.getByRole('radio', { name: '星4' })).toHaveAttribute('aria-disabled', 'true')
+    await waitFor(() => expect(operations).toHaveLength(1))
+  })
 })

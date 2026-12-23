@@ -87,6 +87,7 @@ const TrialRatingControl = ({ trialId, rating, onRated }: TrialRatingControlProp
               role="radio"
               aria-checked={selected}
               aria-label={`星${value}`}
+              aria-disabled={pendingRating !== null}
               tabIndex={tabbable ? 0 : -1}
               onClick={() => handleSelect(value)}
               onKeyDown={(event) => {
@@ -100,7 +101,10 @@ const TrialRatingControl = ({ trialId, rating, onRated }: TrialRatingControlProp
                   return
                 }
                 event.preventDefault()
-                const nextValue = (value + step + RATINGS.length) % RATINGS.length
+                if (pendingRating !== null) {
+                  return
+                }
+                const nextValue = ((shown ?? value) + step + RATINGS.length) % RATINGS.length
                 const group = event.currentTarget.parentElement
                 group?.querySelectorAll<HTMLButtonElement>('[role="radio"]')[nextValue]?.focus()
                 handleSelect(nextValue)
