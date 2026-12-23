@@ -1,0 +1,28 @@
+# CI 用の上書き。run.sh が IT_CACHE_DIR を受け取ったときに重ねる。
+# 依存のキャッシュ（cargo・pnpm）を actions/cache で保存できるよう、名前付きボリュームをホストのディレクトリに差し替える。
+# イメージのレイヤーは、buildx の GitHub Actions キャッシュ（type=gha）に載せる。
+x-gha-cache: &gha-cache
+  cache_from: ["type=gha,scope=integration-${IT_CACHE_SCOPE}"]
+  cache_to: ["type=gha,mode=max,scope=integration-${IT_CACHE_SCOPE}"]
+
+services:
+  backend:
+    build:
+      <<: *gha-cache
+  frontend:
+    build:
+      <<: *gha-cache
+  runner:
+    build:
+      <<: *gha-cache
+
+volumes:
+  cargo_cache:
+    driver: local
+    driver_opts: { type: none, o: bind, device: "${IT_CACHE_DIR}/cargo" }
+  target_cache:
+    driver: local
+    driver_opts: { type: none, o: bind, device: "${IT_CACHE_DIR}/target" }
+  pnpm_store:
+    driver: local
+    driver_opts: { type: none, o: bind, device: "${IT_CACHE_DIR}/pnpm" }
