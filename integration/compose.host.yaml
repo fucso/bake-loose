@@ -2,6 +2,8 @@
 services:
   db:
     network_mode: host
+  firebase-emulator:
+    network_mode: host
   backend:
     network_mode: host
   frontend:
