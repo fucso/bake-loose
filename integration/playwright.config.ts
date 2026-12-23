@@ -24,5 +24,14 @@ export default defineConfig({
     // dev サーバーの PWA 用 Service Worker がキャッシュ経由で描画を変えないようにする
     serviceWorkers: "block",
     trace: "off",
+    launchOptions: {
+      // 角丸の端のアンチエイリアスが回ごとに 1〜2 階調ずれるのを防ぐ。ラスタライズを単一スレッドに固定する
+      args: [
+        "--disable-partial-raster",
+        "--num-raster-threads=1",
+        "--disable-lcd-text",
+        "--force-color-profile=srgb",
+      ],
+    },
   },
 })
