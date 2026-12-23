@@ -4,7 +4,7 @@
 source "$(dirname "$0")/lib.sh"
 init_state "${1:-}"
 
-for name in backend frontend; do
+for name in backend frontend auth-emulator; do
   pidfile="$STATE/$name.pid"
   [[ -f "$pidfile" ]] || continue
   kill -- "-$(cat "$pidfile")" 2>/dev/null || true
