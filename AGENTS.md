@@ -86,3 +86,14 @@ AGENTS.md・`.claude/rules/`・README に書いてよい内容は次のものだ
 - backend の時刻は固定されている。各シナリオは冒頭で `setServerTime(...)` を呼んで初期時刻を決め、時間経過を扱うときは同じ関数で明示的に進める。
 - 固定されるのは backend のプロセスの時刻だけ。DB の `created_at` などの既定値（`NOW()`）は固定されないので、撮る画面に出さない。
 - `@playwright/test`（`integration/package.json`）と `integration/Dockerfile` の Playwright イメージは同じ版に固定している。上げるときは両方を合わせる。
+
+### スクショ差分レポート
+
+- `.github/workflows/integration.yml` が、PR（opened / synchronize）ごとに merge-base と head のスクショを同じジョブで撮り、`integration/scripts/compare.ts` でショット名ごとに「変化なし / 変化あり / 追加 / 削除」に分ける。ピクセル差分ゼロを一致とする。
+- 見た目の差分ではチェックは失敗しない。失敗するのは、シナリオが通らないときと、レポートの作成・投稿ができないとき。
+- base のショットは Actions のキャッシュに保存する。キー: merge-base の SHA ＋ 撮影環境（runner image、Playwright の版、`integration/compose.yaml`・`run.sh`・`test.sh`・設定・ワークフローのハッシュ）。キーが同じなら撮影を飛ばす（ログに「撮影を飛ばした」と出る）。main への push でも撮影し、その SHA を base 用に保存する。
+- 見方: PR の Artifacts タブの `screenshot-report`。差分の有無にかかわらず push ごとに更新する（fork からの PR を除く）。比較コミット、作成日時、差分のあったスクショ（変化ありは before / after / diff を横に並べた 1 枚）、折りたたみの中に、シナリオごとに head の全ショットを撮影順につないだ GIF が載る。base の撮影に失敗したときは、比較せずに head の GIF だけを載せる。
+  - PR artifacts は GitHub の公開プレビュー機能。タブを見るには、各自が Feature Preview で「Pull Request Artifacts」を有効にする。
+  - 添付は 50 件まで（`gh pr-artifact` の上限）。GIF を優先し、超えた分の差分は名前だけを載せる。
+- エージェントが差分を確認する手順: `gh api repos/{owner}/{repo}/pulls/<PR 番号>/artifacts` で `screenshot-report` の本文を取得し、`commit_oid` が PR の head と一致することを確かめてから、変化ありの画像を見て意図した変化かを判断する。
+- base の撮影には、merge-base の `integration/` 一式（シナリオと `compose.yaml`）を使う。merge-base に `integration/compose.yaml` が無いときは、base を空として扱い、すべて「追加」になる。
