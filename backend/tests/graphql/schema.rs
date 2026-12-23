@@ -9,18 +9,18 @@ pub const USER_A_ID: Uuid = Uuid::from_u128(0xaaaaaaaa_aaaa_aaaa_aaaa_aaaaaaaaaa
 pub const USER_B_ID: Uuid = Uuid::from_u128(0xbbbbbbbb_bbbb_bbbb_bbbb_bbbbbbbbbbbb);
 
 pub fn user_a() -> User {
-    User::from_raw(UserId(USER_A_ID), "firebase-uid-a".to_string())
+    User::from_raw(UserId(USER_A_ID))
 }
 
 pub fn user_b() -> User {
-    User::from_raw(UserId(USER_B_ID), "firebase-uid-b".to_string())
+    User::from_raw(UserId(USER_B_ID))
 }
 
 /// 認証ミドルウェアが初回リクエストで作るのと同じ状態にする
 async fn ensure_user(pool: &PgPool, user: &User) {
     sqlx::query("INSERT INTO users (id, firebase_uid) VALUES ($1, $2) ON CONFLICT DO NOTHING")
         .bind(user.id().0)
-        .bind(user.firebase_uid())
+        .bind(format!("firebase-uid-{}", user.id().0))
         .execute(pool)
         .await
         .expect("Failed to ensure test user");
