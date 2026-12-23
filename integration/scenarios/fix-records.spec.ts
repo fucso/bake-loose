@@ -1,11 +1,15 @@
 import { expect, test } from "@playwright/test"
 
 import { setServerTime } from "../support/clock.ts"
+import { signIn } from "../support/auth.ts"
 import { resetDb } from "../support/db.ts"
 import { createProject, seedTrial } from "../support/seed.ts"
 import { shot } from "../support/shot.ts"
 
-test.beforeEach(() => resetDb())
+test.beforeEach(async ({ page }) => {
+  resetDb()
+  await signIn(page)
+})
 
 test("記録を直す: 記録中の試行の内容を書き換える", async ({ page, request }) => {
   setServerTime("2026-12-10T09:00:00+09:00")

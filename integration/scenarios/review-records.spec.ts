@@ -1,11 +1,15 @@
 import { expect, test } from "@playwright/test"
 
 import { setServerTime } from "../support/clock.ts"
+import { signIn } from "../support/auth.ts"
 import { resetDb } from "../support/db.ts"
 import { createProject, createTrial, seedTrial } from "../support/seed.ts"
 import { shot } from "../support/shot.ts"
 
-test.beforeEach(() => resetDb())
+test.beforeEach(async ({ page }) => {
+  resetDb()
+  await signIn(page)
+})
 
 test("記録を見返す: 過去の試行と記録中の試行を行き来する", async ({ page, request }) => {
   setServerTime("2026-12-10T09:00:00+09:00")

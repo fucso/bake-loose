@@ -1,10 +1,14 @@
 import { expect, test } from "@playwright/test"
 
 import { setServerTime } from "../support/clock.ts"
+import { signIn } from "../support/auth.ts"
 import { resetDb } from "../support/db.ts"
 import { shot } from "../support/shot.ts"
 
-test.beforeEach(() => resetDb())
+test.beforeEach(async ({ page }) => {
+  resetDb()
+  await signIn(page)
+})
 
 test("はじめての記録: プロジェクトを作り、試行を最初から最後まで記録する", async ({ page }) => {
   const dialog = page.getByRole("dialog")

@@ -82,6 +82,7 @@ AGENTS.md・`.claude/rules/`・README に書いてよい内容は次のものだ
 - Claude Code on the web で動かすときの環境設定は [integration/README.md](./integration/README.md) を見る。
 - 出力は `integration/screenshots/<画面>/<状態>.png`。
 - `shot(page, "<画面>/<状態>")` の名前は base と head のスクショを突き合わせる鍵。変えると別のショットとして扱われる。
+- ログインは各シナリオの `beforeEach` で `support/auth.ts` の `signIn(page)` を呼ぶ。compose の Firebase Auth エミュレーターにユーザーを作り、その資格情報を SDK の永続化先（IndexedDB）に書いて復元させる。ポップアップは使わない。
 - backend の時刻は固定されている。各シナリオは冒頭で `setServerTime(...)` を呼んで初期時刻を決め、時間経過を扱うときは同じ関数で明示的に進める。
 - 固定されるのは backend のプロセスの時刻だけ。DB の `created_at` などの既定値（`NOW()`）は固定されないので、撮る画面に出さない。
 - `@playwright/test`（`integration/package.json`）と `integration/Dockerfile` の Playwright イメージは同じ版に固定している。上げるときは両方を合わせる。
