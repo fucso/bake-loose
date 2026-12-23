@@ -34,8 +34,7 @@ const createFetchWithTimeout =
     })
   }
 
-// ログイン状態に関わらず、すべてのリクエストにブラウザの識別子を付ける
-const createFetchWithAuth =
+const createFetchWithIdentity =
   (getIdToken: GetIdToken): typeof fetch =>
   async (input, init) => {
     const token = await getIdToken()
@@ -49,7 +48,7 @@ const createGraphqlClient = (getIdToken: GetIdToken) =>
   createClient({
     url: import.meta.env.VITE_GRAPHQL_ENDPOINT || 'http://localhost:8080/graphql',
     exchanges: [cacheExchange, fetchExchange],
-    fetch: createFetchWithTimeout(GRAPHQL_TIMEOUT_MS, createFetchWithAuth(getIdToken)),
+    fetch: createFetchWithTimeout(GRAPHQL_TIMEOUT_MS, createFetchWithIdentity(getIdToken)),
     preferGetMethod: false,
   })
 

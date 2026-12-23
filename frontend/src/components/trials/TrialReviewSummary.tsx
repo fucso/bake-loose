@@ -7,7 +7,6 @@ type TrialReviewSummaryProps = {
   className?: string
 }
 
-/** 完成した Trial のレビュー集計。未レビューと星0は文言で区別する */
 const TrialReviewSummary = ({ review, className }: TrialReviewSummaryProps) => {
   const average = formatAverageRating(review.weightedAverageRating)
   const mine = review.myRating === null ? "自分 未レビュー" : `自分 ★${review.myRating}`

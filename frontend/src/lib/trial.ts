@@ -65,7 +65,6 @@ type Trial = {
   steps: Step[]
 } & Partial<TrialReview>
 
-/** 完成した Trial のレビューの集計。未レビューの null は星0と区別する */
 type TrialReview = {
   myRating: number | null
   otherReviewCount: number

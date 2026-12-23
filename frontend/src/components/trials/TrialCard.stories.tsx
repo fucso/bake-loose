@@ -80,21 +80,18 @@ export const CompletedMyRatingZero: Story = {
   },
 }
 
-/** 他の人のレビューだけがあり、自分は未レビュー */
 export const CompletedOthersOnly: Story = {
   args: {
     trial: { ...completedTrial, myRating: null, otherReviewCount: 2, weightedAverageRating: 4 },
   },
 }
 
-/** レビューが1件もない */
 export const CompletedNoReviews: Story = {
   args: {
     trial: { ...completedTrial, myRating: null, otherReviewCount: 0, weightedAverageRating: null },
   },
 }
 
-/** 完成していない Trial には、レビューがあっても表示しない */
 export const InProgressHidesReview: Story = {
   args: {
     trial: {

@@ -29,15 +29,11 @@ const RATINGS = [0, 1, 2, 3, 4, 5]
 
 type TrialRatingControlProps = {
   trialId: string
-  /** 自分の星。未レビューは null（星0とは別） */
   rating: number | null
-  /** 送信に成功したときに、サーバーが返した最新の集計を渡す */
   onRated?: (review: TrialReview) => void
 }
 
-/** 完成した Trial に星 0〜5 をつける。ラジオグループなのでキーボード（矢印キー）でも操作できる */
 const TrialRatingControl = ({ trialId, rating, onRated }: TrialRatingControlProps) => {
-  // 送信中だけ選んだ星を見せ、失敗したら送信前の表示（rating）に戻す
   const [pendingRating, setPendingRating] = useState<number | null>(null)
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
   const inFlightRef = useRef(false)

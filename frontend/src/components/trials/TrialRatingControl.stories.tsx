@@ -23,10 +23,8 @@ export default meta
 
 type Story = StoryObj<typeof meta>
 
-/** 未レビュー。どの星も選択されていない */
 export const Unrated: Story = {}
 
 export const Rated: Story = { args: { rating: 4 } }
 
-/** 星0も選べる */
 export const RatedZero: Story = { args: { rating: 0 } }
