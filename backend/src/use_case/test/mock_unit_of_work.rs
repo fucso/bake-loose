@@ -363,6 +363,10 @@ pub fn test_owner() -> UserId {
     UserId(uuid::Uuid::from_u128(1))
 }
 
+pub fn test_user() -> User {
+    User::from_raw(test_owner(), "test-firebase-uid".to_string())
+}
+
 fn owned_by(projects: &[Project], project_id: &ProjectId, owner_id: &UserId) -> bool {
     projects
         .iter()
