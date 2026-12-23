@@ -27,6 +27,41 @@ impl Default for TrialReviewId {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct BrowserId(pub Uuid);
 
+/// 共有リンクからレビューする人。ログイン中でも、重複防止と後の紐づけのためにブラウザの識別子を持つ。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Reviewer {
+    LoggedIn {
+        user_id: UserId,
+        browser_id: BrowserId,
+    },
+    Guest {
+        browser_id: BrowserId,
+    },
+}
+
+impl Reviewer {
+    pub fn user_id(&self) -> Option<&UserId> {
+        match self {
+            Reviewer::LoggedIn { user_id, .. } => Some(user_id),
+            Reviewer::Guest { .. } => None,
+        }
+    }
+
+    pub fn browser_id(&self) -> BrowserId {
+        match self {
+            Reviewer::LoggedIn { browser_id, .. } | Reviewer::Guest { browser_id } => *browser_id,
+        }
+    }
+}
+
+/// ある Trial に対するレビューする人自身の状況
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct ReviewerStanding {
+    pub my_rating: Option<u8>,
+    /// 同じブラウザからログイン中につけたレビューがあり、未ログインでは変更できない
+    pub requires_login: bool,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TrialReview {
     id: TrialReviewId,

@@ -1,4 +1,5 @@
 pub mod project;
+pub mod shared_trial;
 pub mod trial;
 pub mod trial_review;
 pub mod user;

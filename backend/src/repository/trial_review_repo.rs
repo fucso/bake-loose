@@ -3,10 +3,10 @@ use std::collections::HashMap;
 use async_trait::async_trait;
 
 use crate::domain::models::trial::TrialId;
-use crate::domain::models::trial_review::{ReviewTally, TrialReview};
+use crate::domain::models::trial_review::{ReviewTally, Reviewer, ReviewerStanding, TrialReview};
 use crate::domain::models::user::UserId;
 use crate::ports::error::RepositoryError;
-use crate::ports::trial_review_repository::TrialReviewRepository;
+use crate::ports::trial_review_repository::{GuestSaveOutcome, TrialReviewRepository};
 
 use super::error::map_sqlx_error;
 use super::executor::PgExecutor;
@@ -50,6 +50,90 @@ impl TrialReviewRepository for PgTrialReviewRepository {
             .await
             .map(|_| ())
             .map_err(|e| map_sqlx_error(e, ENTITY))
+    }
+
+    async fn save_guest(&self, review: &TrialReview) -> Result<GuestSaveOutcome, RepositoryError> {
+        // 部分ユニークインデックス (trial_id, browser_id) WHERE user_id IS NULL が、同じブラウザの重複を防ぐ。
+        // NOT EXISTS を同じ文に含めるので、ログイン中のレビューの有無の確認と保存の間に隙間がない。
+        let query = sqlx::query(
+            r#"
+            INSERT INTO trial_reviews (id, trial_id, user_id, browser_id, rating)
+            SELECT $1, $2, NULL, $3, $4
+            WHERE NOT EXISTS (
+                SELECT 1 FROM trial_reviews
+                WHERE trial_id = $2 AND browser_id = $3 AND user_id IS NOT NULL
+            )
+            ON CONFLICT (trial_id, browser_id) WHERE user_id IS NULL
+            DO UPDATE SET rating = EXCLUDED.rating, updated_at = NOW()
+            "#,
+        )
+        .bind(review.id().0)
+        .bind(review.trial_id().0)
+        .bind(review.browser_id().0)
+        .bind(i16::from(review.rating()));
+
+        let result = self
+            .executor
+            .execute(query)
+            .await
+            .map_err(|e| map_sqlx_error(e, ENTITY))?;
+
+        Ok(if result.rows_affected() == 0 {
+            GuestSaveOutcome::BlockedByLoggedInReview
+        } else {
+            GuestSaveOutcome::Saved
+        })
+    }
+
+    async fn standing(
+        &self,
+        trial_id: &TrialId,
+        reviewer: &Reviewer,
+    ) -> Result<ReviewerStanding, RepositoryError> {
+        match reviewer {
+            Reviewer::LoggedIn { user_id, .. } => {
+                let query = sqlx::query_as::<_, (i16,)>(
+                    "SELECT rating FROM trial_reviews WHERE trial_id = $1 AND user_id = $2",
+                )
+                .bind(trial_id.0)
+                .bind(user_id.0);
+                let row = self
+                    .executor
+                    .fetch_optional(query)
+                    .await
+                    .map_err(|e| map_sqlx_error(e, ENTITY))?;
+                Ok(ReviewerStanding {
+                    my_rating: row.map(|(rating,)| rating as u8),
+                    requires_login: false,
+                })
+            }
+            Reviewer::Guest { browser_id } => {
+                let query = sqlx::query_as::<_, (bool, Option<i16>)>(
+                    r#"
+                    SELECT COALESCE(BOOL_OR(user_id IS NOT NULL), FALSE),
+                           MAX(rating) FILTER (WHERE user_id IS NULL)
+                    FROM trial_reviews
+                    WHERE trial_id = $1 AND browser_id = $2
+                    "#,
+                )
+                .bind(trial_id.0)
+                .bind(browser_id.0);
+                let (logged_in, guest_rating) = self
+                    .executor
+                    .fetch_one(query)
+                    .await
+                    .map_err(|e| map_sqlx_error(e, ENTITY))?;
+                // つけてある星は返さない（ログインしていないブラウザに、ログイン中の評価を見せない）
+                Ok(ReviewerStanding {
+                    my_rating: if logged_in {
+                        None
+                    } else {
+                        guest_rating.map(|rating| rating as u8)
+                    },
+                    requires_login: logged_in,
+                })
+            }
+        }
     }
 
     async fn tally_by_trials(

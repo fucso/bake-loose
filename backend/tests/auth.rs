@@ -65,9 +65,15 @@ async fn assert_rejected(app: &Router, pool: &PgPool, authorization: Option<&str
 }
 
 #[sqlx::test(migrations = "./migrations")]
-async fn test_rejects_request_without_token(pool: PgPool) {
+async fn test_request_without_token_is_unauthenticated_inside_graphql(pool: PgPool) {
     let app = app(pool.clone(), PROJECT_ID, true);
-    assert_rejected(&app, &pool, None).await;
+
+    let (status, body) = call(&app, None).await;
+
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(body["data"], Value::Null);
+    assert_eq!(body["errors"][0]["extensions"]["code"], "UNAUTHENTICATED");
+    assert_eq!(user_count(&pool).await, 0);
 }
 
 #[sqlx::test(migrations = "./migrations")]

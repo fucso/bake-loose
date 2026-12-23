@@ -11,6 +11,6 @@ pub use error::RepositoryError;
 pub use project_repository::{ProjectRepository, ProjectSort, ProjectSortColumn};
 pub use sort::SortDirection;
 pub use trial_repository::TrialRepository;
-pub use trial_review_repository::TrialReviewRepository;
+pub use trial_review_repository::{GuestSaveOutcome, TrialReviewRepository};
 pub use unit_of_work::UnitOfWork;
 pub use user_repository::UserRepository;

@@ -1,13 +1,11 @@
 use crate::domain::models::trial::Trial;
-use crate::domain::models::trial_review::{BrowserId, TrialReview};
-use crate::domain::models::user::UserId;
+use crate::domain::models::trial_review::{Reviewer, TrialReview};
 use crate::domain::validators::trial::{rating_validator, trial_status_validator};
 
 pub use crate::domain::errors::trial_error::Error;
 
 pub struct Command {
-    pub reviewer_id: UserId,
-    pub browser_id: BrowserId,
+    pub reviewer: Reviewer,
     pub rating: i32,
 }
 
@@ -20,8 +18,8 @@ pub fn run(state: &Trial, command: Command) -> Result<TrialReview, Error> {
     let rating = validate(state, &command)?;
     Ok(TrialReview::new(
         state.id().clone(),
-        Some(command.reviewer_id),
-        command.browser_id,
+        command.reviewer.user_id().cloned(),
+        command.reviewer.browser_id(),
         rating,
     ))
 }
@@ -30,12 +28,16 @@ pub fn run(state: &Trial, command: Command) -> Result<TrialReview, Error> {
 mod tests {
     use super::*;
     use crate::domain::models::project::ProjectId;
+    use crate::domain::models::trial_review::BrowserId;
+    use crate::domain::models::user::UserId;
     use uuid::Uuid;
 
     fn command(rating: i32) -> Command {
         Command {
-            reviewer_id: UserId::new(),
-            browser_id: BrowserId(Uuid::new_v4()),
+            reviewer: Reviewer::LoggedIn {
+                user_id: UserId::new(),
+                browser_id: BrowserId(Uuid::new_v4()),
+            },
             rating,
         }
     }
@@ -50,13 +52,27 @@ mod tests {
     fn test_creates_review_for_completed_trial() {
         let trial = completed_trial();
         let cmd = command(3);
-        let reviewer = cmd.reviewer_id.clone();
+        let reviewer = cmd.reviewer.clone();
 
         let review = run(&trial, cmd).unwrap();
 
         assert_eq!(review.trial_id(), trial.id());
-        assert_eq!(review.user_id(), Some(&reviewer));
+        assert_eq!(review.user_id(), reviewer.user_id());
         assert_eq!(review.rating(), 3);
+    }
+
+    #[test]
+    fn test_guest_review_has_no_user() {
+        let browser_id = BrowserId(Uuid::new_v4());
+        let cmd = Command {
+            reviewer: Reviewer::Guest { browser_id },
+            rating: 4,
+        };
+
+        let review = run(&completed_trial(), cmd).unwrap();
+
+        assert_eq!(review.user_id(), None);
+        assert_eq!(review.browser_id(), &browser_id);
     }
 
     #[test]

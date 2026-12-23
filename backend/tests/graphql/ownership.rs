@@ -1,5 +1,5 @@
 //! ユーザー A が B の ID を指定してすべての query・mutation を呼んでも、存在しない ID と同じ応答になり、B のデータが変わらないことを確かめる。
-//! query・mutation を足したら `ID_OPERATIONS` か `OWN_DATA_OPERATIONS` に加える（`every_operation_is_covered` が検査する）。
+//! query・mutation を足したら `ID_OPERATIONS`・`OWN_DATA_OPERATIONS`・`SHARED_LINK_OPERATIONS` のどれかに加える（`every_operation_is_covered` が検査する）。
 
 use std::collections::BTreeSet;
 
@@ -147,6 +147,10 @@ const ID_OPERATIONS: &[Operation] = &[
 
 /// 自分のデータだけを返す・作る操作。所有者の扱いは `tests/graphql/projects/{list,create}.rs` で確かめている
 const OWN_DATA_OPERATIONS: &[&str] = &["projects", "createProject"];
+
+/// 共有リンク用の操作。他人の Trial を対象にできる例外で、所有者による制限は受けない。
+/// 取得できる項目と、完成していない Trial の扱いは `tests/shared_trial.rs` で確かめている
+const SHARED_LINK_OPERATIONS: &[&str] = &["sharedTrial", "rateSharedTrial"];
 
 async fn seed_victim(pool: &PgPool) -> Ids {
     let b = user_b();
@@ -317,6 +321,7 @@ async fn every_operation_is_covered(pool: PgPool) {
         .iter()
         .map(|operation| operation.field)
         .chain(OWN_DATA_OPERATIONS.iter().copied())
+        .chain(SHARED_LINK_OPERATIONS.iter().copied())
         .map(str::to_string)
         .collect();
 
@@ -325,4 +330,38 @@ async fn every_operation_is_covered(pool: PgPool) {
         "スキーマの query・mutation と、所有者による絞り込みのテストの対象が一致しない。\
          新しい操作を足したら tests/graphql/ownership.rs に加えること"
     );
+}
+
+/// 共有リンク用の操作は、他のユーザーの完成した Trial を対象にできる
+#[sqlx::test(migrations = "./migrations")]
+async fn shared_link_operations_reach_other_users_completed_trials(pool: PgPool) {
+    let victim = seed_victim(&pool).await;
+    execute_graphql_as(
+        pool.clone(),
+        &user_b(),
+        &format!(
+            r#"mutation {{ completeTrial(id: "{}") {{ id }} }}"#,
+            victim.trial
+        ),
+    )
+    .await;
+
+    let viewed = execute_graphql_as(
+        pool.clone(),
+        &user_a(),
+        &format!(r#"{{ sharedTrial(id: "{}") {{ name }} }}"#, victim.trial),
+    )
+    .await;
+    let rated = execute_graphql_as(
+        pool,
+        &user_a(),
+        &format!(
+            r#"mutation {{ rateSharedTrial(trialId: "{}", rating: 3) {{ myRating }} }}"#,
+            victim.trial
+        ),
+    )
+    .await;
+
+    assert_eq!(viewed, json!({ "sharedTrial": { "name": "B の Trial" } }));
+    assert_eq!(rated, json!({ "rateSharedTrial": { "myRating": 3 } }));
 }

@@ -34,6 +34,22 @@ impl PgExecutor {
         }
     }
 
+    pub async fn fetch_one<'q, T>(
+        &self,
+        query: sqlx::query::QueryAs<'q, Postgres, T, sqlx::postgres::PgArguments>,
+    ) -> Result<T, sqlx::Error>
+    where
+        T: for<'r> FromRow<'r, PgRow> + Send + Unpin,
+    {
+        match self {
+            Self::Pool(pool) => query.fetch_one(pool).await,
+            Self::Transaction(tx) => {
+                let mut guard = tx.lock().await;
+                query.fetch_one(&mut **guard).await
+            }
+        }
+    }
+
     pub async fn fetch_all<'q, T>(
         &self,
         query: sqlx::query::QueryAs<'q, Postgres, T, sqlx::postgres::PgArguments>,
