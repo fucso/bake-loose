@@ -46,6 +46,31 @@ services:
       timeout: 5s
       retries: 30
 
+  # backend と同じ固定時刻に従わせる。時計がずれると、S3 の署名の時刻を検証するストレージが backend からの保存を拒否する
+  rustfs:
+    build:
+      <<: *build
+      context: ../docker/rustfs
+    environment:
+      RUSTFS_ACCESS_KEY: bakeloose
+      RUSTFS_SECRET_KEY: bakeloose-secret
+      RUSTFS_CONSOLE_ENABLE: "false"
+      RUSTFS_ADDRESS: ":${IT_RUSTFS_PORT:-9000}"
+      RUSTFS_BOOTSTRAP_ENDPOINT: http://127.0.0.1:${IT_RUSTFS_PORT:-9000}
+      LD_PRELOAD: /usr/local/lib/libfaketime.so.1
+      FAKETIME_TIMESTAMP_FILE: /faketime/clock
+      FAKETIME_NO_CACHE: "1"
+      FAKETIME_DONT_FAKE_MONOTONIC: "1"
+    tmpfs:
+      - /data:uid=10001,gid=10001
+    volumes:
+      - faketime:/faketime
+    healthcheck:
+      test: ["CMD", "healthcheck.sh"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
   # 開発用イメージを使う。サーバー時刻は libfaketime で固定し、固定時刻は共有ファイルで差し替える
   backend:
     build:
@@ -67,6 +92,11 @@ services:
       SERVER_PORT: "8080"
       FIREBASE_PROJECT_ID: demo-bake-loose
       FIREBASE_AUTH_EMULATOR_HOST: ${IT_FIREBASE_HOST:-firebase-emulator}:9099
+      S3_ENDPOINT: &rustfs-url http://${IT_RUSTFS_HOST:-rustfs}:${IT_RUSTFS_PORT:-9000}
+      S3_PUBLIC_ENDPOINT: *rustfs-url
+      S3_BUCKET: bake-loose
+      S3_ACCESS_KEY_ID: bakeloose
+      S3_SECRET_ACCESS_KEY: bakeloose-secret
       RUST_LOG: info
       CARGO_TARGET_DIR: /app/target
       FAKETIME_TIMESTAMP_FILE: /faketime/clock
@@ -84,6 +114,8 @@ services:
       retries: 120
     depends_on:
       db:
+        condition: service_healthy
+      rustfs:
         condition: service_healthy
 
   frontend:

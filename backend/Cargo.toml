@@ -43,6 +43,7 @@ base64 = "0.22"
 # Serialization
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+object_store = { version = "0.12", features = ["aws"] }
 
 [dev-dependencies]
 # HTTP 経由の認証テスト（tests/auth.rs）
