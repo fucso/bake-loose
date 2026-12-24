@@ -1,5 +1,3 @@
-//! APP1 に記録された位置情報の検出
-
 use crate::domain::errors::image_error::Error;
 
 const EXIF_HEADER: &[u8] = b"Exif\0\0";
@@ -41,7 +39,6 @@ impl<'a> Tiff<'a> {
         Ok(tiff)
     }
 
-    /// IFD0 の GPS IFD ポインタが指す IFD に、エントリが 1 件以上あるか
     fn has_gps_entries(&self) -> Result<bool, Error> {
         let ifd0 = self.offset(4)?;
         for index in 0..usize::from(self.u16(ifd0)?) {
@@ -71,7 +68,6 @@ impl<'a> Tiff<'a> {
         })
     }
 
-    /// `at` に書かれた、別の位置を指すオフセット
     fn offset(&self, at: usize) -> Result<usize, Error> {
         let bytes = self.array(at)?;
         let offset = if self.little_endian {

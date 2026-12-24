@@ -27,7 +27,6 @@ use crate::presentation::graphql::{build_schema, AppSchema};
 use crate::repository::{PgUnitOfWork, S3ObjectStorage};
 use crate::use_case::user::ensure_user;
 
-/// 上限いっぱいの画像を載せた multipart が通る大きさ。
 /// async-graphql-axum は body を直接読むので、axum の `DefaultBodyLimit` は効かない
 const MAX_GRAPHQL_BODY_BYTES: usize = 6 * 1024 * 1024;
 

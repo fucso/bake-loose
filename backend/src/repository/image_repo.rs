@@ -312,7 +312,6 @@ mod tests {
         ));
     }
 
-    /// 画像の追加中も、同じ Trial への工程の追加は待たされない
     #[sqlx::test(migrations = "./migrations")]
     async fn test_locking_a_trial_does_not_block_adding_its_steps(pool: PgPool) {
         let trial_id = insert_trial(&pool).await;

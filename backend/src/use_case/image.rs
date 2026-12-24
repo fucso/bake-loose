@@ -15,7 +15,6 @@ pub struct ImageWithUrl {
     pub url: String,
 }
 
-/// キーは DB に持たず、id から導く
 fn object_key(id: &ImageId) -> ObjectKey {
     ObjectKey::new(format!("images/{}.jpg", id.0))
 }
@@ -38,7 +37,6 @@ mod test_support {
     use crate::ports::UnitOfWork;
     use crate::use_case::test::{test_owner, MockUnitOfWork};
 
-    /// 所有者が `test_owner` の、完了した工程を 1 件持つ完了済みの Trial
     pub async fn seed_completed_trial(uow: &mut MockUnitOfWork) -> (TrialId, StepId) {
         let project_id = uow.seed_project(&test_owner()).await;
         let mut trial = Trial::new(project_id, None, None);

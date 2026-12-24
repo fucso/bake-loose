@@ -16,7 +16,6 @@ const CONTENT_TYPE: &str = "image/jpeg";
 pub struct Input {
     pub user: User,
     pub trial_id: Uuid,
-    /// `None` なら Trial 本体の画像
     pub step_id: Option<Uuid>,
     pub bytes: Vec<u8>,
 }
@@ -67,7 +66,7 @@ async fn add_to_locked_target<U: UnitOfWork, S: ObjectStorage>(
     bytes: Vec<u8>,
 ) -> Result<ImageWithUrl, Error> {
     let repo = uow.image_repository();
-    let Some(image_count) = repo.count_locking_target(&target, user.id()).await? else {
+    let Some(existing_image_count) = repo.count_locking_target(&target, user.id()).await? else {
         return Err(match target {
             ImageTarget::Trial(_) => Error::TrialNotFound,
             ImageTarget::Step(..) => Error::StepNotFound,
@@ -76,7 +75,7 @@ async fn add_to_locked_target<U: UnitOfWork, S: ObjectStorage>(
 
     let command = add_image::Command {
         bytes: &bytes,
-        image_count,
+        existing_image_count,
     };
     let image = add_image::run(target, command).map_err(Error::Domain)?;
 

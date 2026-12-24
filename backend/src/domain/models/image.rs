@@ -19,7 +19,6 @@ impl Default for ImageId {
     }
 }
 
-/// 画像を付ける先
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum ImageTarget {
     Trial(TrialId),

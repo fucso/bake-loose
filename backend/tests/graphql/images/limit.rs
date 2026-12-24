@@ -7,7 +7,6 @@ use super::helpers::{
 };
 use crate::graphql::schema::{schema, upload_request, user_a};
 
-/// `existing` 枚ある対象に `concurrent` 件を同時に追加し、成功した件数を返す。失敗はすべて上限の超過
 async fn add_concurrently(
     pool: &PgPool,
     on_step: bool,

@@ -2,9 +2,8 @@ use crate::domain::errors::image_error::Error;
 
 pub const MAX_IMAGES_PER_TARGET: usize = 10;
 
-/// `count` は追加する前の枚数
-pub fn validate(count: usize) -> Result<(), Error> {
-    if count >= MAX_IMAGES_PER_TARGET {
+pub fn validate(existing_count: usize) -> Result<(), Error> {
+    if existing_count >= MAX_IMAGES_PER_TARGET {
         return Err(Error::LimitExceeded);
     }
     Ok(())

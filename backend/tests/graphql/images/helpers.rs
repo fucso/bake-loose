@@ -19,7 +19,6 @@ fn segment(marker: u8, payload: &[u8]) -> Vec<u8> {
     [&[0xFF, marker][..], &length.to_be_bytes(), payload].concat()
 }
 
-/// SOI（先頭の 2 バイト）の直後に差し込む
 fn insert_after_soi(jpeg: &[u8], segments: &[u8]) -> Vec<u8> {
     [&jpeg[..2], segments, &jpeg[2..]].concat()
 }
@@ -43,7 +42,6 @@ pub fn jpeg_with_xmp_gps() -> Vec<u8> {
     insert_after_soi(&jpeg(8, 8), &segment(0xE1, xmp))
 }
 
-/// コメント（COM）で埋めて、ちょうど `len` バイトにする
 pub fn jpeg_of_len(len: usize) -> Vec<u8> {
     // マーカーと長さの 4 バイトに、長さの欄で表せる中身が最大 65533 バイト
     const MAX_SEGMENT: usize = 4 + 65533;
@@ -64,7 +62,6 @@ pub fn jpeg_of_len(len: usize) -> Vec<u8> {
     padded
 }
 
-/// ユーザー A の、工程を 1 件持つ Trial の ID と、その工程の ID
 pub async fn create_trial_with_step(pool: &PgPool) -> (String, String) {
     let project = execute_graphql(
         pool.clone(),
@@ -89,7 +86,6 @@ pub async fn create_trial_with_step(pool: &PgPool) -> (String, String) {
     (trial_id, step_id)
 }
 
-/// `step_id` が `None` なら `addTrialImage`、あれば `addStepImage`
 pub fn add_image_operation(trial_id: &str, step_id: Option<&str>) -> (&'static str, String, Value) {
     match step_id {
         None => (
@@ -119,7 +115,6 @@ pub async fn add_image(
     execute_upload_as(pool.clone(), &user_a(), &query, variables, file).await
 }
 
-/// 追加に成功した画像の `{ id, url }`
 pub async fn added_image(
     pool: &PgPool,
     trial_id: &str,

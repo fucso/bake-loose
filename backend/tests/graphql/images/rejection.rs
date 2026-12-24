@@ -33,7 +33,6 @@ async fn eleventh_image_is_rejected_per_target(pool: PgPool) {
     let (trial_id, step_id) = create_trial_with_step(&pool).await;
     let file = jpeg(8, 8);
 
-    // Trial 本体と Step は、それぞれ 10 枚まで
     for (step_id, saved) in [(None, 10), (Some(step_id.as_str()), 20)] {
         for _ in 0..10 {
             added_image(&pool, &trial_id, step_id, &file).await;

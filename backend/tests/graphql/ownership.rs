@@ -38,7 +38,6 @@ impl Ids {
 struct Operation {
     field: &'static str,
     build: fn(&Ids) -> String,
-    /// `$image` に画像を添付して呼ぶ
     uploads: bool,
 }
 

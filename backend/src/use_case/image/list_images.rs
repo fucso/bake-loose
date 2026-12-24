@@ -21,7 +21,6 @@ impl From<RepositoryError> for Error {
     }
 }
 
-/// 追加した順に返す
 pub async fn execute<U: UnitOfWork, S: ObjectStorage>(
     uow: &mut U,
     storage: &S,

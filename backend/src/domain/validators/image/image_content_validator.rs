@@ -4,7 +4,6 @@ use crate::domain::errors::image_error::Error;
 pub const MAX_BYTES: usize = 5 * 1024 * 1024;
 pub const MAX_LONG_EDGE: u16 = 2048;
 
-/// ファイル名や申告された種類ではなく、中身で判定する。容量を超えたものは中身を読まない
 pub fn validate(bytes: &[u8]) -> Result<(), Error> {
     if bytes.len() > MAX_BYTES {
         return Err(Error::TooLarge);

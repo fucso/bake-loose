@@ -1,8 +1,9 @@
-//! 検査に必要な情報だけを読む、最小の JPEG パーサー
-
 use crate::domain::errors::image_error::Error;
 
 const SOI: [u8; 2] = [0xFF, 0xD8];
+const EOI: u8 = 0xD9;
+const APP1: u8 = 0xE1;
+const SOS: u8 = 0xDA;
 
 pub(super) struct Jpeg<'a> {
     pub width: u16,
@@ -22,8 +23,7 @@ pub(super) fn parse(bytes: &[u8]) -> Result<Jpeg<'_>, Error> {
         let (marker, after_marker) = next_marker(rest)?;
         rest = after_marker;
         match marker {
-            // EOI
-            0xD9 => break,
+            EOI => break,
             // 長さを持たないマーカー（TEM、リスタート）
             0x01 | 0xD0..=0xD7 => continue,
             0x00 | 0xD8 => return Err(Error::InvalidFormat),
@@ -40,10 +40,8 @@ pub(super) fn parse(bytes: &[u8]) -> Result<Jpeg<'_>, Error> {
                 }
                 size = Some(frame_size(payload)?);
             }
-            // APP1
-            0xE1 => app1_segments.push(payload),
-            // SOS
-            0xDA => {
+            APP1 => app1_segments.push(payload),
+            SOS => {
                 if size.is_none() {
                     return Err(Error::InvalidFormat);
                 }

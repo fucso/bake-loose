@@ -15,7 +15,6 @@ pub fn not_found(resource: &str) -> GraphQLError {
     )
 }
 
-/// 詳細はクライアントに返さず、ログにだけ残す
 pub fn internal_error(e: &str) -> GraphQLError {
     log::error!("Infrastructure error: {}", e);
     graphql_error("INTERNAL_ERROR", "内部エラーが発生しました")

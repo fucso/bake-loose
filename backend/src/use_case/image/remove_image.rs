@@ -57,7 +57,6 @@ pub async fn execute<U: UnitOfWork, S: ObjectStorage>(
     Ok(id)
 }
 
-/// rollback() の前にリポジトリを drop する
 async fn delete_row<U: UnitOfWork>(uow: &mut U, id: &ImageId) -> Result<(), RepositoryError> {
     uow.image_repository().delete(id).await
 }

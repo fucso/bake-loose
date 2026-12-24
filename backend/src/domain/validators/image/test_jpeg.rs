@@ -64,7 +64,6 @@ pub fn jpeg_with_app1(payload: Vec<u8>) -> Vec<u8> {
     .build()
 }
 
-/// 圧縮データを伸ばして、ちょうど `len` バイトにする
 pub fn jpeg_of_len(len: usize) -> Vec<u8> {
     let base = JpegParts::default().build().len();
     JpegParts {
@@ -74,7 +73,6 @@ pub fn jpeg_of_len(len: usize) -> Vec<u8> {
     .build()
 }
 
-/// `gps_entry_counts` の要素ごとに、GPS IFD ポインタと、その件数を持つ GPS IFD を 1 つ作る
 pub fn exif(big_endian: bool, gps_entry_counts: &[u16]) -> Vec<u8> {
     let u16_bytes = |v: u16| {
         if big_endian {
