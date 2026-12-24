@@ -1,3 +1,4 @@
+pub mod image;
 pub mod project;
 pub mod trial;
 pub mod user;
@@ -8,16 +9,15 @@ pub mod test;
 use crate::ports::UnitOfWork;
 
 /// ロールバック失敗時のログ方針をここ 1 箇所に集約する。
-pub(crate) async fn rollback_on_error<U: UnitOfWork, E>(
+pub(crate) async fn rollback_on_error<U: UnitOfWork, T, E>(
     uow: &mut U,
-    result: Result<(), E>,
-) -> Result<(), E> {
-    if let Err(error) = result {
+    result: Result<T, E>,
+) -> Result<T, E> {
+    if result.is_err() {
         if let Err(rollback_error) = uow.rollback().await {
             log::error!("rollback failed: {:?}", rollback_error);
         }
-        return Err(error);
     }
 
-    Ok(())
+    result
 }
