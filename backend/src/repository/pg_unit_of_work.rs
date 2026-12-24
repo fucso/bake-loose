@@ -7,6 +7,7 @@ use crate::ports::error::RepositoryError;
 use crate::ports::UnitOfWork;
 
 use super::executor::PgExecutor;
+use super::image_repo::PgImageRepository;
 use super::project_repo::PgProjectRepository;
 use super::trial_repo::PgTrialRepository;
 use super::user_repo::PgUserRepository;
@@ -35,6 +36,7 @@ impl UnitOfWork for PgUnitOfWork {
     type ProjectRepo = PgProjectRepository;
     type TrialRepo = PgTrialRepository;
     type UserRepo = PgUserRepository;
+    type ImageRepo = PgImageRepository;
 
     fn project_repository(&mut self) -> Self::ProjectRepo {
         PgProjectRepository::new(self.executor())
@@ -46,6 +48,10 @@ impl UnitOfWork for PgUnitOfWork {
 
     fn user_repository(&mut self) -> Self::UserRepo {
         PgUserRepository::new(self.executor())
+    }
+
+    fn image_repository(&mut self) -> Self::ImageRepo {
+        PgImageRepository::new(self.executor())
     }
 
     async fn begin(&mut self) -> Result<(), RepositoryError> {

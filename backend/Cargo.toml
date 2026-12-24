@@ -9,7 +9,7 @@ tokio = { version = "1", features = ["full"] }
 
 # Web Framework
 axum = "0.8"
-tower-http = { version = "0.6", features = ["cors"] }
+tower-http = { version = "0.6", features = ["catch-panic", "cors", "limit"] }
 
 # GraphQL
 async-graphql = { version = "7", features = ["chrono"] }
@@ -54,6 +54,8 @@ pg_query = "=18.1.0"
 # 層の依存規約の静的解析（tests/layer_dependencies.rs）。行番号の取得に span-locations が要る
 syn = { version = "2", features = ["full", "visit"] }
 proc-macro2 = { version = "1", features = ["span-locations"] }
+# テストで使う JPEG を作る（tests/graphql/images/helpers.rs）
+image = { version = "0.25", default-features = false, features = ["jpeg"] }
 # Testing
 sqlx = { version = "0.8", features = ["runtime-tokio", "postgres", "uuid", "chrono", "json", "macros"] }
 tokio = { version = "1", features = ["test-util", "macros"] }

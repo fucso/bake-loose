@@ -12,13 +12,13 @@ use serde_json::{json, Value};
 use sqlx::PgPool;
 use tower::ServiceExt;
 
-use support::{claims, jwks, now, signed_token, unsigned_token, valid_claims, PROJECT_ID};
+use support::{claims, jwks, now, signed_token, storage, unsigned_token, valid_claims, PROJECT_ID};
 
 const QUERY: &str = r#"{ "query": "{ projects { id } }" }"#;
 
 fn app(pool: PgPool, project_id: &str, emulator: bool) -> Router {
     let verifier = TokenVerifier::with_static_keys(project_id.to_string(), emulator, jwks());
-    create_app(pool, Arc::new(verifier))
+    create_app(pool, Arc::new(verifier), storage())
 }
 
 async fn call(app: &Router, authorization: Option<&str>) -> (StatusCode, Value) {
@@ -246,7 +246,7 @@ async fn test_jwks_fetch_timeout_returns_error_in_bounded_time(pool: PgPool) {
         url,
         std::time::Duration::from_millis(300),
     );
-    let app = create_app(pool.clone(), Arc::new(verifier));
+    let app = create_app(pool.clone(), Arc::new(verifier), storage());
     let token = bearer(&signed_token(&valid_claims("uid-1")));
 
     let started = std::time::Instant::now();
