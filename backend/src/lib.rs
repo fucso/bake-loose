@@ -17,6 +17,7 @@ use axum::response::{IntoResponse, Response};
 use axum::{routing::get, Json, Router};
 use serde::{Deserialize, Serialize};
 use sqlx::PgPool;
+use tower_http::catch_panic::CatchPanicLayer;
 use tower_http::cors::{Any, CorsLayer};
 use tower_http::limit::RequestBodyLimitLayer;
 
@@ -56,6 +57,8 @@ pub fn create_app(pool: PgPool, verifier: Arc<TokenVerifier>, storage: S3ObjectS
         )
         .layer(axum::extract::Extension(schema))
         .layer(cors)
+        // async-graphql は、multipart ではないリクエストが Upload の変数にファイルの参照を書くと panic する
+        .layer(CatchPanicLayer::new())
 }
 
 async fn health_check() -> Json<HealthResponse> {

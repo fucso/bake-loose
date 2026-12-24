@@ -126,3 +126,19 @@ async fn body_over_the_request_limit_is_refused_with_or_without_content_length(p
     assert!(streamed.is_client_error(), "{streamed}");
     assert_eq!(image_row_count(&pool).await, 0);
 }
+
+/// multipart ではないリクエストで、Upload の変数にファイルの参照を書いても、接続を切らずにエラーを返す
+#[sqlx::test(migrations = "./migrations")]
+async fn upload_variable_in_a_json_request_returns_an_error_response(pool: PgPool) {
+    let app = app(pool.clone());
+    let trial_id = create_trial(&app).await;
+    let (_, query, _) = add_image_operation(&trial_id, None);
+    let body = json!({ "query": query, "variables": { "trialId": trial_id, "image": "#__graphql_file__:0" } })
+        .to_string()
+        .into_bytes();
+
+    let (status, _) = post(&app, "application/json", body, true).await;
+
+    assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR);
+    assert_eq!(image_row_count(&pool).await, 0);
+}
