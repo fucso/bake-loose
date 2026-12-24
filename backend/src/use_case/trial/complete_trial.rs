@@ -49,7 +49,7 @@ pub async fn execute<U: UnitOfWork>(
         .find_by_id(
             &trial_id,
             input.user.id(),
-            read_scope_for_write(TrialScope::Trial, return_scope),
+            read_scope_for_write(TrialScope::Step, return_scope),
         )
         .await
     {
@@ -82,14 +82,25 @@ mod tests {
     use crate::domain::models::trial::TrialStatus;
     use crate::use_case::test::{test_owner, test_user, MockUnitOfWork};
 
+    use crate::domain::models::step::Step;
+
     async fn in_progress_trial(uow: &mut MockUnitOfWork) -> Trial {
         Trial::new(uow.seed_project(&test_owner()).await, None, None)
+    }
+
+    /// 完了済みの工程を 1 件持つ、完了可能な Trial
+    async fn completable_trial(uow: &mut MockUnitOfWork) -> Trial {
+        let mut trial = in_progress_trial(uow).await;
+        let mut step = Step::new(trial.id().clone(), "こね".to_string(), 0, None);
+        let _ = step.complete(None);
+        trial.add_step(step);
+        trial
     }
 
     #[tokio::test]
     async fn test_execute_completes_trial_successfully() {
         let mut uow = MockUnitOfWork::default();
-        let trial = in_progress_trial(&mut uow).await;
+        let trial = completable_trial(&mut uow).await;
         let trial_id = trial.id().clone();
         uow.trial_repository().save(&trial).await.unwrap();
 
@@ -119,11 +130,10 @@ mod tests {
     #[tokio::test]
     async fn test_execute_returns_requested_layers_when_return_scope_is_full() {
         use crate::domain::models::parameter::{Parameter, ParameterContent};
-        use crate::domain::models::step::Step;
-
         let mut uow = MockUnitOfWork::default();
         let mut trial = in_progress_trial(&mut uow).await;
         let mut step = Step::new(trial.id().clone(), "こね".to_string(), 0, None);
+        let _ = step.complete(None);
         let step_id = step.id().clone();
         step = step.with_parameter(Parameter::new(
             step_id,
@@ -153,7 +163,7 @@ mod tests {
     #[tokio::test]
     async fn test_execute_uses_specified_completed_at() {
         let mut uow = MockUnitOfWork::default();
-        let trial = in_progress_trial(&mut uow).await;
+        let trial = completable_trial(&mut uow).await;
         let trial_id = trial.id().clone();
         uow.trial_repository().save(&trial).await.unwrap();
 
@@ -191,7 +201,7 @@ mod tests {
     #[tokio::test]
     async fn test_execute_returns_domain_error_when_trial_already_completed() {
         let mut uow = MockUnitOfWork::default();
-        let mut trial = in_progress_trial(&mut uow).await;
+        let mut trial = completable_trial(&mut uow).await;
         trial.complete(None);
         let trial_id = trial.id().clone();
         uow.trial_repository().save(&trial).await.unwrap();
@@ -210,10 +220,59 @@ mod tests {
         );
     }
 
+    /// return_scope が Trial でも Step を読み込んで判定する。Trial のまま記録中で残る
+    #[tokio::test]
+    async fn test_execute_rejects_trial_without_steps_even_when_return_scope_is_trial() {
+        let mut uow = MockUnitOfWork::default();
+        let trial = in_progress_trial(&mut uow).await;
+        let trial_id = trial.id().clone();
+        uow.trial_repository().save(&trial).await.unwrap();
+
+        let input = Input {
+            user: test_user(),
+            trial_id: trial_id.0,
+            completed_at: None,
+        };
+        let result = execute(&mut uow, input, TrialScope::Trial).await;
+
+        assert_eq!(
+            result.unwrap_err(),
+            Error::Domain(complete_trial::Error::TrialHasNoSteps)
+        );
+        let saved = uow
+            .trial_repository()
+            .find_by_id(&trial_id, &test_owner(), TrialScope::Trial)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(saved.status(), &TrialStatus::InProgress);
+    }
+
+    #[tokio::test]
+    async fn test_execute_rejects_trial_with_incomplete_step_even_when_return_scope_is_trial() {
+        let mut uow = MockUnitOfWork::default();
+        let mut trial = completable_trial(&mut uow).await;
+        trial.add_step(Step::new(trial.id().clone(), "発酵".to_string(), 1, None));
+        let trial_id = trial.id().clone();
+        uow.trial_repository().save(&trial).await.unwrap();
+
+        let input = Input {
+            user: test_user(),
+            trial_id: trial_id.0,
+            completed_at: None,
+        };
+        let result = execute(&mut uow, input, TrialScope::Trial).await;
+
+        assert_eq!(
+            result.unwrap_err(),
+            Error::Domain(complete_trial::Error::TrialHasIncompleteSteps)
+        );
+    }
+
     #[tokio::test]
     async fn test_execute_rolls_back_when_save_fails() {
         let mut uow = MockUnitOfWork::default();
-        let trial = in_progress_trial(&mut uow).await;
+        let trial = completable_trial(&mut uow).await;
         let trial_id = trial.id().clone();
         uow.trial_repository().save(&trial).await.unwrap();
         // テストデータ投入後に永続化だけを失敗させる
