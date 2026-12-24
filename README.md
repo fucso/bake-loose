@@ -50,6 +50,10 @@ docker compose up --build
 | `VITE_FIREBASE_API_KEY` | frontend | （未設定時は `demo-api-key`） | Firebase Web の API キー。エミュレーター接続時は不要 |
 | `VITE_FIREBASE_AUTH_DOMAIN` | frontend | （未設定時は `<project ID>.firebaseapp.com`） | Firebase Auth のドメイン。ポップアップログインに必要。実在の project に接続するときだけ設定する |
 
+## 本番環境
+
+- 本番環境の構築・変更・削除の手順は [infra/README.md](./infra/README.md) を見る。
+
 ## 開発方法
 
 ### 開発サーバーの起動
