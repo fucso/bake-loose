@@ -22,7 +22,7 @@ services:
     ports:
       - "9099:9099"
     healthcheck:
-      test: ["CMD-SHELL", "wget -q -O /dev/null http://localhost:9099/ || exit 1"]
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:9099/"]
       interval: 5s
       timeout: 5s
       retries: 10
