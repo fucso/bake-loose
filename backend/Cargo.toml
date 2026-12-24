@@ -16,7 +16,7 @@ async-graphql = { version = "7", features = ["chrono"] }
 async-graphql-axum = "7"
 
 # Database
-sqlx = { version = "0.8", features = ["runtime-tokio", "postgres", "uuid", "chrono", "json"] }
+sqlx = { version = "0.8", features = ["runtime-tokio", "postgres", "uuid", "chrono", "json", "tls-rustls"] }
 
 # UUID
 uuid = { version = "1", features = ["v4", "serde"] }
@@ -54,5 +54,5 @@ pg_query = "=18.1.0"
 syn = { version = "2", features = ["full", "visit"] }
 proc-macro2 = { version = "1", features = ["span-locations"] }
 # Testing
-sqlx = { version = "0.8", features = ["runtime-tokio", "postgres", "uuid", "chrono", "json", "macros"] }
+sqlx = { version = "0.8", features = ["runtime-tokio", "postgres", "uuid", "chrono", "json", "macros", "tls-rustls"] }
 tokio = { version = "1", features = ["test-util", "macros"] }

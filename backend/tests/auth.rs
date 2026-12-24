@@ -5,8 +5,8 @@ use std::sync::Arc;
 use axum::body::Body;
 use axum::http::{header, Request, StatusCode};
 use axum::Router;
-use bake_loose::create_app;
 use bake_loose::infrastructure::firebase_auth::TokenVerifier;
+use bake_loose::{create_app, AppConfig};
 use http_body_util::BodyExt;
 use serde_json::{json, Value};
 use sqlx::PgPool;
@@ -18,7 +18,7 @@ const QUERY: &str = r#"{ "query": "{ projects { id } }" }"#;
 
 fn app(pool: PgPool, project_id: &str, emulator: bool) -> Router {
     let verifier = TokenVerifier::with_static_keys(project_id.to_string(), emulator, jwks());
-    create_app(pool, Arc::new(verifier))
+    create_app(pool, Arc::new(verifier), AppConfig::default())
 }
 
 async fn call(app: &Router, authorization: Option<&str>) -> (StatusCode, Value) {
@@ -246,7 +246,7 @@ async fn test_jwks_fetch_timeout_returns_error_in_bounded_time(pool: PgPool) {
         url,
         std::time::Duration::from_millis(300),
     );
-    let app = create_app(pool.clone(), Arc::new(verifier));
+    let app = create_app(pool.clone(), Arc::new(verifier), AppConfig::default());
     let token = bearer(&signed_token(&valid_claims("uid-1")));
 
     let started = std::time::Instant::now();

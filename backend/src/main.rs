@@ -2,9 +2,10 @@ use std::net::SocketAddr;
 use std::sync::Arc;
 
 use bake_loose::constant::{env, load_env, EnvLoadError};
-use bake_loose::create_app;
 use bake_loose::infrastructure::database;
 use bake_loose::infrastructure::firebase_auth::TokenVerifier;
+use bake_loose::{create_app, AppConfig};
+use tokio::signal::unix::{signal, SignalKind};
 
 fn env_load_error_message(e: &EnvLoadError) -> String {
     match e {
@@ -46,11 +47,42 @@ async fn main() {
             "FIREBASE_AUTH_EMULATOR_HOST is set but the project ID does not start with 'demo-'; unsigned tokens are rejected"
         );
     }
-    let app = create_app(pool, verifier);
+    let config = AppConfig {
+        cors_allowed_origins: env().cors_allowed_origins.clone(),
+        graphiql_enabled: env().graphiql_enabled,
+    };
+    let app = create_app(pool.clone(), verifier, config);
 
     let addr = SocketAddr::from(([0, 0, 0, 0], env().server_port));
     tracing::info!("Starting server on {}", addr);
 
-    let listener = tokio::net::TcpListener::bind(addr).await.unwrap();
-    axum::serve(listener, app).await.unwrap();
+    let listener = match tokio::net::TcpListener::bind(addr).await {
+        Ok(listener) => listener,
+        Err(e) => {
+            tracing::error!("Failed to bind {}: {}", addr, e);
+            std::process::exit(1);
+        }
+    };
+    if let Err(e) = axum::serve(listener, app)
+        .with_graceful_shutdown(shutdown_signal())
+        .await
+    {
+        tracing::error!("Server error: {}", e);
+        std::process::exit(1);
+    }
+    pool.close().await;
+}
+
+async fn shutdown_signal() {
+    let mut terminate = match signal(SignalKind::terminate()) {
+        Ok(terminate) => terminate,
+        Err(e) => {
+            tracing::error!("Failed to install SIGTERM handler: {}", e);
+            std::process::exit(1);
+        }
+    };
+    tokio::select! {
+        _ = terminate.recv() => tracing::info!("SIGTERM received, shutting down"),
+        Ok(()) = tokio::signal::ctrl_c() => tracing::info!("Ctrl-C received, shutting down"),
+    }
 }
