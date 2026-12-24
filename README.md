@@ -55,6 +55,11 @@ docker compose up --build
 
 - TLS が必須の DB には、`DATABASE_URL` のクエリで `sslmode=verify-full` を指定する（例: `postgres://user:pass@host/db?sslmode=verify-full`）。同梱の webpki のルート証明書で、証明書とホスト名を検証する。`require` は証明書を検証しないため、指定すると起動に失敗する。
 
+## 本番環境
+
+- 本番環境の構築・変更・削除の手順は [infra/README.md](./infra/README.md) を見る。
+- main へのマージは、本番に自動でデプロイされる（[infra/README.md の「デプロイ」](./infra/README.md#デプロイ)）。
+
 ## 開発方法
 
 ### 開発サーバーの起動

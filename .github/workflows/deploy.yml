@@ -1,0 +1,248 @@
+name: Deploy
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+# 実行中のデプロイは止めない。待ちの run は最新の 1 つだけが残るので、最後の変更が本番に残る
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+permissions: {}
+
+env:
+  IMAGE: ${{ vars.ARTIFACT_REGISTRY_REPOSITORY }}/backend:${{ github.sha }}
+
+jobs:
+  backend-image:
+    name: Backend image
+    runs-on: ubuntu-latest
+    environment: production
+    permissions:
+      contents: read
+      id-token: write
+
+    steps:
+      # 古い run の再実行で、新しい版を上書きしない。"Re-run failed jobs" は成功したジョブを飛ばすので、全ジョブで確かめる
+      - &reject_stale_run
+        name: Reject stale run
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          head="$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)"
+          if [[ "$head" != "$GITHUB_SHA" ]]; then
+            echo "::error::main は $head に進んでいるため、$GITHUB_SHA はデプロイしない"
+            exit 1
+          fi
+
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Build image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        env:
+          DOCKER_BUILD_RECORD_UPLOAD: "false"
+        with:
+          context: backend
+          target: production
+          load: true
+          # docker のイメージストアは、provenance の付いた manifest list を load できない
+          provenance: false
+          tags: ${{ env.IMAGE }}
+          cache-from: type=gha,scope=backend-production
+          cache-to: type=gha,scope=backend-production,mode=max
+
+      - &gcp_auth
+        name: Authenticate to Google Cloud
+        uses: google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77 # v3.1.0
+        with:
+          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.GCP_DEPLOYER_SERVICE_ACCOUNT }}
+
+      - name: Push image
+        env:
+          REGION: ${{ vars.GCP_REGION }}
+        run: |
+          gcloud auth configure-docker "$REGION-docker.pkg.dev" --quiet
+          docker push "$IMAGE"
+
+  frontend-config:
+    name: Frontend config
+    runs-on: ubuntu-latest
+    environment: production
+    permissions:
+      contents: read
+    env: &frontend_env
+      BACKEND_URL: ${{ vars.BACKEND_URL }}
+      VITE_GRAPHQL_ENDPOINT: ${{ vars.BACKEND_URL }}/graphql
+      VITE_FIREBASE_PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
+      VITE_FIREBASE_API_KEY: ${{ vars.FIREBASE_API_KEY }}
+      VITE_FIREBASE_AUTH_DOMAIN: ${{ vars.FIREBASE_AUTH_DOMAIN }}
+      CLOUDFLARE_WORKER_NAME: ${{ vars.CLOUDFLARE_WORKER_NAME }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+
+    steps:
+      - *reject_stale_run
+
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Check frontend settings
+        run: .github/scripts/check-frontend-env.sh
+
+  migrate:
+    name: Migrate
+    needs: [backend-image, frontend-config]
+    runs-on: ubuntu-latest
+    environment: production
+    permissions:
+      contents: read
+      id-token: write
+
+    steps:
+      - *reject_stale_run
+
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Cache sqlx-cli
+        id: sqlx-cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cargo/bin/sqlx
+          key: ${{ runner.os }}-sqlx-cli-0.8.6-rustls-postgres
+
+      # 依存のビルドスクリプトから認証情報を読めないように、認証より前に入れる
+      - name: Install sqlx-cli
+        if: steps.sqlx-cache.outputs.cache-hit != 'true'
+        run: cargo install sqlx-cli --version 0.8.6 --no-default-features --features rustls,postgres --locked
+
+      - *gcp_auth
+
+      - uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3.0.1
+
+      - name: Apply migrations
+        env:
+          GCP_PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
+        run: |
+          url="$(gcloud secrets versions access latest --secret=database-url --project="$GCP_PROJECT_ID")"
+          DATABASE_URL="$url" python3 - <<'PY'
+          import os
+          from urllib.parse import unquote, urlsplit
+
+          url = os.environ["DATABASE_URL"]
+          password = urlsplit(url).password or ""
+          for secret in (url, password, unquote(password)):
+              if secret:
+                  # ワークフローコマンドは、%25・%0D・%0A を復号して受け取る
+                  escaped = secret.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+                  print(f"::add-mask::{escaped}")
+          PY
+          if [[ "$url" != *sslmode=verify-full* ]]; then
+            echo "::error::Secret Manager の database-url に sslmode=verify-full がない（backend は require を拒否する）。secret の値を直す"
+            exit 1
+          fi
+          DATABASE_URL="$url" sqlx migrate run --source backend/migrations
+
+  backend:
+    name: Backend
+    needs: migrate
+    runs-on: ubuntu-latest
+    environment: production
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      SERVICE: ${{ vars.CLOUD_RUN_SERVICE }}
+      REGION: ${{ vars.GCP_REGION }}
+      PROJECT: ${{ vars.GCP_PROJECT_ID }}
+
+    steps:
+      - *reject_stale_run
+
+      - *gcp_auth
+
+      - uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3.0.1
+
+      - name: Deploy candidate revision
+        run: |
+          gcloud run deploy "$SERVICE" --image "$IMAGE" --region "$REGION" --project "$PROJECT" \
+            --no-traffic --tag candidate --quiet
+
+      - name: Smoke test
+        run: |
+          url="$(gcloud run services describe "$SERVICE" --region "$REGION" --project "$PROJECT" --format=json |
+            jq -er '.status.traffic[] | select(.tag == "candidate") | .url')"
+          curl --fail --silent --show-error --retry 5 --retry-all-errors --max-time 60 "$url/health"
+          status="$(curl --silent --show-error --max-time 60 --output /dev/null --write-out '%{http_code}' \
+            --header 'Content-Type: application/json' --data '{"query":"{ __typename }"}' "$url/graphql")"
+          if [[ "$status" != "401" ]]; then
+            echo "::error::トークンなしの POST /graphql が 401 ではなく $status を返した"
+            exit 1
+          fi
+
+      - name: Switch traffic
+        run: |
+          gcloud run services update-traffic "$SERVICE" --region "$REGION" --project "$PROJECT" \
+            --to-latest --remove-tags candidate --quiet
+
+  frontend:
+    name: Frontend
+    needs: backend
+    runs-on: ubuntu-latest
+    environment: production
+    permissions:
+      contents: read
+    env: *frontend_env
+
+    steps:
+      - *reject_stale_run
+
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          version: "10"
+
+      - name: Install Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22"
+          cache: "pnpm"
+          cache-dependency-path: |
+            frontend/pnpm-lock.yaml
+            .github/deploy/pnpm-lock.yaml
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+        working-directory: frontend
+
+      - name: Check frontend settings
+        run: .github/scripts/check-frontend-env.sh
+
+      - name: Build
+        run: pnpm run build
+        working-directory: frontend
+
+      - name: Install wrangler
+        run: pnpm install --frozen-lockfile --dir .github/deploy
+
+      - name: Deploy to Cloudflare Workers
+        working-directory: frontend
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: '"$GITHUB_WORKSPACE/.github/deploy/node_modules/.bin/wrangler" deploy --name "$CLOUDFLARE_WORKER_NAME"'
