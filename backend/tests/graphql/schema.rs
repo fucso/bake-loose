@@ -1,8 +1,12 @@
+use async_graphql::http::{receive_body, MultipartOptions};
 use async_graphql::Request;
 use bake_loose::domain::models::user::{User, UserId};
-use bake_loose::presentation::graphql::build_schema;
+use bake_loose::presentation::graphql::{build_schema, AppSchema};
+use serde_json::{json, Value};
 use sqlx::PgPool;
 use uuid::Uuid;
+
+use crate::support::storage;
 
 /// `tests/fixtures/projects.sql` が投入するユーザーと同じ
 pub const USER_A_ID: Uuid = Uuid::from_u128(0xaaaaaaaa_aaaa_aaaa_aaaa_aaaaaaaaaaaa);
@@ -56,6 +60,66 @@ pub async fn execute_graphql_with_errors_as(
     query: &str,
 ) -> async_graphql::Response {
     ensure_user(&pool, user).await;
-    let schema = build_schema(pool);
-    schema.execute(authenticated_request(query, user)).await
+    schema(pool)
+        .execute(authenticated_request(query, user))
+        .await
+}
+
+pub fn schema(pool: PgPool) -> AppSchema {
+    build_schema(pool, storage())
+}
+
+/// `$image` に `file` を載せた multipart リクエストの Content-Type と body
+/// （https://github.com/jaydenseric/graphql-multipart-request-spec）
+pub fn multipart_body(query: &str, mut variables: Value, file: &[u8]) -> (String, Vec<u8>) {
+    const BOUNDARY: &str = "bake-loose-test-boundary";
+    variables["image"] = Value::Null;
+    let operations = json!({ "query": query, "variables": variables });
+    let head = format!(
+        "--{BOUNDARY}\r\n\
+         Content-Disposition: form-data; name=\"operations\"\r\n\r\n\
+         {operations}\r\n\
+         --{BOUNDARY}\r\n\
+         Content-Disposition: form-data; name=\"map\"\r\n\r\n\
+         {{\"0\":[\"variables.image\"]}}\r\n\
+         --{BOUNDARY}\r\n\
+         Content-Disposition: form-data; name=\"0\"; filename=\"image.jpg\"\r\n\
+         Content-Type: image/jpeg\r\n\r\n"
+    );
+    let tail = format!("\r\n--{BOUNDARY}--\r\n");
+
+    (
+        format!("multipart/form-data; boundary={BOUNDARY}"),
+        [head.as_bytes(), file, tail.as_bytes()].concat(),
+    )
+}
+
+pub async fn upload_request(
+    pool: &PgPool,
+    user: &User,
+    query: &str,
+    variables: Value,
+    file: &[u8],
+) -> Request {
+    ensure_user(pool, user).await;
+    let (content_type, body) = multipart_body(query, variables, file);
+    receive_body(
+        Some(content_type),
+        body.as_slice(),
+        MultipartOptions::default(),
+    )
+    .await
+    .expect("Failed to parse the multipart request")
+    .data(user.clone())
+}
+
+pub async fn execute_upload_as(
+    pool: PgPool,
+    user: &User,
+    query: &str,
+    variables: Value,
+    file: &[u8],
+) -> async_graphql::Response {
+    let request = upload_request(&pool, user, query, variables, file).await;
+    schema(pool).execute(request).await
 }

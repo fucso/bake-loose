@@ -4,18 +4,22 @@
 use std::collections::BTreeSet;
 
 use async_graphql::Request;
-use bake_loose::presentation::graphql::build_schema;
+use bake_loose::domain::models::user::User;
 use serde_json::{json, Value};
 use sqlx::PgPool;
 use uuid::Uuid;
 
-use crate::graphql::schema::{execute_graphql_as, execute_graphql_with_errors_as, user_a, user_b};
+use crate::graphql::images::helpers::jpeg;
+use crate::graphql::schema::{
+    execute_graphql_as, execute_graphql_with_errors_as, execute_upload_as, schema, user_a, user_b,
+};
 
 struct Ids {
     project: String,
     trial: String,
     step: String,
     parameter: String,
+    image: String,
 }
 
 impl Ids {
@@ -25,6 +29,7 @@ impl Ids {
             trial: Uuid::new_v4().to_string(),
             step: Uuid::new_v4().to_string(),
             parameter: Uuid::new_v4().to_string(),
+            image: Uuid::new_v4().to_string(),
         }
     }
 }
@@ -33,18 +38,37 @@ impl Ids {
 struct Operation {
     field: &'static str,
     build: fn(&Ids) -> String,
+    /// `$image` に画像を添付して呼ぶ
+    uploads: bool,
+}
+
+async fn call(
+    pool: &PgPool,
+    user: &User,
+    operation: &Operation,
+    ids: &Ids,
+) -> async_graphql::Response {
+    let query = (operation.build)(ids);
+    if operation.uploads {
+        execute_upload_as(pool.clone(), user, &query, json!({}), &jpeg(8, 8)).await
+    } else {
+        execute_graphql_with_errors_as(pool.clone(), user, &query).await
+    }
 }
 
 const ID_OPERATIONS: &[Operation] = &[
     Operation {
+        uploads: false,
         field: "project",
         build: |ids| format!(r#"{{ project(id: "{}") {{ __typename }} }}"#, ids.project),
     },
     Operation {
+        uploads: false,
         field: "trial",
         build: |ids| format!(r#"{{ trial(id: "{}") {{ __typename }} }}"#, ids.trial),
     },
     Operation {
+        uploads: false,
         field: "trialsByProject",
         build: |ids| {
             format!(
@@ -54,6 +78,7 @@ const ID_OPERATIONS: &[Operation] = &[
         },
     },
     Operation {
+        uploads: false,
         field: "createTrial",
         build: |ids| {
             format!(
@@ -63,6 +88,7 @@ const ID_OPERATIONS: &[Operation] = &[
         },
     },
     Operation {
+        uploads: false,
         field: "updateTrial",
         build: |ids| {
             format!(
@@ -72,6 +98,7 @@ const ID_OPERATIONS: &[Operation] = &[
         },
     },
     Operation {
+        uploads: false,
         field: "addStep",
         build: |ids| {
             format!(
@@ -81,6 +108,7 @@ const ID_OPERATIONS: &[Operation] = &[
         },
     },
     Operation {
+        uploads: false,
         field: "updateStep",
         build: |ids| {
             format!(
@@ -90,6 +118,7 @@ const ID_OPERATIONS: &[Operation] = &[
         },
     },
     Operation {
+        uploads: false,
         field: "addParameter",
         build: |ids| {
             format!(
@@ -99,6 +128,7 @@ const ID_OPERATIONS: &[Operation] = &[
         },
     },
     Operation {
+        uploads: false,
         field: "updateParameter",
         build: |ids| {
             format!(
@@ -108,6 +138,7 @@ const ID_OPERATIONS: &[Operation] = &[
         },
     },
     Operation {
+        uploads: false,
         field: "removeParameter",
         build: |ids| {
             format!(
@@ -117,6 +148,7 @@ const ID_OPERATIONS: &[Operation] = &[
         },
     },
     Operation {
+        uploads: false,
         field: "completeStep",
         build: |ids| {
             format!(
@@ -126,6 +158,7 @@ const ID_OPERATIONS: &[Operation] = &[
         },
     },
     Operation {
+        uploads: false,
         field: "completeTrial",
         build: |ids| {
             format!(
@@ -133,6 +166,31 @@ const ID_OPERATIONS: &[Operation] = &[
                 ids.trial
             )
         },
+    },
+    Operation {
+        uploads: true,
+        field: "addTrialImage",
+        build: |ids| {
+            format!(
+                r#"mutation($image: Upload!) {{ addTrialImage(trialId: "{}", image: $image) {{ __typename }} }}"#,
+                ids.trial
+            )
+        },
+    },
+    Operation {
+        uploads: true,
+        field: "addStepImage",
+        build: |ids| {
+            format!(
+                r#"mutation($image: Upload!) {{ addStepImage(trialId: "{}", stepId: "{}", image: $image) {{ __typename }} }}"#,
+                ids.trial, ids.step
+            )
+        },
+    },
+    Operation {
+        uploads: false,
+        field: "removeImage",
+        build: |ids| format!(r#"mutation {{ removeImage(id: "{}") }}"#, ids.image),
     },
 ];
 
@@ -182,12 +240,37 @@ async fn seed_victim(pool: &PgPool) -> Ids {
         .unwrap()
         .to_string();
 
+    let image_id = seed_image(
+        pool,
+        &format!(
+            r#"mutation($image: Upload!) {{ addTrialImage(trialId: "{trial_id}", image: $image) {{ id }} }}"#
+        ),
+        "addTrialImage",
+    )
+    .await;
+    seed_image(
+        pool,
+        &format!(
+            r#"mutation($image: Upload!) {{ addStepImage(trialId: "{trial_id}", stepId: "{step_id}", image: $image) {{ id }} }}"#
+        ),
+        "addStepImage",
+    )
+    .await;
+
     Ids {
         project: project_id,
         trial: trial_id,
         step: step_id,
         parameter: parameter_id,
+        image: image_id,
     }
+}
+
+async fn seed_image(pool: &PgPool, query: &str, field: &str) -> String {
+    let response = execute_upload_as(pool.clone(), &user_b(), query, json!({}), &jpeg(8, 8)).await;
+    assert!(response.errors.is_empty(), "{:?}", response.errors);
+    let data = response.data.into_json().unwrap();
+    data[field]["id"].as_str().unwrap().to_string()
 }
 
 async fn snapshot_of_b(pool: &PgPool, ids: &Ids) -> Value {
@@ -196,7 +279,8 @@ async fn snapshot_of_b(pool: &PgPool, ids: &Ids) -> Value {
             projects {{ id name }}
             trial(id: "{}") {{
                 id name memo status completedAt
-                steps {{ id name position isCompleted parameters {{ id content }} }}
+                images {{ id }}
+                steps {{ id name position isCompleted parameters {{ id content }} images {{ id }} }}
             }}
             trialsByProject(projectId: "{}") {{ id }}
         }}"#,
@@ -228,15 +312,8 @@ async fn other_users_ids_get_the_same_response_as_nonexistent_ids(pool: PgPool) 
     let before = snapshot_of_b(&pool, &victim).await;
 
     for operation in ID_OPERATIONS {
-        let against_victim =
-            execute_graphql_with_errors_as(pool.clone(), &user_a(), &(operation.build)(&victim))
-                .await;
-        let against_nonexistent = execute_graphql_with_errors_as(
-            pool.clone(),
-            &user_a(),
-            &(operation.build)(&Ids::nonexistent()),
-        )
-        .await;
+        let against_victim = call(&pool, &user_a(), operation, &victim).await;
+        let against_nonexistent = call(&pool, &user_a(), operation, &Ids::nonexistent()).await;
 
         let observed = comparable(&against_victim);
         assert_eq!(
@@ -302,9 +379,7 @@ async fn operations_succeed_for_the_owner(pool: PgPool) {
         if operation.field == "completeTrial" {
             complete_remaining_steps(&pool, &victim).await;
         }
-        let response =
-            execute_graphql_with_errors_as(pool.clone(), &user_b(), &(operation.build)(&victim))
-                .await;
+        let response = call(&pool, &user_b(), operation, &victim).await;
         assert!(
             response.errors.is_empty(),
             "{}: 所有者の呼び出しが失敗した: {:?}",
@@ -316,8 +391,7 @@ async fn operations_succeed_for_the_owner(pool: PgPool) {
 
 #[sqlx::test(migrations = "./migrations")]
 async fn every_operation_is_covered(pool: PgPool) {
-    let schema = build_schema(pool);
-    let response = schema
+    let response = schema(pool)
         .execute(Request::new(
             r#"{
                 __schema {

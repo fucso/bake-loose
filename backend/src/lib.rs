@@ -18,12 +18,17 @@ use axum::{routing::get, Json, Router};
 use serde::{Deserialize, Serialize};
 use sqlx::PgPool;
 use tower_http::cors::{Any, CorsLayer};
+use tower_http::limit::RequestBodyLimitLayer;
 
 use crate::domain::models::user::User;
 use crate::infrastructure::firebase_auth::TokenVerifier;
 use crate::presentation::graphql::{build_schema, AppSchema};
-use crate::repository::PgUnitOfWork;
+use crate::repository::{PgUnitOfWork, S3ObjectStorage};
 use crate::use_case::user::ensure_user;
+
+/// 上限いっぱいの画像を載せた multipart が通る大きさ。
+/// async-graphql-axum は body を直接読むので、axum の `DefaultBodyLimit` は効かない
+const MAX_GRAPHQL_BODY_BYTES: usize = 6 * 1024 * 1024;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct HealthResponse {
@@ -31,8 +36,8 @@ pub struct HealthResponse {
     pub message: String,
 }
 
-pub fn create_app(pool: PgPool, verifier: Arc<TokenVerifier>) -> Router {
-    let schema = build_schema(pool.clone());
+pub fn create_app(pool: PgPool, verifier: Arc<TokenVerifier>, storage: S3ObjectStorage) -> Router {
+    let schema = build_schema(pool.clone(), storage);
     let auth = AuthState { pool, verifier };
 
     let cors = CorsLayer::new()
@@ -46,7 +51,8 @@ pub fn create_app(pool: PgPool, verifier: Arc<TokenVerifier>) -> Router {
         .route(
             "/graphql",
             get(graphql_playground)
-                .post(graphql_handler.layer(middleware::from_fn_with_state(auth, authenticate))),
+                .post(graphql_handler.layer(middleware::from_fn_with_state(auth, authenticate)))
+                .layer(RequestBodyLimitLayer::new(MAX_GRAPHQL_BODY_BYTES)),
         )
         .layer(axum::extract::Extension(schema))
         .layer(cors)
