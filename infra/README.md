@@ -126,7 +126,6 @@ gcloud iam workload-identity-pools providers describe github-actions \
 ## 9. GitHub に登録する値
 
 - `terraform output` の値を、リポジトリの Settings → Secrets and variables → Actions の Variables に登録する。
-- `firebase_api_key` は `terraform output -raw firebase_api_key` で表示する。
 
 - `GCP_PROJECT_ID`: `project_id`
 - `GCP_REGION`: `region`

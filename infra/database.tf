@@ -1,4 +1,3 @@
-# compute の自動停止は、無料プランの既定（5 分）のままにする
 resource "neon_project" "db" {
   name          = "bake-loose"
   org_id        = var.neon_org_id
@@ -15,7 +14,6 @@ resource "neon_project" "db" {
   }
 }
 
-# ephemeral の値は state と plan に保存されない
 ephemeral "neon_connection_uri" "db" {
   project_id = neon_project.db.id
   database   = neon_project.db.database_name

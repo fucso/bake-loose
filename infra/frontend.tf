@@ -1,4 +1,3 @@
-# Worker の入れ物だけを作る。中身（アセットと版）は GitHub Actions の wrangler がアップロードする
 resource "cloudflare_worker" "frontend" {
   account_id = var.cloudflare_account_id
   name       = "bake-loose"

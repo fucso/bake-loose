@@ -4,7 +4,6 @@ resource "google_iam_workload_identity_pool" "github" {
   depends_on = [google_project_service.apis]
 }
 
-# PR・fork・pull_request_target・main 以外のブランチは、条件で拒否する
 resource "google_iam_workload_identity_pool_provider" "github_actions" {
   workload_identity_pool_id          = google_iam_workload_identity_pool.github.workload_identity_pool_id
   workload_identity_pool_provider_id = "github-actions"
@@ -42,7 +41,6 @@ resource "google_service_account_iam_member" "github_workload_identity" {
   member             = "principalSet://iam.googleapis.com/${google_iam_workload_identity_pool.github.name}/attribute.repository_id/${var.github_repository_id}"
 }
 
-# deployer の権限は、project ではなく対象のリソースに付ける
 resource "google_artifact_registry_repository_iam_member" "deployer" {
   location   = google_artifact_registry_repository.backend.location
   repository = google_artifact_registry_repository.backend.name
@@ -63,8 +61,7 @@ resource "google_service_account_iam_member" "deployer_act_as_runtime" {
   member             = google_service_account.github_deployer.member
 }
 
-# CI がマイグレーションを適用するために読む
-resource "google_secret_manager_secret_iam_member" "deployer_database_url" {
+resource "google_secret_manager_secret_iam_member" "deployer_migration_database_url" {
   secret_id = google_secret_manager_secret.database_url.id
   role      = "roles/secretmanager.secretAccessor"
   member    = google_service_account.github_deployer.member

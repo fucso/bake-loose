@@ -30,10 +30,8 @@ output "deployer_service_account" {
   value = google_service_account.github_deployer.email
 }
 
-# ブラウザに配る公開の値。sensitive は plan と apply の表示に出さないため
 output "firebase_api_key" {
-  value     = data.google_firebase_web_app_config.frontend.api_key
-  sensitive = true
+  value = data.google_firebase_web_app_config.frontend.api_key
 }
 
 output "firebase_auth_domain" {

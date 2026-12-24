@@ -1,3 +1,7 @@
+locals {
+  bootstrap_image = "us-docker.pkg.dev/cloudrun/container/hello"
+}
+
 resource "google_service_account" "backend_runtime" {
   account_id   = "backend-runtime"
   display_name = "backend の実行用"
@@ -31,8 +35,7 @@ resource "google_cloud_run_v2_service" "backend" {
     }
 
     containers {
-      # 初回の作成用。実際のイメージは GitHub Actions がデプロイする
-      image = "us-docker.pkg.dev/cloudrun/container/hello"
+      image = local.bootstrap_image
 
       resources {
         limits = {
@@ -78,7 +81,7 @@ resource "google_cloud_run_v2_service" "backend" {
     }
   }
 
-  # デプロイのたびに変わる値。client と client_version はデプロイに使うツールが書き込む
+  # client と client_version はデプロイに使うツールが書き込む
   lifecycle {
     ignore_changes = [
       template[0].containers[0].image,
@@ -94,8 +97,7 @@ resource "google_cloud_run_v2_service" "backend" {
   ]
 }
 
-# 認証は backend が Firebase の ID トークンで行うので、呼び出しは公開する
-resource "google_cloud_run_v2_service_iam_member" "public_invoker" {
+resource "google_cloud_run_v2_service_iam_member" "public_invoker_auth_by_firebase" {
   location = google_cloud_run_v2_service.backend.location
   name     = google_cloud_run_v2_service.backend.name
   role     = "roles/run.invoker"
