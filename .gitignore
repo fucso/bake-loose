@@ -18,3 +18,15 @@
 
 # Python bytecode
 __pycache__/
+
+# Terraform
+infra/.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+!*.tfvars.example
+*.tfplan
+tfplan
+infra/backend.hcl
+crash.log
+.terraform.tfstate.lock.info
