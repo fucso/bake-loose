@@ -52,7 +52,7 @@ const StepTimeline = ({
                 trialId={trialId}
                 onAdded={onChanged}
                 onBusyChange={onBusyChange}
-                variant="default"
+                prominent
               />
             )
           }
