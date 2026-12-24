@@ -17,9 +17,10 @@ psql -q -v ON_ERROR_STOP=1 "$DATABASE_URL" -c "DO \$\$ DECLARE t text; BEGIN
   IF t IS NOT NULL THEN EXECUTE 'TRUNCATE ' || t || ' RESTART IDENTITY CASCADE'; END IF;
 END \$\$"
 
+# Auth エミュレーターのユーザーは消さない。シナリオはこのユーザーでログインし、users 行は最初のリクエストで作り直される
 log "シナリオを実行（出力: $OUT）"
 (cd "$RUNNER" && SCREENCAST_OUT="$OUT" BASE_URL="http://localhost:$FRONTEND_PORT" \
-  GRAPHQL_URL="http://localhost:$BACKEND_PORT/graphql" \
+  GRAPHQL_URL="http://localhost:$BACKEND_PORT/graphql" FIREBASE_AUTH_EMULATOR_HOST="$AUTH_EMULATOR_HOST" \
   npx --no-install playwright test --reporter=list --trace off) \
   || die "シナリオが失敗しました。$RUNNER/test-results の error-context.md と動画を確認してください"
 

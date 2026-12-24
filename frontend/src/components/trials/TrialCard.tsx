@@ -1,8 +1,9 @@
 import { Link } from "react-router-dom"
 
+import { TrialReviewSummary } from "@/components/trials/TrialReviewSummary"
 import { TrialStatusBadge } from "@/components/trials/TrialStatusBadge"
 import { formatDateTime } from "@/lib/datetime"
-import { FALLBACK_TRIAL_NAME, type TrialStatus } from "@/lib/trial"
+import { FALLBACK_TRIAL_NAME, type TrialReview, type TrialStatus } from "@/lib/trial"
 import { cn } from "@/lib/utils"
 
 type Trial = {
@@ -10,7 +11,7 @@ type Trial = {
   name: string | null
   status: TrialStatus
   completedAt: string | null
-}
+} & Partial<TrialReview>
 
 type TrialCardProps = {
   trial: Trial
@@ -36,6 +37,15 @@ const TrialCard = ({ trial, projectId, className }: TrialCardProps) => {
       </div>
       {trial.completedAt && (
         <span className="text-xs text-muted-foreground">完了 {formatDateTime(trial.completedAt)}</span>
+      )}
+      {trial.status === "COMPLETED" && (
+        <TrialReviewSummary
+          review={{
+            myRating: trial.myRating ?? null,
+            otherReviewCount: trial.otherReviewCount ?? 0,
+            weightedAverageRating: trial.weightedAverageRating ?? null,
+          }}
+        />
       )}
     </Link>
   )

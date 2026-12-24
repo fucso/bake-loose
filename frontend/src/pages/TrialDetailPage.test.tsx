@@ -154,6 +154,45 @@ const renderPage = (
   )
 
 describe('TrialDetailPage', () => {
+  const completedResponse = (myRating: number | null) => ({
+    trial: {
+      ...trialResponse.trial,
+      status: 'COMPLETED',
+      completedAt: '2026-01-02T09:00:00+09:00',
+      myRating,
+      otherReviewCount: 1,
+      weightedAverageRating: 3.5,
+    },
+  })
+
+  it('完成した Trial には星をつける操作を出し、自分の星を選択状態にする', async () => {
+    renderPage(createMockClient({ Trial: completedResponse(4) }))
+
+    expect(await screen.findByRole('radio', { name: '星4' })).toBeChecked()
+  })
+
+  it('星をつけると、送信後も選択した星が表示され続ける', async () => {
+    renderPage(
+      createMockClient({
+        Trial: completedResponse(null),
+        RateTrial: {
+          rateTrial: { id: TRIAL_ID, myRating: 5, otherReviewCount: 1, weightedAverageRating: 4 },
+        },
+      }),
+    )
+
+    fireEvent.click(await screen.findByRole('radio', { name: '星5' }))
+
+    await waitFor(() => expect(screen.getByRole('radio', { name: '星5' })).toBeChecked())
+  })
+
+  it('記録中の Trial には星をつける操作を出さない', async () => {
+    renderPage(createMockClient({ Trial: trialResponse }))
+
+    await screen.findByRole('heading', { name: '加水率70%' })
+    expect(screen.queryByRole('radio')).not.toBeInTheDocument()
+  })
+
   it('Trialの情報と工程をposition順のタイムラインで表示する', async () => {
     renderPage(createMockClient({ Trial: trialResponse }))
 
