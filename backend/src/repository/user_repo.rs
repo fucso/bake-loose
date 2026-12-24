@@ -35,7 +35,7 @@ impl UserRepository for PgUserRepository {
             .map_err(|e| map_sqlx_error(e, "user"))
     }
 
-    async fn save_if_absent(&self, user: &User) -> Result<(), RepositoryError> {
+    async fn save_if_absent(&self, user: &User, firebase_uid: &str) -> Result<(), RepositoryError> {
         let query = sqlx::query(
             r#"
             INSERT INTO users (id, firebase_uid)
@@ -44,7 +44,7 @@ impl UserRepository for PgUserRepository {
             "#,
         )
         .bind(user.id().0)
-        .bind(user.firebase_uid());
+        .bind(firebase_uid);
 
         self.executor
             .execute(query)
