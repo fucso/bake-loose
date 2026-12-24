@@ -6,13 +6,24 @@ pub mod presentation;
 pub mod repository;
 pub mod use_case;
 
+use std::sync::Arc;
+
 use async_graphql_axum::{GraphQLRequest, GraphQLResponse};
+use axum::extract::{Request, State};
+use axum::handler::Handler;
+use axum::http::{header, StatusCode};
+use axum::middleware::{self, Next};
+use axum::response::{IntoResponse, Response};
 use axum::{routing::get, Json, Router};
 use serde::{Deserialize, Serialize};
 use sqlx::PgPool;
 use tower_http::cors::{Any, CorsLayer};
 
+use crate::domain::models::user::User;
+use crate::infrastructure::firebase_auth::TokenVerifier;
 use crate::presentation::graphql::{build_schema, AppSchema};
+use crate::repository::PgUnitOfWork;
+use crate::use_case::user::ensure_user;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct HealthResponse {
@@ -20,8 +31,9 @@ pub struct HealthResponse {
     pub message: String,
 }
 
-pub fn create_app(pool: PgPool) -> Router {
-    let schema = build_schema(pool);
+pub fn create_app(pool: PgPool, verifier: Arc<TokenVerifier>) -> Router {
+    let schema = build_schema(pool.clone());
+    let auth = AuthState { pool, verifier };
 
     let cors = CorsLayer::new()
         .allow_origin(Any)
@@ -31,7 +43,11 @@ pub fn create_app(pool: PgPool) -> Router {
     Router::new()
         .route("/health", get(health_check))
         .route("/", get(health_check))
-        .route("/graphql", get(graphql_playground).post(graphql_handler))
+        .route(
+            "/graphql",
+            get(graphql_playground)
+                .post(graphql_handler.layer(middleware::from_fn_with_state(auth, authenticate))),
+        )
         .layer(axum::extract::Extension(schema))
         .layer(cors)
 }
@@ -43,11 +59,59 @@ async fn health_check() -> Json<HealthResponse> {
     })
 }
 
+#[derive(Clone)]
+struct AuthState {
+    pool: PgPool,
+    verifier: Arc<TokenVerifier>,
+}
+
+async fn authenticate(State(auth): State<AuthState>, mut req: Request, next: Next) -> Response {
+    let Some(token) = bearer_token(&req) else {
+        return unauthenticated();
+    };
+    let firebase_uid = match auth.verifier.verify(token).await {
+        Ok(uid) => uid,
+        Err(e) => {
+            tracing::warn!("ID token rejected: {:?}", e);
+            return unauthenticated();
+        }
+    };
+
+    let mut uow = PgUnitOfWork::new(auth.pool.clone());
+    match ensure_user::execute(&mut uow, &firebase_uid).await {
+        Ok(user) => {
+            req.extensions_mut().insert(user);
+            next.run(req).await
+        }
+        Err(e) => {
+            tracing::error!("Failed to resolve user: {:?}", e);
+            StatusCode::INTERNAL_SERVER_ERROR.into_response()
+        }
+    }
+}
+
+fn bearer_token(req: &Request) -> Option<&str> {
+    let value = req.headers().get(header::AUTHORIZATION)?.to_str().ok()?;
+    let (scheme, token) = value.split_once(' ')?;
+    (scheme.eq_ignore_ascii_case("bearer") && !token.trim().is_empty()).then(|| token.trim())
+}
+
+fn unauthenticated() -> Response {
+    let body = serde_json::json!({
+        "errors": [{
+            "message": "ログインが必要です",
+            "extensions": { "code": "UNAUTHENTICATED" }
+        }]
+    });
+    (StatusCode::UNAUTHORIZED, Json(body)).into_response()
+}
+
 async fn graphql_handler(
     schema: axum::extract::Extension<AppSchema>,
+    axum::extract::Extension(user): axum::extract::Extension<User>,
     req: GraphQLRequest,
 ) -> GraphQLResponse {
-    schema.execute(req.into_inner()).await.into()
+    schema.execute(req.into_inner().data(user)).await.into()
 }
 
 async fn graphql_playground() -> axum::response::Html<String> {

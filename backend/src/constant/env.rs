@@ -5,6 +5,10 @@ pub struct Env {
     pub database_url: String,
 
     pub server_port: u16,
+
+    pub firebase_project_id: String,
+
+    pub firebase_auth_emulator: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -38,9 +42,24 @@ pub fn load() -> Result<(), LoadError> {
         Err(_) => 8080,
     };
 
+    let firebase_project_id =
+        std::env::var("FIREBASE_PROJECT_ID").map_err(|_| LoadError::MissingEnv {
+            name: "FIREBASE_PROJECT_ID",
+        })?;
+    if firebase_project_id.is_empty() {
+        return Err(LoadError::InvalidValue {
+            name: "FIREBASE_PROJECT_ID",
+        });
+    }
+
+    let firebase_auth_emulator =
+        std::env::var("FIREBASE_AUTH_EMULATOR_HOST").is_ok_and(|host| !host.is_empty());
+
     let env = Env {
         database_url,
         server_port,
+        firebase_project_id,
+        firebase_auth_emulator,
     };
 
     // 競合する可能性があるので、エラーは無視（別スレッドで初期化済み）

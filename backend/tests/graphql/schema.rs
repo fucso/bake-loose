@@ -1,9 +1,15 @@
+use async_graphql::Request;
+use bake_loose::domain::models::user::User;
 use bake_loose::presentation::graphql::build_schema;
 use sqlx::PgPool;
 
+fn authenticated_request(query: &str) -> Request {
+    Request::new(query).data(User::new())
+}
+
 pub async fn execute_graphql(pool: PgPool, query: &str) -> serde_json::Value {
     let schema = build_schema(pool);
-    let response = schema.execute(query).await;
+    let response = schema.execute(authenticated_request(query)).await;
 
     assert!(
         response.errors.is_empty(),
@@ -16,5 +22,5 @@ pub async fn execute_graphql(pool: PgPool, query: &str) -> serde_json::Value {
 
 pub async fn execute_graphql_with_errors(pool: PgPool, query: &str) -> async_graphql::Response {
     let schema = build_schema(pool);
-    schema.execute(query).await
+    schema.execute(authenticated_request(query)).await
 }

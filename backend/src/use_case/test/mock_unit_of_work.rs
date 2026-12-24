@@ -8,9 +8,11 @@ use crate::domain::models::project::{Project, ProjectId};
 use crate::domain::models::step::{Step, StepId};
 use crate::domain::models::trial::{Trial, TrialId};
 use crate::domain::models::trial_change::TrialChange;
+use crate::domain::models::user::User;
 use crate::ports::project_repository::ProjectRepository;
 use crate::ports::scope::trial_scope::TrialScope;
 use crate::ports::trial_repository::TrialRepository;
+use crate::ports::user_repository::UserRepository;
 use crate::ports::{ProjectSort, ProjectSortColumn, RepositoryError, SortDirection, UnitOfWork};
 
 /// モックは常に完全な Trial を持つため、PgTrialRepository と同じ観測結果になるよう scope 外のレイヤーを取り除く
@@ -404,9 +406,42 @@ impl TrialRepository for MockTrialRepository {
     }
 }
 
+#[derive(Clone)]
+pub struct MockUserRepository {
+    users: Arc<Mutex<Vec<(String, User)>>>,
+    save_failure: SaveFailure,
+    _tx_handle: Option<TxHandle>,
+}
+
+#[async_trait::async_trait]
+impl UserRepository for MockUserRepository {
+    async fn find_by_firebase_uid(
+        &self,
+        firebase_uid: &str,
+    ) -> Result<Option<User>, RepositoryError> {
+        let users = self.users.lock().await;
+        Ok(users
+            .iter()
+            .find(|(uid, _)| uid == firebase_uid)
+            .map(|(_, user)| user.clone()))
+    }
+
+    async fn save_if_absent(&self, user: &User, firebase_uid: &str) -> Result<(), RepositoryError> {
+        if let Some(error) = save_failure(&self.save_failure) {
+            return Err(error);
+        }
+        let mut users = self.users.lock().await;
+        if !users.iter().any(|(uid, _)| uid == firebase_uid) {
+            users.push((firebase_uid.to_string(), user.clone()));
+        }
+        Ok(())
+    }
+}
+
 pub struct MockUnitOfWork {
     projects: Arc<Mutex<Vec<Project>>>,
     trials: Arc<Mutex<Vec<Trial>>>,
+    users: Arc<Mutex<Vec<(String, User)>>>,
     save_failure: SaveFailure,
     commit_count: usize,
     rollback_count: usize,
@@ -419,6 +454,7 @@ impl Default for MockUnitOfWork {
         Self {
             projects: Arc::new(Mutex::new(Vec::new())),
             trials: Arc::new(Mutex::new(Vec::new())),
+            users: Arc::new(Mutex::new(Vec::new())),
             save_failure: Arc::new(StdMutex::new(None)),
             commit_count: 0,
             rollback_count: 0,
@@ -462,6 +498,7 @@ impl MockUnitOfWork {
 impl UnitOfWork for MockUnitOfWork {
     type ProjectRepo = MockProjectRepository;
     type TrialRepo = MockTrialRepository;
+    type UserRepo = MockUserRepository;
 
     fn project_repository(&mut self) -> Self::ProjectRepo {
         MockProjectRepository::new(
@@ -477,6 +514,14 @@ impl UnitOfWork for MockUnitOfWork {
             self.save_failure.clone(),
             self.tx_handle.clone(),
         )
+    }
+
+    fn user_repository(&mut self) -> Self::UserRepo {
+        MockUserRepository {
+            users: self.users.clone(),
+            save_failure: self.save_failure.clone(),
+            _tx_handle: self.tx_handle.clone(),
+        }
     }
 
     async fn begin(&mut self) -> Result<(), RepositoryError> {

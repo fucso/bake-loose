@@ -1,9 +1,14 @@
 import type { APIRequestContext } from "@playwright/test"
 
+import { signInWithGoogle, USERS } from "./auth.ts"
 import { GRAPHQL_URL } from "./env.ts"
 
 export const gql = async <T>(request: APIRequestContext, query: string, variables?: object): Promise<T> => {
-  const res = await request.post(GRAPHQL_URL, { data: { query, variables } })
+  const { idToken } = await signInWithGoogle(USERS.main)
+  const res = await request.post(GRAPHQL_URL, {
+    headers: { authorization: `Bearer ${idToken}` },
+    data: { query, variables },
+  })
   const json = await res.json()
   if (json.errors) throw new Error(JSON.stringify(json.errors))
   return json.data as T

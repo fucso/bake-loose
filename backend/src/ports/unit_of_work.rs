@@ -1,6 +1,7 @@
 use crate::ports::error::RepositoryError;
 use crate::ports::project_repository::ProjectRepository;
 use crate::ports::trial_repository::TrialRepository;
+use crate::ports::user_repository::UserRepository;
 
 /// 永続化は `save_project` / `save_trial` 経由で行い、リポジトリを直接呼ばない。
 /// リポジトリはトランザクションの `Arc` を clone して保持するため、一時値が生存したまま
@@ -11,9 +12,13 @@ pub trait UnitOfWork: Send + Sync {
 
     type TrialRepo: TrialRepository;
 
+    type UserRepo: UserRepository;
+
     fn project_repository(&mut self) -> Self::ProjectRepo;
 
     fn trial_repository(&mut self) -> Self::TrialRepo;
+
+    fn user_repository(&mut self) -> Self::UserRepo;
 
     async fn begin(&mut self) -> Result<(), RepositoryError>;
 
