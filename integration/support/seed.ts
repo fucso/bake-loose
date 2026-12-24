@@ -91,7 +91,11 @@ export const seedTrial = async (
     key: "発酵場所",
     value: { type: "text", value: "冷蔵庫" },
   })
-  await addStep(request, trialId, "成形・焼成")
-  if (input.completedAt) await completeTrial(request, trialId, input.completedAt)
+  const baking = await addStep(request, trialId, "成形・焼成")
+  if (input.completedAt) {
+    await completeStep(request, trialId, proofing, input.completedAt)
+    await completeStep(request, trialId, baking, input.completedAt)
+    await completeTrial(request, trialId, input.completedAt)
+  }
   return trialId
 }

@@ -3,11 +3,11 @@ import { expect, fn, userEvent, within } from 'storybook/test'
 import { Provider } from 'urql'
 
 import { createMockClient, MockGraphQLError } from '../../../test/mocks/urql'
-import { CreateTrialSheet } from './CreateTrialSheet'
+import { CreateTrialModal } from './CreateTrialModal'
 
 const meta = {
-  title: 'trials/CreateTrialSheet',
-  component: CreateTrialSheet,
+  title: 'trials/CreateTrialModal',
+  component: CreateTrialModal,
   parameters: {
     layout: 'fullscreen',
   },
@@ -25,7 +25,7 @@ const meta = {
       </Provider>
     ),
   ],
-} satisfies Meta<typeof CreateTrialSheet>
+} satisfies Meta<typeof CreateTrialModal>
 
 export default meta
 

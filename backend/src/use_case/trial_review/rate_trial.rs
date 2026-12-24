@@ -1,13 +1,14 @@
 use uuid::Uuid;
 
-use crate::domain::actions::trial::rate_trial;
-use crate::domain::models::trial::{Trial, TrialId};
+use crate::domain::actions::trial_review::rate_trial;
+use crate::domain::models::trial::TrialId;
 use crate::domain::models::trial_review::BrowserId;
 use crate::domain::models::user::UserId;
 use crate::ports::scope::trial_scope::TrialScope;
 use crate::ports::trial_repository::TrialRepository;
 use crate::ports::{RepositoryError, UnitOfWork};
 
+use super::attach_summaries::{attach_summary, ReviewSummaryRequest, TrialWithSummary};
 use super::save_review;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -15,7 +16,7 @@ pub struct Input {
     pub owner_id: UserId,
     pub trial_id: Uuid,
     pub browser_id: BrowserId,
-    pub rating: i32,
+    pub rating: u8,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -40,7 +41,8 @@ pub async fn execute<U: UnitOfWork>(
     uow: &mut U,
     input: Input,
     return_scope: TrialScope,
-) -> Result<Trial, Error> {
+    summary: ReviewSummaryRequest,
+) -> Result<TrialWithSummary, Error> {
     let trial = uow
         .trial_repository()
         .find_by_id(&TrialId(input.trial_id), &input.owner_id, return_scope)
@@ -48,8 +50,9 @@ pub async fn execute<U: UnitOfWork>(
         .map_err(|e| Error::Infrastructure(format!("{:?}", e)))?
         .ok_or(Error::NotFound)?;
 
+    let owner_id = input.owner_id;
     let command = rate_trial::Command {
-        reviewer_id: input.owner_id,
+        reviewer_id: owner_id.clone(),
         browser_id: input.browser_id,
         rating: input.rating,
     };
@@ -65,12 +68,15 @@ pub async fn execute<U: UnitOfWork>(
         .await
         .map_err(|e| Error::Infrastructure(format!("{:?}", e)))?;
 
-    Ok(trial)
+    attach_summary(uow, &owner_id, trial, summary)
+        .await
+        .map_err(|e| Error::Infrastructure(format!("{:?}", e)))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::domain::models::trial::Trial;
     use crate::domain::models::trial::TrialStatus;
     use crate::ports::TrialReviewRepository;
     use crate::use_case::test::{test_owner, MockUnitOfWork};
@@ -86,7 +92,7 @@ mod tests {
         id
     }
 
-    fn input(trial_id: Uuid, rating: i32) -> Input {
+    fn input(trial_id: Uuid, rating: u8) -> Input {
         Input {
             owner_id: test_owner(),
             trial_id,
@@ -100,13 +106,23 @@ mod tests {
         let mut uow = MockUnitOfWork::default();
         let trial_id = seed_trial(&mut uow, &test_owner(), true).await;
 
-        let trial = execute(&mut uow, input(trial_id, 2), TrialScope::Trial)
-            .await
-            .unwrap();
-        assert_eq!(trial.status(), &TrialStatus::Completed);
-        execute(&mut uow, input(trial_id, 0), TrialScope::Trial)
-            .await
-            .unwrap();
+        let trial = execute(
+            &mut uow,
+            input(trial_id, 2),
+            TrialScope::Trial,
+            ReviewSummaryRequest::Skip,
+        )
+        .await
+        .unwrap();
+        assert_eq!(trial.trial.status(), &TrialStatus::Completed);
+        execute(
+            &mut uow,
+            input(trial_id, 0),
+            TrialScope::Trial,
+            ReviewSummaryRequest::Skip,
+        )
+        .await
+        .unwrap();
 
         let tally = uow
             .trial_review_repository()
@@ -122,7 +138,13 @@ mod tests {
         let mut uow = MockUnitOfWork::default();
         let trial_id = seed_trial(&mut uow, &test_owner(), false).await;
 
-        let result = execute(&mut uow, input(trial_id, 3), TrialScope::Trial).await;
+        let result = execute(
+            &mut uow,
+            input(trial_id, 3),
+            TrialScope::Trial,
+            ReviewSummaryRequest::Skip,
+        )
+        .await;
 
         assert_eq!(
             result.unwrap_err(),
@@ -135,7 +157,13 @@ mod tests {
         let mut uow = MockUnitOfWork::default();
         let trial_id = seed_trial(&mut uow, &test_owner(), true).await;
 
-        let result = execute(&mut uow, input(trial_id, 6), TrialScope::Trial).await;
+        let result = execute(
+            &mut uow,
+            input(trial_id, 6),
+            TrialScope::Trial,
+            ReviewSummaryRequest::Skip,
+        )
+        .await;
 
         assert_eq!(
             result.unwrap_err(),
@@ -148,7 +176,13 @@ mod tests {
         let mut uow = MockUnitOfWork::default();
         let trial_id = seed_trial(&mut uow, &UserId::new(), true).await;
 
-        let result = execute(&mut uow, input(trial_id, 3), TrialScope::Trial).await;
+        let result = execute(
+            &mut uow,
+            input(trial_id, 3),
+            TrialScope::Trial,
+            ReviewSummaryRequest::Skip,
+        )
+        .await;
 
         assert_eq!(result.unwrap_err(), Error::NotFound);
     }
@@ -159,7 +193,13 @@ mod tests {
         let trial_id = seed_trial(&mut uow, &test_owner(), true).await;
         uow.fail_save();
 
-        let result = execute(&mut uow, input(trial_id, 3), TrialScope::Trial).await;
+        let result = execute(
+            &mut uow,
+            input(trial_id, 3),
+            TrialScope::Trial,
+            ReviewSummaryRequest::Skip,
+        )
+        .await;
 
         assert!(matches!(result, Err(Error::Infrastructure(_))));
         assert_eq!(

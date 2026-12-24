@@ -2,8 +2,9 @@ use std::collections::HashMap;
 
 use async_trait::async_trait;
 
+use crate::domain::models::trial::review_summary::ReviewTally;
 use crate::domain::models::trial::TrialId;
-use crate::domain::models::trial_review::{ReviewTally, TrialReview};
+use crate::domain::models::trial_review::TrialReview;
 use crate::domain::models::user::UserId;
 use crate::ports::error::RepositoryError;
 use crate::ports::trial_review_repository::TrialReviewRepository;

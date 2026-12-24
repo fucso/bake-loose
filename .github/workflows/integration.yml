@@ -15,6 +15,10 @@ concurrency:
   group: integration-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+env:
+  # compose.ci.yaml が使う。イメージのキャッシュの識別名（サービスごとの識別名は compose.ci.yaml で付く）
+  IT_CACHE_SCOPE: ${{ github.ref_name == github.event.repository.default_branch && 'main' || 'branch' }}
+
 jobs:
   screenshots:
     name: Screenshots
@@ -38,6 +42,34 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: "22"
+
+      # 依存（cargo・pnpm）のキャッシュ先。actions/cache は、パスに ".." を含められない
+      - name: Set cache directory
+        run: echo "IT_CACHE_DIR=$RUNNER_TEMP/it-cache" >> "$GITHUB_ENV"
+
+      - uses: docker/setup-buildx-action@v3
+
+      # type=gha のイメージキャッシュが使う認証情報を、compose のビルドに渡す
+      - uses: crazy-max/ghaction-github-runtime@v3
+
+      - name: Restore cargo cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            ${{ env.IT_CACHE_DIR }}/cargo
+            ${{ env.IT_CACHE_DIR }}/target
+          key: integration-cargo-${{ hashFiles('backend/Cargo.lock') }}
+          restore-keys: integration-cargo-
+
+      - name: Restore pnpm cache
+        uses: actions/cache@v4
+        with:
+          path: ${{ env.IT_CACHE_DIR }}/pnpm
+          key: integration-pnpm-${{ hashFiles('integration/pnpm-lock.yaml') }}
+          restore-keys: integration-pnpm-
+
+      - name: Prepare cache directories
+        run: mkdir -p "$IT_CACHE_DIR"/{cargo,target,pnpm}
 
       # 撮影は Docker（integration/compose.yaml）で行う。ここで入れるのは比較スクリプト用
       - name: Install integration dependencies
@@ -73,15 +105,16 @@ jobs:
 
       - name: Capture head screenshots
         run: |
-          docker compose -f integration/compose.yaml up -d --build --wait
-          docker compose -f integration/compose.yaml exec -T runner scripts/test.sh
-          docker compose -f integration/compose.yaml down -v
+          compose=(docker compose -f integration/compose.yaml -f integration/compose.ci.yaml)
+          "${compose[@]}" up -d --build --wait
+          "${compose[@]}" exec -T runner scripts/test.sh
+          "${compose[@]}" down -v
           rm -rf "$RUNNER_TEMP/head-shots"
           cp -r integration/screenshots "$RUNNER_TEMP/head-shots"
 
       - name: Show compose logs on failure
         if: failure()
-        run: docker compose -f integration/compose.yaml logs --no-color --tail 80 || true
+        run: docker compose -f integration/compose.yaml -f integration/compose.ci.yaml logs --no-color --tail 80 || true
 
       - name: Skip base capture
         if: github.event_name == 'pull_request' && steps.base-cache.outputs.cache-hit == 'true'
@@ -101,7 +134,7 @@ jobs:
           git worktree add "$RUNNER_TEMP/base-src" "${{ steps.base.outputs.sha }}"
           mkdir -p "$RUNNER_TEMP/base-shots"
           if [[ -f "$RUNNER_TEMP/base-src/integration/compose.yaml" ]]; then
-            compose=(docker compose -f "$RUNNER_TEMP/base-src/integration/compose.yaml")
+            compose=(docker compose -f "$RUNNER_TEMP/base-src/integration/compose.yaml" -f integration/compose.ci.yaml)
             "${compose[@]}" up -d --build --wait
             # runner 内のスクリプトは、merge-base の版によって test.sh（新）か run.sh（旧）
             if [[ -f "$RUNNER_TEMP/base-src/integration/scripts/test.sh" ]]; then
@@ -162,3 +195,8 @@ jobs:
           while IFS= read -r file; do attach+=(--attach "$file"); done < attachments.txt
           gh pr-artifact publish "$PR_URL" --name screenshot-report --body-file report.md \
             --commit "$HEAD_SHA" "${attach[@]}"
+
+      # コンテナ内の root が作ったファイルは、actions/cache の保存（post step）が読めない。所有者を戻す
+      - name: Fix cache ownership
+        if: always()
+        run: sudo chown -R "$(id -u):$(id -g)" "$IT_CACHE_DIR"
