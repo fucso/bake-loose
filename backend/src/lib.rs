@@ -8,6 +8,7 @@ pub mod use_case;
 
 use std::sync::Arc;
 
+use async_graphql::ErrorExtensions;
 use async_graphql_axum::{GraphQLRequest, GraphQLResponse};
 use axum::extract::{Request, State};
 use axum::handler::Handler;
@@ -21,8 +22,10 @@ use tower_http::catch_panic::CatchPanicLayer;
 use tower_http::cors::{Any, CorsLayer};
 use tower_http::limit::RequestBodyLimitLayer;
 
+use crate::domain::errors::image_error;
 use crate::domain::models::user::User;
 use crate::infrastructure::firebase_auth::TokenVerifier;
+use crate::presentation::graphql::error::UserFacingError;
 use crate::presentation::graphql::{build_schema, AppSchema};
 use crate::repository::{PgUnitOfWork, S3ObjectStorage};
 use crate::use_case::user::ensure_user;
@@ -52,7 +55,8 @@ pub fn create_app(pool: PgPool, verifier: Arc<TokenVerifier>, storage: S3ObjectS
             "/graphql",
             get(graphql_playground)
                 .post(graphql_handler.layer(middleware::from_fn_with_state(auth, authenticate)))
-                .layer(RequestBodyLimitLayer::new(MAX_GRAPHQL_BODY_BYTES)),
+                .layer(RequestBodyLimitLayer::new(MAX_GRAPHQL_BODY_BYTES))
+                .layer(middleware::map_response(body_too_large_as_graphql_error)),
         )
         .layer(axum::extract::Extension(schema))
         .layer(cors)
@@ -112,6 +116,19 @@ fn unauthenticated() -> Response {
         }]
     });
     (StatusCode::UNAUTHORIZED, Json(body)).into_response()
+}
+
+/// `RequestBodyLimitLayer` の 413 は本文が平文なので、画像の容量超過と同じ GraphQL のエラーにする
+async fn body_too_large_as_graphql_error(response: Response) -> Response {
+    if response.status() != StatusCode::PAYLOAD_TOO_LARGE {
+        return response;
+    }
+    let error = image_error::Error::TooLarge
+        .to_user_facing()
+        .extend()
+        .into_server_error(Default::default());
+    let body = async_graphql::Response::from_errors(vec![error]);
+    (StatusCode::PAYLOAD_TOO_LARGE, Json(body)).into_response()
 }
 
 async fn graphql_handler(

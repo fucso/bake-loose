@@ -118,10 +118,14 @@ async fn body_over_the_request_limit_is_refused_with_or_without_content_length(p
     let (_, query, variables) = add_image_operation(&trial_id, None);
     let (content_type, body) = multipart_body(&query, variables, &jpeg_of_len(MAX_BODY_BYTES));
 
-    let (declared, _) = post(&app, &content_type, body.clone(), true).await;
+    let (declared, response) = post(&app, &content_type, body.clone(), true).await;
     let (streamed, _) = post(&app, &content_type, body, false).await;
 
     assert_eq!(declared, StatusCode::PAYLOAD_TOO_LARGE);
+    assert_eq!(
+        response["errors"][0]["extensions"]["code"], "IMAGE_TOO_LARGE",
+        "{response}"
+    );
     // 長さを宣言しない body は、読んでいる途中で打ち切られる
     assert!(streamed.is_client_error(), "{streamed}");
     assert_eq!(image_row_count(&pool).await, 0);
