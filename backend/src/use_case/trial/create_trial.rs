@@ -72,7 +72,6 @@ pub async fn execute<U: UnitOfWork>(
         .await
         .map_err(|e| Error::Infrastructure(format!("{:?}", e)))?;
 
-    // 作成直後の Trial にはレビューが無いため、集計の問い合わせは不要
     let review_summary = (summary == ReviewSummaryRequest::Include).then(ReviewSummary::default);
 
     Ok(TrialWithSummary {

@@ -27,7 +27,6 @@ pub trait UserFacingError {
     fn to_user_facing(&self) -> GraphQLError;
 }
 
-/// ユースケースの返却が呼び出し側の要求を満たさない場合に、panic せず内部エラーにする。
 pub fn missing_after_use_case(context: &str) -> async_graphql::Error {
     log::error!("{context}");
     GraphQLError::new("内部エラーが発生しました", "INTERNAL_ERROR").extend()

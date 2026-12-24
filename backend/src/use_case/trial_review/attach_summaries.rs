@@ -13,7 +13,6 @@ pub enum ReviewSummaryRequest {
 #[derive(Debug, Clone, PartialEq)]
 pub struct TrialWithSummary {
     pub trial: Trial,
-    /// `ReviewSummaryRequest::Include` のときだけ `Some`
     pub review_summary: Option<ReviewSummary>,
 }
 

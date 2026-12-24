@@ -22,7 +22,6 @@ pub fn trial_scope_from_look_ahead(look_ahead: Lookahead<'_>) -> TrialScope {
     }
 }
 
-/// レビューの集計を返すフィールドが 1 つでも選択されていれば `Include` とする。
 pub fn review_summary_request_from_look_ahead(look_ahead: Lookahead<'_>) -> ReviewSummaryRequest {
     let selected = ["myRating", "otherReviewCount", "weightedAverageRating"]
         .into_iter()
