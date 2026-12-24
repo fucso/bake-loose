@@ -75,7 +75,7 @@ pub fn load() -> Result<(), LoadError> {
     Ok(())
 }
 
-/// S3 互換ストレージの設定。リージョンを使わないサービス（R2 など）も `us-east-1` を受け付ける
+/// リージョンを使わないサービス（R2 など）も `us-east-1` を受け付ける
 pub fn load_object_storage() -> Result<ObjectStorageConfig, LoadError> {
     Ok(ObjectStorageConfig {
         endpoint: required("S3_ENDPOINT")?,

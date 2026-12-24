@@ -11,15 +11,15 @@ use crate::ports::error::RepositoryError;
 use crate::ports::object_storage::{ObjectKey, ObjectStorage};
 
 pub struct S3ObjectStorage {
-    api: AmazonS3,
-    browser: AmazonS3,
+    internal: AmazonS3,
+    public: AmazonS3,
 }
 
 impl S3ObjectStorage {
     pub fn new(clients: ObjectStorageClients) -> Self {
         Self {
-            api: clients.api,
-            browser: clients.browser,
+            internal: clients.internal,
+            public: clients.public,
         }
     }
 }
@@ -28,7 +28,7 @@ fn path(key: &ObjectKey) -> Path {
     Path::from(key.as_str())
 }
 
-fn internal(error: object_store::Error) -> RepositoryError {
+fn to_repository_error(error: object_store::Error) -> RepositoryError {
     RepositoryError::Internal {
         message: error.to_string(),
     }
@@ -46,11 +46,11 @@ impl ObjectStorage for S3ObjectStorage {
             attributes: Attributes::from_iter([(Attribute::ContentType, content_type.to_string())]),
             ..PutOptions::default()
         };
-        self.api
+        self.internal
             .put_opts(&path(key), PutPayload::from(body), options)
             .await
             .map(|_| ())
-            .map_err(internal)
+            .map_err(to_repository_error)
     }
 
     async fn presigned_get_url(
@@ -58,17 +58,17 @@ impl ObjectStorage for S3ObjectStorage {
         key: &ObjectKey,
         expires_in: Duration,
     ) -> Result<String, RepositoryError> {
-        self.browser
+        self.public
             .signed_url(reqwest::Method::GET, &path(key), expires_in)
             .await
             .map(String::from)
-            .map_err(internal)
+            .map_err(to_repository_error)
     }
 
     async fn delete(&self, key: &ObjectKey) -> Result<(), RepositoryError> {
-        match self.api.delete(&path(key)).await {
+        match self.internal.delete(&path(key)).await {
             Ok(()) | Err(object_store::Error::NotFound { .. }) => Ok(()),
-            Err(e) => Err(internal(e)),
+            Err(e) => Err(to_repository_error(e)),
         }
     }
 }

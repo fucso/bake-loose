@@ -27,7 +27,6 @@ services:
       timeout: 5s
       retries: 10
 
-  # S3 互換のストレージ。バケットは起動時に docker/rustfs/bootstrap/buckets.json から作られる
   rustfs:
     build:
       context: ./docker/rustfs

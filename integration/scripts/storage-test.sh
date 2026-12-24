@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# backend コンテナの中で、固定時刻に従うストレージのテストを実行する。標準入力で渡す:
-#   docker compose -f integration/compose.yaml exec -T backend bash -s < integration/scripts/storage-test.sh
 # テストのプロセスだけに libfaketime を読み込ませる。cargo のビルドはファイルの更新時刻を見るため、本当の時刻で動かす
 set -euo pipefail
 

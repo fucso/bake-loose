@@ -1,10 +1,7 @@
-//! S3 互換 API のクライアント。サービス固有の API は使わない。
-
 use object_store::aws::{AmazonS3, AmazonS3Builder};
 
 #[derive(Debug, Clone)]
 pub struct ObjectStorageConfig {
-    /// backend からつなぐ接続先（例: `http://rustfs:9000`）
     pub endpoint: String,
     /// ブラウザからつなぐ接続先。期限付き URL の署名にはホスト名が含まれるため、backend 用と分ける
     pub public_endpoint: String,
@@ -14,10 +11,9 @@ pub struct ObjectStorageConfig {
     pub secret_access_key: String,
 }
 
-/// 保存・削除に使うクライアントと、期限付き URL の署名に使うクライアント
 pub struct ObjectStorageClients {
-    pub api: AmazonS3,
-    pub browser: AmazonS3,
+    pub internal: AmazonS3,
+    pub public: AmazonS3,
 }
 
 pub fn connect(config: &ObjectStorageConfig) -> Result<ObjectStorageClients, object_store::Error> {
@@ -34,7 +30,7 @@ pub fn connect(config: &ObjectStorageConfig) -> Result<ObjectStorageClients, obj
             .build()
     };
     Ok(ObjectStorageClients {
-        api: build(&config.endpoint)?,
-        browser: build(&config.public_endpoint)?,
+        internal: build(&config.endpoint)?,
+        public: build(&config.public_endpoint)?,
     })
 }

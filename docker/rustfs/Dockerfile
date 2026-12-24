@@ -1,7 +1,7 @@
 # glibc 版のイメージを使う。標準のイメージは Alpine（musl）で、libfaketime を読み込めない
 FROM rustfs/rustfs:1.1.0-glibc
 
-# 結合テストで時刻を固定するため。アーキテクチャによらない場所（/usr/local/lib）から LD_PRELOAD で読み込む。開発用では読み込まない
+# 結合テストで時刻を固定するため。アーキテクチャによらない場所（/usr/local/lib）から LD_PRELOAD で読み込む
 USER root
 RUN apt-get update \
     && apt-get install -y --no-install-recommends libfaketime \
