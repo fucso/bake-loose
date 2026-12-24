@@ -1,4 +1,5 @@
 use crate::domain::models::project::Project;
+use crate::domain::models::user::User;
 use crate::ports::project_repository::ProjectRepository;
 use crate::ports::{ProjectSort, UnitOfWork};
 
@@ -7,9 +8,9 @@ pub enum Error {
     Infrastructure(String),
 }
 
-pub async fn execute<U: UnitOfWork>(uow: &mut U) -> Result<Vec<Project>, Error> {
+pub async fn execute<U: UnitOfWork>(uow: &mut U, user: &User) -> Result<Vec<Project>, Error> {
     uow.project_repository()
-        .find_all(ProjectSort::default())
+        .find_all(user.id(), ProjectSort::default())
         .await
         .map_err(|e| Error::Infrastructure(format!("{:?}", e)))
 }
@@ -18,21 +19,34 @@ pub async fn execute<U: UnitOfWork>(uow: &mut U) -> Result<Vec<Project>, Error> 
 mod tests {
     use super::*;
     use crate::domain::models::project::{Project, ProjectId};
-    use crate::use_case::test::MockUnitOfWork;
+    use crate::domain::models::user::UserId;
+    use crate::use_case::test::{test_owner, test_user, MockUnitOfWork};
     use uuid::Uuid;
 
     #[tokio::test]
     async fn test_list_projects_returns_sorted_by_name_asc() {
-        let p1 = Project::from_raw(ProjectId(Uuid::new_v4()), "B Project".to_string());
-        let p2 = Project::from_raw(ProjectId(Uuid::new_v4()), "A Project".to_string());
-        let p3 = Project::from_raw(ProjectId(Uuid::new_v4()), "C Project".to_string());
+        let p1 = Project::from_raw(
+            ProjectId(Uuid::new_v4()),
+            test_owner(),
+            "B Project".to_string(),
+        );
+        let p2 = Project::from_raw(
+            ProjectId(Uuid::new_v4()),
+            test_owner(),
+            "A Project".to_string(),
+        );
+        let p3 = Project::from_raw(
+            ProjectId(Uuid::new_v4()),
+            test_owner(),
+            "C Project".to_string(),
+        );
 
         let mut uow = MockUnitOfWork::default();
         uow.project_repository().save(&p1).await.unwrap();
         uow.project_repository().save(&p2).await.unwrap();
         uow.project_repository().save(&p3).await.unwrap();
 
-        let result = execute(&mut uow).await;
+        let result = execute(&mut uow, &test_user()).await;
 
         assert!(result.is_ok());
         let projects = result.unwrap();
@@ -45,9 +59,23 @@ mod tests {
     #[tokio::test]
     async fn test_list_projects_empty() {
         let mut uow = MockUnitOfWork::default();
-        let result = execute(&mut uow).await;
+        let result = execute(&mut uow, &test_user()).await;
 
         assert!(result.is_ok());
         assert!(result.unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn test_list_projects_returns_only_projects_owned_by_the_user() {
+        let mine = Project::from_raw(ProjectId(Uuid::new_v4()), test_owner(), "自分".to_string());
+        let theirs =
+            Project::from_raw(ProjectId(Uuid::new_v4()), UserId::new(), "他人".to_string());
+        let mut uow = MockUnitOfWork::default();
+        uow.project_repository().save(&mine).await.unwrap();
+        uow.project_repository().save(&theirs).await.unwrap();
+
+        let projects = execute(&mut uow, &test_user()).await.unwrap();
+
+        assert_eq!(projects, vec![mine]);
     }
 }

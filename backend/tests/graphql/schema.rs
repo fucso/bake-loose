@@ -1,15 +1,41 @@
 use async_graphql::Request;
-use bake_loose::domain::models::user::User;
+use bake_loose::domain::models::user::{User, UserId};
 use bake_loose::presentation::graphql::build_schema;
 use sqlx::PgPool;
+use uuid::Uuid;
 
-fn authenticated_request(query: &str) -> Request {
-    Request::new(query).data(User::new())
+/// `tests/fixtures/projects.sql` が投入するユーザーと同じ
+pub const USER_A_ID: Uuid = Uuid::from_u128(0xaaaaaaaa_aaaa_aaaa_aaaa_aaaaaaaaaaaa);
+pub const USER_B_ID: Uuid = Uuid::from_u128(0xbbbbbbbb_bbbb_bbbb_bbbb_bbbbbbbbbbbb);
+
+pub fn user_a() -> User {
+    User::from_raw(UserId(USER_A_ID))
+}
+
+pub fn user_b() -> User {
+    User::from_raw(UserId(USER_B_ID))
+}
+
+/// 認証ミドルウェアが初回リクエストで作るのと同じ状態にする
+async fn ensure_user(pool: &PgPool, user: &User) {
+    sqlx::query("INSERT INTO users (id, firebase_uid) VALUES ($1, $2) ON CONFLICT DO NOTHING")
+        .bind(user.id().0)
+        .bind(format!("firebase-uid-{}", user.id().0))
+        .execute(pool)
+        .await
+        .expect("Failed to ensure test user");
+}
+
+fn authenticated_request(query: &str, user: &User) -> Request {
+    Request::new(query).data(user.clone())
 }
 
 pub async fn execute_graphql(pool: PgPool, query: &str) -> serde_json::Value {
-    let schema = build_schema(pool);
-    let response = schema.execute(authenticated_request(query)).await;
+    execute_graphql_as(pool, &user_a(), query).await
+}
+
+pub async fn execute_graphql_as(pool: PgPool, user: &User, query: &str) -> serde_json::Value {
+    let response = execute_graphql_with_errors_as(pool, user, query).await;
 
     assert!(
         response.errors.is_empty(),
@@ -21,6 +47,15 @@ pub async fn execute_graphql(pool: PgPool, query: &str) -> serde_json::Value {
 }
 
 pub async fn execute_graphql_with_errors(pool: PgPool, query: &str) -> async_graphql::Response {
+    execute_graphql_with_errors_as(pool, &user_a(), query).await
+}
+
+pub async fn execute_graphql_with_errors_as(
+    pool: PgPool,
+    user: &User,
+    query: &str,
+) -> async_graphql::Response {
+    ensure_user(&pool, user).await;
     let schema = build_schema(pool);
-    schema.execute(authenticated_request(query)).await
+    schema.execute(authenticated_request(query, user)).await
 }

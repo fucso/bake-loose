@@ -14,7 +14,7 @@ use tokio::sync::{Mutex, RwLock};
 pub const GOOGLE_JWKS_URL: &str =
     "https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com";
 
-/// エミュレーター専用の project ID の接頭辞
+/// Firebase では、この接頭辞の project ID はエミュレーター専用になる
 const DEMO_PROJECT_PREFIX: &str = "demo-";
 
 /// JWKS 取得の接続・応答を待つ上限

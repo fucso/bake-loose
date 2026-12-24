@@ -8,7 +8,7 @@ use crate::domain::models::project::{Project, ProjectId};
 use crate::domain::models::step::{Step, StepId};
 use crate::domain::models::trial::{Trial, TrialId};
 use crate::domain::models::trial_change::TrialChange;
-use crate::domain::models::user::User;
+use crate::domain::models::user::{User, UserId};
 use crate::ports::project_repository::ProjectRepository;
 use crate::ports::scope::trial_scope::TrialScope;
 use crate::ports::trial_repository::TrialRepository;
@@ -299,14 +299,29 @@ impl MockProjectRepository {
 
 #[async_trait::async_trait]
 impl ProjectRepository for MockProjectRepository {
-    async fn find_by_id(&self, id: &ProjectId) -> Result<Option<Project>, RepositoryError> {
+    async fn find_by_id(
+        &self,
+        id: &ProjectId,
+        owner_id: &UserId,
+    ) -> Result<Option<Project>, RepositoryError> {
         let projects = self.projects.lock().await;
-        Ok(projects.iter().find(|p| p.id() == id).cloned())
+        Ok(projects
+            .iter()
+            .find(|p| p.id() == id && p.owner_id() == owner_id)
+            .cloned())
     }
 
-    async fn find_all(&self, sort: ProjectSort) -> Result<Vec<Project>, RepositoryError> {
+    async fn find_all(
+        &self,
+        owner_id: &UserId,
+        sort: ProjectSort,
+    ) -> Result<Vec<Project>, RepositoryError> {
         let projects_guard = self.projects.lock().await;
-        let mut projects = projects_guard.clone();
+        let mut projects: Vec<Project> = projects_guard
+            .iter()
+            .filter(|p| p.owner_id() == owner_id)
+            .cloned()
+            .collect();
 
         projects.sort_by(|a, b| {
             let cmp = match sort.column {
@@ -325,9 +340,11 @@ impl ProjectRepository for MockProjectRepository {
         Ok(projects)
     }
 
-    async fn exists_by_name(&self, name: &str) -> Result<bool, RepositoryError> {
+    async fn exists_by_name(&self, owner_id: &UserId, name: &str) -> Result<bool, RepositoryError> {
         let projects = self.projects.lock().await;
-        Ok(projects.iter().any(|p| p.name() == name))
+        Ok(projects
+            .iter()
+            .any(|p| p.owner_id() == owner_id && p.name() == name))
     }
 
     async fn save(&self, project: &Project) -> Result<(), RepositoryError> {
@@ -342,9 +359,24 @@ impl ProjectRepository for MockProjectRepository {
     }
 }
 
+pub fn test_owner() -> UserId {
+    UserId(uuid::Uuid::from_u128(1))
+}
+
+pub fn test_user() -> User {
+    User::from_raw(test_owner())
+}
+
+fn owned_by(projects: &[Project], project_id: &ProjectId, owner_id: &UserId) -> bool {
+    projects
+        .iter()
+        .any(|p| p.id() == project_id && p.owner_id() == owner_id)
+}
+
 #[derive(Clone)]
 pub struct MockTrialRepository {
     trials: Arc<Mutex<Vec<Trial>>>,
+    projects: Arc<Mutex<Vec<Project>>>,
     save_failure: SaveFailure,
     _tx_handle: Option<TxHandle>,
 }
@@ -352,11 +384,13 @@ pub struct MockTrialRepository {
 impl MockTrialRepository {
     fn new(
         trials: Arc<Mutex<Vec<Trial>>>,
+        projects: Arc<Mutex<Vec<Project>>>,
         save_failure: SaveFailure,
         tx_handle: Option<TxHandle>,
     ) -> Self {
         Self {
             trials,
+            projects,
             save_failure,
             _tx_handle: tx_handle,
         }
@@ -368,12 +402,14 @@ impl TrialRepository for MockTrialRepository {
     async fn find_by_id(
         &self,
         id: &TrialId,
+        owner_id: &UserId,
         scope: TrialScope,
     ) -> Result<Option<Trial>, RepositoryError> {
+        let projects = self.projects.lock().await;
         let trials = self.trials.lock().await;
         Ok(trials
             .iter()
-            .find(|t| t.id() == id)
+            .find(|t| t.id() == id && owned_by(&projects, t.project_id(), owner_id))
             .cloned()
             .map(|t| truncate_to_scope(t, scope)))
     }
@@ -381,12 +417,14 @@ impl TrialRepository for MockTrialRepository {
     async fn find_all_by_project(
         &self,
         project_id: &ProjectId,
+        owner_id: &UserId,
         scope: TrialScope,
     ) -> Result<Vec<Trial>, RepositoryError> {
+        let projects = self.projects.lock().await;
         let trials = self.trials.lock().await;
         Ok(trials
             .iter()
-            .filter(|t| t.project_id() == project_id)
+            .filter(|t| t.project_id() == project_id && owned_by(&projects, project_id, owner_id))
             .cloned()
             .map(|t| truncate_to_scope(t, scope))
             .collect())
@@ -465,7 +503,13 @@ impl Default for MockUnitOfWork {
 }
 
 impl MockUnitOfWork {
-    /// テストデータの投入後に呼び出すこと
+    pub async fn seed_project(&mut self, owner_id: &UserId) -> ProjectId {
+        let project = Project::new(owner_id.clone(), "テスト用プロジェクト".to_string());
+        let project_id = project.id().clone();
+        self.projects.lock().await.push(project);
+        project_id
+    }
+
     pub fn fail_save(&mut self) {
         self.fail_save_with(RepositoryError::Internal {
             message: "save failed (mock)".to_string(),
@@ -511,6 +555,7 @@ impl UnitOfWork for MockUnitOfWork {
     fn trial_repository(&mut self) -> Self::TrialRepo {
         MockTrialRepository::new(
             self.trials.clone(),
+            self.projects.clone(),
             self.save_failure.clone(),
             self.tx_handle.clone(),
         )
@@ -592,7 +637,11 @@ mod tests {
 
         // pool 相当のリポジトリなので commit 後も利用できる
         assert!(read_repo
-            .find_by_id(&TrialId(Uuid::new_v4()), TrialScope::Parameter)
+            .find_by_id(
+                &TrialId(Uuid::new_v4()),
+                &test_owner(),
+                TrialScope::Parameter
+            )
             .await
             .unwrap()
             .is_none());
@@ -648,8 +697,8 @@ mod tests {
         use crate::domain::models::parameter::ParameterContent;
         use crate::domain::models::project::ProjectId;
 
-        fn trial_with_step_and_parameter() -> (Trial, StepId) {
-            let mut trial = Trial::new(ProjectId::new(), Some("元の名前".to_string()), None);
+        fn trial_with_step_and_parameter(project_id: ProjectId) -> (Trial, StepId) {
+            let mut trial = Trial::new(project_id, Some("元の名前".to_string()), None);
             let mut step = Step::new(trial.id().clone(), "こね".to_string(), 0, None);
             let step_id = step.id().clone();
             step = step.with_parameter(Parameter::new(
@@ -664,14 +713,15 @@ mod tests {
         }
 
         async fn saved(uow: &mut MockUnitOfWork) -> (Trial, StepId) {
-            let (trial, step_id) = trial_with_step_and_parameter();
+            let project_id = uow.seed_project(&test_owner()).await;
+            let (trial, step_id) = trial_with_step_and_parameter(project_id);
             uow.trial_repository().save(&trial).await.unwrap();
             (trial, step_id)
         }
 
         async fn find(uow: &mut MockUnitOfWork, id: &TrialId, scope: TrialScope) -> Trial {
             uow.trial_repository()
-                .find_by_id(id, scope)
+                .find_by_id(id, &test_owner(), scope)
                 .await
                 .unwrap()
                 .unwrap()

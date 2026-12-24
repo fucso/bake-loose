@@ -16,6 +16,12 @@ paths: backend/src/ports/**/*.rs
 - `Default` は実装しない。find の呼び出し側が必要な階層を明示する。
 - 詳細は `repository.md` の「集約スコープによる fetch 範囲の制御と、変更履歴による save」を参照。
 
+## 所有者による絞り込み
+
+- ユーザーのデータを取得するメソッド（`find_by_id` / `find_all*` / `exists_by_name`）は `owner_id: &UserId` を必須の引数にし、所有者のデータだけを対象にする。他のユーザーのデータには、存在しない場合と同じ結果（`None` / 空）を返す。
+- Trial 以下の所有者は Project で決まるため、`TrialRepository` は projects と結合して絞り込む。
+- query・mutation を足したら `backend/tests/graphql/ownership.rs` に加える（`every_operation_is_covered` が検査する）。
+
 ## ソート
 
 - 汎用の `Sort<C>` / `SortColumn` は `ports/sort.rs` にある。

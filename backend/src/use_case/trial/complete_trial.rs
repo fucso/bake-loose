@@ -3,6 +3,7 @@ use uuid::Uuid;
 
 use crate::domain::actions::trial::complete_trial;
 use crate::domain::models::trial::{Trial, TrialId};
+use crate::domain::models::user::User;
 use crate::domain::timezone::JstDateTime;
 use crate::ports::scope::trial_scope::TrialScope;
 use crate::ports::trial_repository::TrialRepository;
@@ -12,6 +13,7 @@ use super::{read_scope_for_write, save_trial};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Input {
+    pub user: User,
     pub trial_id: Uuid,
     pub completed_at: Option<DateTime<FixedOffset>>,
 }
@@ -46,6 +48,7 @@ pub async fn execute<U: UnitOfWork>(
         .trial_repository()
         .find_by_id(
             &trial_id,
+            input.user.id(),
             read_scope_for_write(TrialScope::Trial, return_scope),
         )
         .await
@@ -76,22 +79,22 @@ pub async fn execute<U: UnitOfWork>(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::domain::models::project::ProjectId;
     use crate::domain::models::trial::TrialStatus;
-    use crate::use_case::test::MockUnitOfWork;
+    use crate::use_case::test::{test_owner, test_user, MockUnitOfWork};
 
-    fn in_progress_trial() -> Trial {
-        Trial::new(ProjectId::new(), None, None)
+    async fn in_progress_trial(uow: &mut MockUnitOfWork) -> Trial {
+        Trial::new(uow.seed_project(&test_owner()).await, None, None)
     }
 
     #[tokio::test]
     async fn test_execute_completes_trial_successfully() {
         let mut uow = MockUnitOfWork::default();
-        let trial = in_progress_trial();
+        let trial = in_progress_trial(&mut uow).await;
         let trial_id = trial.id().clone();
         uow.trial_repository().save(&trial).await.unwrap();
 
         let input = Input {
+            user: test_user(),
             trial_id: trial_id.0,
             completed_at: None,
         };
@@ -105,7 +108,7 @@ mod tests {
 
         let saved = uow
             .trial_repository()
-            .find_by_id(&trial_id, TrialScope::Parameter)
+            .find_by_id(&trial_id, &test_owner(), TrialScope::Parameter)
             .await
             .unwrap()
             .unwrap();
@@ -119,7 +122,7 @@ mod tests {
         use crate::domain::models::step::Step;
 
         let mut uow = MockUnitOfWork::default();
-        let mut trial = in_progress_trial();
+        let mut trial = in_progress_trial(&mut uow).await;
         let mut step = Step::new(trial.id().clone(), "こね".to_string(), 0, None);
         let step_id = step.id().clone();
         step = step.with_parameter(Parameter::new(
@@ -133,6 +136,7 @@ mod tests {
         uow.trial_repository().save(&trial).await.unwrap();
 
         let input = Input {
+            user: test_user(),
             trial_id: trial_id.0,
             completed_at: None,
         };
@@ -149,12 +153,13 @@ mod tests {
     #[tokio::test]
     async fn test_execute_uses_specified_completed_at() {
         let mut uow = MockUnitOfWork::default();
-        let trial = in_progress_trial();
+        let trial = in_progress_trial(&mut uow).await;
         let trial_id = trial.id().clone();
         uow.trial_repository().save(&trial).await.unwrap();
 
         let completed_at = JstDateTime::now().into_fixed_offset();
         let input = Input {
+            user: test_user(),
             trial_id: trial_id.0,
             completed_at: Some(completed_at),
         };
@@ -173,6 +178,7 @@ mod tests {
     async fn test_execute_returns_not_found_when_trial_does_not_exist() {
         let mut uow = MockUnitOfWork::default();
         let input = Input {
+            user: test_user(),
             trial_id: Uuid::new_v4(),
             completed_at: None,
         };
@@ -185,12 +191,13 @@ mod tests {
     #[tokio::test]
     async fn test_execute_returns_domain_error_when_trial_already_completed() {
         let mut uow = MockUnitOfWork::default();
-        let mut trial = in_progress_trial();
+        let mut trial = in_progress_trial(&mut uow).await;
         trial.complete(None);
         let trial_id = trial.id().clone();
         uow.trial_repository().save(&trial).await.unwrap();
 
         let input = Input {
+            user: test_user(),
             trial_id: trial_id.0,
             completed_at: None,
         };
@@ -206,13 +213,14 @@ mod tests {
     #[tokio::test]
     async fn test_execute_rolls_back_when_save_fails() {
         let mut uow = MockUnitOfWork::default();
-        let trial = in_progress_trial();
+        let trial = in_progress_trial(&mut uow).await;
         let trial_id = trial.id().clone();
         uow.trial_repository().save(&trial).await.unwrap();
         // テストデータ投入後に永続化だけを失敗させる
         uow.fail_save();
 
         let input = Input {
+            user: test_user(),
             trial_id: trial_id.0,
             completed_at: None,
         };

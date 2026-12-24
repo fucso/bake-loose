@@ -4,6 +4,7 @@ use uuid::Uuid;
 use crate::domain::actions::trial::update_step;
 use crate::domain::models::step::StepId;
 use crate::domain::models::trial::{Trial, TrialId};
+use crate::domain::models::user::User;
 use crate::domain::timezone::JstDateTime;
 use crate::ports::scope::trial_scope::TrialScope;
 use crate::ports::trial_repository::TrialRepository;
@@ -32,6 +33,7 @@ impl From<RepositoryError> for Error {
 }
 
 pub struct Input {
+    pub user: User,
     pub trial_id: Uuid,
     pub step_id: Uuid,
     pub name: Option<String>,
@@ -49,6 +51,7 @@ pub async fn execute<U: UnitOfWork>(
         .trial_repository()
         .find_by_id(
             &trial_id,
+            input.user.id(),
             read_scope_for_write(TrialScope::Step, return_scope),
         )
         .await
@@ -86,12 +89,11 @@ pub async fn execute<U: UnitOfWork>(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::domain::models::project::ProjectId;
     use crate::domain::models::step::Step;
-    use crate::use_case::test::MockUnitOfWork;
+    use crate::use_case::test::{test_owner, test_user, MockUnitOfWork};
 
-    fn trial_with_step() -> (Trial, StepId) {
-        let mut trial = Trial::new(ProjectId::new(), None, None);
+    async fn trial_with_step(uow: &mut MockUnitOfWork) -> (Trial, StepId) {
+        let mut trial = Trial::new(uow.seed_project(&test_owner()).await, None, None);
         let step = Step::new(trial.id().clone(), "こね".to_string(), 0, None);
         let step_id = step.id().clone();
         trial.add_step(step);
@@ -100,6 +102,7 @@ mod tests {
 
     fn base_input(trial_id: Uuid, step_id: Uuid) -> Input {
         Input {
+            user: test_user(),
             trial_id,
             step_id,
             name: None,
@@ -109,13 +112,14 @@ mod tests {
 
     #[tokio::test]
     async fn test_update_step_name_success() {
-        let (trial, step_id) = trial_with_step();
+        let mut uow = MockUnitOfWork::default();
+        let (trial, step_id) = trial_with_step(&mut uow).await;
         let trial_id = trial.id().clone();
 
-        let mut uow = MockUnitOfWork::default();
         uow.trial_repository().save(&trial).await.unwrap();
 
         let input = Input {
+            user: test_user(),
             name: Some("新名称".to_string()),
             ..base_input(trial_id.0, step_id.0)
         };
@@ -129,7 +133,7 @@ mod tests {
 
         let saved = uow
             .trial_repository()
-            .find_by_id(&trial_id, TrialScope::Parameter)
+            .find_by_id(&trial_id, &test_owner(), TrialScope::Parameter)
             .await
             .unwrap()
             .unwrap();
@@ -139,14 +143,15 @@ mod tests {
 
     #[tokio::test]
     async fn test_update_step_sets_and_clears_started_at() {
-        let (trial, step_id) = trial_with_step();
+        let mut uow = MockUnitOfWork::default();
+        let (trial, step_id) = trial_with_step(&mut uow).await;
         let trial_id = trial.id().clone();
 
-        let mut uow = MockUnitOfWork::default();
         uow.trial_repository().save(&trial).await.unwrap();
 
         let started_at = DateTime::parse_from_rfc3339("2026-01-01T09:00:00+09:00").unwrap();
         let input = Input {
+            user: test_user(),
             started_at: Some(Some(started_at)),
             ..base_input(trial_id.0, step_id.0)
         };
@@ -157,6 +162,7 @@ mod tests {
         assert!(step.started_at().is_some());
 
         let input = Input {
+            user: test_user(),
             started_at: Some(None),
             ..base_input(updated.id().0, step_id.0)
         };
@@ -172,7 +178,8 @@ mod tests {
     async fn test_execute_with_with_steps_scope_does_not_lose_existing_parameters() {
         use crate::domain::models::parameter::{Parameter, ParameterContent};
 
-        let (mut trial, step_id) = trial_with_step();
+        let mut uow = MockUnitOfWork::default();
+        let (mut trial, step_id) = trial_with_step(&mut uow).await;
         trial
             .update_step(&step_id, |s| {
                 Ok(s.add_parameter(Parameter::new(
@@ -185,10 +192,10 @@ mod tests {
             .unwrap();
         let trial_id = trial.id().clone();
 
-        let mut uow = MockUnitOfWork::default();
         uow.trial_repository().save(&trial).await.unwrap();
 
         let input = Input {
+            user: test_user(),
             name: Some("新名称".to_string()),
             ..base_input(trial_id.0, step_id.0)
         };
@@ -198,7 +205,7 @@ mod tests {
 
         let saved = uow
             .trial_repository()
-            .find_by_id(&trial_id, TrialScope::Parameter)
+            .find_by_id(&trial_id, &test_owner(), TrialScope::Parameter)
             .await
             .unwrap()
             .unwrap();
@@ -212,7 +219,8 @@ mod tests {
     async fn test_execute_returns_requested_layers_when_return_scope_is_full() {
         use crate::domain::models::parameter::{Parameter, ParameterContent};
 
-        let (mut trial, step_id) = trial_with_step();
+        let mut uow = MockUnitOfWork::default();
+        let (mut trial, step_id) = trial_with_step(&mut uow).await;
         trial
             .update_step(&step_id, |s| {
                 Ok(s.add_parameter(Parameter::new(
@@ -225,10 +233,10 @@ mod tests {
             .unwrap();
         let trial_id = trial.id().clone();
 
-        let mut uow = MockUnitOfWork::default();
         uow.trial_repository().save(&trial).await.unwrap();
 
         let input = Input {
+            user: test_user(),
             name: Some("新名称".to_string()),
             ..base_input(trial_id.0, step_id.0)
         };
@@ -255,13 +263,14 @@ mod tests {
 
     #[tokio::test]
     async fn test_propagates_domain_error_when_step_not_found() {
-        let (trial, _step_id) = trial_with_step();
+        let mut uow = MockUnitOfWork::default();
+        let (trial, _step_id) = trial_with_step(&mut uow).await;
         let trial_id = trial.id().clone();
 
-        let mut uow = MockUnitOfWork::default();
         uow.trial_repository().save(&trial).await.unwrap();
 
         let input = Input {
+            user: test_user(),
             name: Some("新名称".to_string()),
             ..base_input(trial_id.0, Uuid::new_v4())
         };
@@ -272,7 +281,7 @@ mod tests {
 
         let saved = uow
             .trial_repository()
-            .find_by_id(&trial_id, TrialScope::Parameter)
+            .find_by_id(&trial_id, &test_owner(), TrialScope::Parameter)
             .await
             .unwrap()
             .unwrap();
@@ -281,14 +290,15 @@ mod tests {
 
     #[tokio::test]
     async fn test_propagates_domain_error_when_trial_completed() {
-        let (mut trial, step_id) = trial_with_step();
+        let mut uow = MockUnitOfWork::default();
+        let (mut trial, step_id) = trial_with_step(&mut uow).await;
         trial.complete(None);
         let trial_id = trial.id().clone();
 
-        let mut uow = MockUnitOfWork::default();
         uow.trial_repository().save(&trial).await.unwrap();
 
         let input = Input {
+            user: test_user(),
             name: Some("新名称".to_string()),
             ..base_input(trial_id.0, step_id.0)
         };
@@ -303,15 +313,16 @@ mod tests {
 
     #[tokio::test]
     async fn test_execute_rolls_back_when_save_fails() {
-        let (trial, step_id) = trial_with_step();
+        let mut uow = MockUnitOfWork::default();
+        let (trial, step_id) = trial_with_step(&mut uow).await;
         let trial_id = trial.id().clone();
 
-        let mut uow = MockUnitOfWork::default();
         uow.trial_repository().save(&trial).await.unwrap();
         // テストデータ投入後に永続化だけを失敗させる
         uow.fail_save();
 
         let input = Input {
+            user: test_user(),
             name: Some("新名称".to_string()),
             ..base_input(trial_id.0, step_id.0)
         };
