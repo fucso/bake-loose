@@ -2,8 +2,9 @@ use chrono::{DateTime, Utc};
 use sqlx::FromRow;
 use uuid::Uuid;
 
+use crate::domain::models::trial::review_summary::ReviewTally;
 use crate::domain::models::trial::TrialId;
-use crate::domain::models::trial_review::{BrowserId, ReviewTally, TrialReview, TrialReviewId};
+use crate::domain::models::trial_review::{BrowserId, TrialReview, TrialReviewId};
 use crate::domain::models::user::UserId;
 
 #[derive(Debug, FromRow)]

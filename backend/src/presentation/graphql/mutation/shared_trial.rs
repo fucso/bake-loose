@@ -1,5 +1,6 @@
 use async_graphql::{Context, ErrorExtensions, Object, Result, ID};
 
+use crate::domain::errors::trial_review_error;
 use crate::presentation::graphql::common::parse_uuid;
 use crate::presentation::graphql::context::ContextExt;
 use crate::presentation::graphql::error::UserFacingError;
@@ -19,6 +20,11 @@ impl SharedTrialMutation {
         rating: i32,
     ) -> Result<SharedTrial> {
         let mut uow = ctx.create_unit_of_work()?;
+        let rating = u8::try_from(rating).map_err(|_| {
+            trial_review_error::Error::RatingOutOfRange
+                .to_user_facing()
+                .extend()
+        })?;
 
         let input = rate_shared_trial::Input {
             trial_id: parse_uuid(&trial_id)?,

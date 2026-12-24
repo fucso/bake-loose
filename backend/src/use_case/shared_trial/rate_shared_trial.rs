@@ -1,6 +1,6 @@
 use uuid::Uuid;
 
-use crate::domain::actions::trial::rate_trial;
+use crate::domain::actions::trial_review::rate_trial;
 use crate::domain::models::trial::TrialId;
 use crate::domain::models::trial_review::{Reviewer, ReviewerStanding, TrialReview};
 use crate::ports::trial_review_repository::{GuestSaveOutcome, TrialReviewRepository};
@@ -13,7 +13,7 @@ use super::{find_completed, Error, SharedTrialView};
 pub struct Input {
     pub trial_id: Uuid,
     pub reviewer: Reviewer,
-    pub rating: i32,
+    pub rating: u8,
 }
 
 pub async fn execute<U: UnitOfWork>(uow: &mut U, input: Input) -> Result<SharedTrialView, Error> {
@@ -80,7 +80,7 @@ async fn save_guest_review<U: UnitOfWork>(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::domain::errors::trial_error;
+    use crate::domain::errors::trial_review_error;
     use crate::domain::models::trial::Trial;
     use crate::domain::models::trial_review::BrowserId;
     use crate::domain::models::user::UserId;
@@ -98,7 +98,7 @@ mod tests {
         id
     }
 
-    fn input(trial_id: Uuid, reviewer: &Reviewer, rating: i32) -> Input {
+    fn input(trial_id: Uuid, reviewer: &Reviewer, rating: u8) -> Input {
         Input {
             trial_id,
             reviewer: reviewer.clone(),
@@ -205,7 +205,7 @@ mod tests {
             execute(&mut uow, input(completed, &reviewer, 6))
                 .await
                 .unwrap_err(),
-            Error::Domain(trial_error::Error::RatingOutOfRange)
+            Error::Domain(trial_review_error::Error::RatingOutOfRange)
         );
     }
 

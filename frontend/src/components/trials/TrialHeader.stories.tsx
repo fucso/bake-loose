@@ -6,6 +6,16 @@ import { TrialHeader } from './TrialHeader'
 import { createMockClient, MockGraphQLError, type MockQueryResponses } from '../../../test/mocks/urql'
 import type { Trial } from '@/lib/trial'
 
+const step: Trial['steps'][number] = {
+  id: 'step-1',
+  name: 'こね',
+  position: 0,
+  startedAt: '2026-01-01T09:00:00+09:00',
+  completedAt: '2026-01-01T09:30:00+09:00',
+  isCompleted: true,
+  parameters: [],
+}
+
 const trial: Trial = {
   id: 'trial-1',
   projectId: 'project-1',
@@ -13,7 +23,7 @@ const trial: Trial = {
   memo: '室温24度・冷蔵庫で一次発酵',
   status: 'IN_PROGRESS',
   completedAt: null,
-  steps: [],
+  steps: [step],
 }
 
 const withClient = (responses: MockQueryResponses) => (Story: () => React.ReactElement) => (
@@ -41,6 +51,21 @@ export default meta
 type Story = StoryObj<typeof meta>
 
 export const InProgress: Story = {}
+
+/** 工程が0件の記録中のTrial。「完了にする」は出さない */
+export const NoSteps: Story = {
+  args: { trial: { ...trial, steps: [] } },
+}
+
+/** 未完了の工程がある記録中のTrial。「完了にする」は出さない */
+export const IncompleteStep: Story = {
+  args: {
+    trial: {
+      ...trial,
+      steps: [step, { ...step, id: 'step-2', position: 1, completedAt: null, isCompleted: false }],
+    },
+  },
+}
 
 export const WithoutName: Story = {
   args: {

@@ -69,7 +69,7 @@ describe('StepParameterList', () => {
     expect(screen.getByRole('button', { name: '打ち粉を追加 を編集' })).toBeInTheDocument()
   })
 
-  it('追加操作でシートが開く', () => {
+  it('追加操作でモーダルが開く', () => {
     renderList(createMockClient({}))
 
     fireEvent.click(screen.getByRole('button', { name: 'パラメーター追加' }))
@@ -77,7 +77,7 @@ describe('StepParameterList', () => {
     expect(screen.getByText('パラメーターを追加')).toBeInTheDocument()
   })
 
-  it('編集操作で対象パラメーターの値を入れたシートが開く', () => {
+  it('編集操作で対象パラメーターの値を入れたモーダルが開く', () => {
     renderList(createMockClient({}))
 
     fireEvent.click(screen.getByRole('button', { name: '強力粉 を編集' }))

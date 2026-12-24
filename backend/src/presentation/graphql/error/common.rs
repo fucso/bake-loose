@@ -27,6 +27,11 @@ pub trait UserFacingError {
     fn to_user_facing(&self) -> GraphQLError;
 }
 
+pub fn missing_after_use_case(context: &str) -> async_graphql::Error {
+    log::error!("{context}");
+    GraphQLError::new("内部エラーが発生しました", "INTERNAL_ERROR").extend()
+}
+
 /// 一意制約違反など並行操作による競合。リトライで解消し得るため CONFLICT として返す。
 /// 詳細はユーザーに見せず、競合の追跡用にログにのみ残す。
 pub fn conflict_error(entity: &str, field: &str) -> GraphQLError {

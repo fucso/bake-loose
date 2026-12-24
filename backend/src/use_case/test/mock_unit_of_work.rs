@@ -1,3 +1,4 @@
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex as StdMutex};
 use tokio::sync::Mutex;
 
@@ -6,9 +7,10 @@ use uuid::Uuid;
 use crate::domain::models::parameter::{Parameter, ParameterId};
 use crate::domain::models::project::{Project, ProjectId};
 use crate::domain::models::step::{Step, StepId};
+use crate::domain::models::trial::review_summary::ReviewTally;
 use crate::domain::models::trial::{Trial, TrialId};
 use crate::domain::models::trial_change::TrialChange;
-use crate::domain::models::trial_review::{ReviewTally, Reviewer, ReviewerStanding, TrialReview};
+use crate::domain::models::trial_review::{Reviewer, ReviewerStanding, TrialReview};
 use crate::domain::models::user::{User, UserId};
 use crate::ports::project_repository::ProjectRepository;
 use crate::ports::scope::trial_scope::TrialScope;
@@ -460,6 +462,7 @@ pub struct MockTrialReviewRepository {
     reviews: Arc<Mutex<Vec<TrialReview>>>,
     trials: Arc<Mutex<Vec<Trial>>>,
     projects: Arc<Mutex<Vec<Project>>>,
+    tally_count: Arc<AtomicUsize>,
     save_failure: SaveFailure,
     _tx_handle: Option<TxHandle>,
 }
@@ -572,6 +575,7 @@ impl TrialReviewRepository for MockTrialReviewRepository {
         trial_ids: &[TrialId],
         owner_id: &UserId,
     ) -> Result<std::collections::HashMap<TrialId, ReviewTally>, RepositoryError> {
+        self.tally_count.fetch_add(1, Ordering::SeqCst);
         let projects = self.projects.lock().await;
         let trials = self.trials.lock().await;
         let reviews = self.reviews.lock().await;
@@ -633,6 +637,7 @@ pub struct MockUnitOfWork {
     reviews: Arc<Mutex<Vec<TrialReview>>>,
     users: Arc<Mutex<Vec<(String, User)>>>,
     save_failure: SaveFailure,
+    tally_count: Arc<AtomicUsize>,
     commit_count: usize,
     rollback_count: usize,
     rollback_success_count: usize,
@@ -645,6 +650,7 @@ impl Default for MockUnitOfWork {
             projects: Arc::new(Mutex::new(Vec::new())),
             trials: Arc::new(Mutex::new(Vec::new())),
             reviews: Arc::new(Mutex::new(Vec::new())),
+            tally_count: Arc::new(AtomicUsize::new(0)),
             users: Arc::new(Mutex::new(Vec::new())),
             save_failure: Arc::new(StdMutex::new(None)),
             commit_count: 0,
@@ -674,6 +680,10 @@ impl MockUnitOfWork {
             .save_failure
             .lock()
             .expect("save failure lock poisoned") = Some(error);
+    }
+
+    pub fn tally_count(&self) -> usize {
+        self.tally_count.load(Ordering::SeqCst)
     }
 
     pub fn commit_count(&self) -> usize {
@@ -718,6 +728,7 @@ impl UnitOfWork for MockUnitOfWork {
     fn trial_review_repository(&mut self) -> Self::TrialReviewRepo {
         MockTrialReviewRepository {
             reviews: self.reviews.clone(),
+            tally_count: self.tally_count.clone(),
             trials: self.trials.clone(),
             projects: self.projects.clone(),
             save_failure: self.save_failure.clone(),
