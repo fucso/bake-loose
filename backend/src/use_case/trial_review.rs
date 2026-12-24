@@ -1,5 +1,5 @@
+pub mod attach_summaries;
 pub mod rate_trial;
-pub mod summarize_reviews;
 
 use crate::domain::models::trial_review::TrialReview;
 use crate::ports::trial_review_repository::TrialReviewRepository;
