@@ -10,7 +10,7 @@ require() {
   [[ -n "${!1:-}" ]] || fail "GitHub の変数 $2 が設定されていない"
 }
 
-[[ "${BACKEND_URL:-}" == https://?* ]] || fail "GitHub の変数 BACKEND_URL が https:// の URL ではない"
+[[ "${BACKEND_URL:-}" == https://?* && "$BACKEND_URL" != */ ]] || fail "GitHub の変数 BACKEND_URL が、末尾に / のない https:// の URL ではない"
 require VITE_FIREBASE_PROJECT_ID GCP_PROJECT_ID
 require VITE_FIREBASE_API_KEY FIREBASE_API_KEY
 require VITE_FIREBASE_AUTH_DOMAIN FIREBASE_AUTH_DOMAIN
