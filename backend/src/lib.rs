@@ -11,13 +11,14 @@ use std::sync::Arc;
 use async_graphql_axum::{GraphQLRequest, GraphQLResponse};
 use axum::extract::{Request, State};
 use axum::handler::Handler;
-use axum::http::{header, StatusCode};
+use axum::http::{header, HeaderValue, StatusCode};
 use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
-use axum::{routing::get, Json, Router};
+use axum::routing::{get, post};
+use axum::{Json, Router};
 use serde::{Deserialize, Serialize};
 use sqlx::PgPool;
-use tower_http::cors::{Any, CorsLayer};
+use tower_http::cors::{AllowOrigin, Any, CorsLayer};
 
 use crate::domain::models::user::User;
 use crate::infrastructure::firebase_auth::TokenVerifier;
@@ -31,23 +32,30 @@ pub struct HealthResponse {
     pub message: String,
 }
 
-pub fn create_app(pool: PgPool, verifier: Arc<TokenVerifier>) -> Router {
+pub struct AppConfig {
+    pub cors_allowed_origins: Vec<HeaderValue>,
+    pub graphiql_enabled: bool,
+}
+
+pub fn create_app(pool: PgPool, verifier: Arc<TokenVerifier>, config: AppConfig) -> Router {
     let schema = build_schema(pool.clone());
     let auth = AuthState { pool, verifier };
 
     let cors = CorsLayer::new()
-        .allow_origin(Any)
+        .allow_origin(AllowOrigin::list(config.cors_allowed_origins))
         .allow_methods(Any)
         .allow_headers(Any);
+
+    let mut graphql =
+        post(graphql_handler.layer(middleware::from_fn_with_state(auth, authenticate)));
+    if config.graphiql_enabled {
+        graphql = graphql.get(graphql_playground);
+    }
 
     Router::new()
         .route("/health", get(health_check))
         .route("/", get(health_check))
-        .route(
-            "/graphql",
-            get(graphql_playground)
-                .post(graphql_handler.layer(middleware::from_fn_with_state(auth, authenticate))),
-        )
+        .route("/graphql", graphql)
         .layer(axum::extract::Extension(schema))
         .layer(cors)
 }

@@ -2,9 +2,9 @@ use std::net::SocketAddr;
 use std::sync::Arc;
 
 use bake_loose::constant::{env, load_env, EnvLoadError};
-use bake_loose::create_app;
 use bake_loose::infrastructure::database;
 use bake_loose::infrastructure::firebase_auth::TokenVerifier;
+use bake_loose::{create_app, AppConfig};
 
 fn env_load_error_message(e: &EnvLoadError) -> String {
     match e {
@@ -46,7 +46,11 @@ async fn main() {
             "FIREBASE_AUTH_EMULATOR_HOST is set but the project ID does not start with 'demo-'; unsigned tokens are rejected"
         );
     }
-    let app = create_app(pool, verifier);
+    let config = AppConfig {
+        cors_allowed_origins: env().cors_allowed_origins.clone(),
+        graphiql_enabled: env().graphiql_enabled,
+    };
+    let app = create_app(pool, verifier, config);
 
     let addr = SocketAddr::from(([0, 0, 0, 0], env().server_port));
     tracing::info!("Starting server on {}", addr);
