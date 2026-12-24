@@ -1,0 +1,9 @@
+project_id                 = "<GOOGLE_CLOUD_PROJECT_ID>"
+billing_account_id         = "<BILLING_ACCOUNT_ID>"
+alert_email                = "<ALERT_EMAIL>"
+cloudflare_account_id      = "<CLOUDFLARE_ACCOUNT_ID>"
+neon_org_id                = "<NEON_ORG_ID>"
+google_oauth_client_id     = "<OAUTH_CLIENT_ID>"
+google_oauth_client_secret = "<OAUTH_CLIENT_SECRET>"
+# budget_amount   = 1000
+# budget_currency = "JPY"
