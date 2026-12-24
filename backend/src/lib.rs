@@ -32,6 +32,7 @@ pub struct HealthResponse {
     pub message: String,
 }
 
+#[derive(Default)]
 pub struct AppConfig {
     pub cors_allowed_origins: Vec<HeaderValue>,
     pub graphiql_enabled: bool,
