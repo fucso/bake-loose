@@ -1,6 +1,6 @@
 use uuid::Uuid;
 
-use crate::domain::actions::trial::rate_trial;
+use crate::domain::actions::trial_review::rate_trial;
 use crate::domain::models::trial::{Trial, TrialId};
 use crate::domain::models::trial_review::BrowserId;
 use crate::domain::models::user::UserId;

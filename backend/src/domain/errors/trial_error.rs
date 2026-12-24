@@ -1,8 +1,6 @@
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Error {
     TrialAlreadyCompleted,
-    TrialNotCompleted,
-    RatingOutOfRange,
     TrialHasNoSteps,
     TrialHasIncompleteSteps,
     StepNotFound,

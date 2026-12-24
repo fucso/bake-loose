@@ -1,4 +1,4 @@
-use crate::domain::errors::trial_error::Error;
+use crate::domain::errors::trial_review_error::Error;
 use crate::domain::models::trial_review::{MAX_RATING, MIN_RATING};
 
 pub fn validate_rating(rating: u8) -> Result<(), Error> {
