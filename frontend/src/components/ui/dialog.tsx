@@ -31,30 +31,7 @@ const DialogPopup = ({
       <DialogPrimitive.Popup
         data-slot="dialog-popup"
         className={cn(
-          "fixed top-1/2 left-1/2 z-50 w-full max-w-sm -translate-x-1/2 -translate-y-1/2 rounded-xl border border-border bg-popover p-6 text-popover-foreground shadow-lg outline-none",
-          className
-        )}
-        {...props}
-      >
-        {children}
-      </DialogPrimitive.Popup>
-    </DialogPrimitive.Portal>
-  )
-}
-
-// ボトムシートはこの1種類に限る。`DialogPopup` をクラス上書きでシートにしない
-const DialogSheetPopup = ({
-  className,
-  children,
-  ...props
-}: ComponentProps<typeof DialogPrimitive.Popup>) => {
-  return (
-    <DialogPrimitive.Portal data-slot="dialog-portal">
-      <DialogBackdrop />
-      <DialogPrimitive.Popup
-        data-slot="dialog-sheet-popup"
-        className={cn(
-          "fixed inset-x-0 bottom-0 z-50 mx-auto flex max-h-[85dvh] w-full max-w-md flex-col gap-4 overflow-y-auto rounded-t-xl border border-border bg-popover p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] text-popover-foreground shadow-lg outline-none transition-transform data-[ending-style]:translate-y-full data-[starting-style]:translate-y-full",
+          "fixed top-1/2 left-1/2 z-50 max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-sm -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-xl border border-border bg-popover p-6 text-popover-foreground shadow-lg outline-none",
           className
         )}
         {...props}
@@ -79,4 +56,4 @@ const DialogClose = ({ className, ...props }: ComponentProps<typeof DialogPrimit
   return <DialogPrimitive.Close data-slot="dialog-close" className={className} {...props} />
 }
 
-export { Dialog, DialogBackdrop, DialogPopup, DialogSheetPopup, DialogTitle, DialogClose }
+export { Dialog, DialogBackdrop, DialogPopup, DialogTitle, DialogClose }

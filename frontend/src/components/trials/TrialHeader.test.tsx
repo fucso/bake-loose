@@ -5,7 +5,21 @@ import { fromPromise } from 'wonka'
 
 import { TrialHeader } from './TrialHeader'
 import { createMockClient, MockGraphQLError } from '../../../test/mocks/urql'
-import type { Trial } from '@/lib/trial'
+import type { Step, Trial } from '@/lib/trial'
+
+const buildStep = (overrides: Partial<Step> = {}): Step => ({
+  id: 'step-1',
+  name: 'こね',
+  position: 0,
+  startedAt: null,
+  completedAt: null,
+  isCompleted: false,
+  parameters: [],
+  ...overrides,
+})
+
+const completedStep = (id: string) =>
+  buildStep({ id, isCompleted: true, completedAt: '2026-01-01T09:30:00+09:00' })
 
 const buildTrial = (overrides: Partial<Trial> = {}): Trial => ({
   id: 'trial-1',
@@ -14,7 +28,7 @@ const buildTrial = (overrides: Partial<Trial> = {}): Trial => ({
   memo: '室温24度',
   status: 'IN_PROGRESS',
   completedAt: null,
-  steps: [],
+  steps: [completedStep('step-1')],
   ...overrides,
 })
 
@@ -119,6 +133,25 @@ describe('TrialHeader', () => {
     })
   })
 
+  it.each([
+    ['工程が0件のとき', []],
+    ['未完了の工程があるとき', [completedStep('step-1'), buildStep({ id: 'step-2' })]],
+  ])('%s は完了にするを出さず、編集は出す', (_, steps) => {
+    renderHeader(createMockClient({}), buildTrial({ steps }))
+
+    expect(screen.queryByRole('button', { name: '完了にする' })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '編集' })).toBeInTheDocument()
+  })
+
+  it('工程がすべて完了しているときだけ完了にするを出す', () => {
+    renderHeader(
+      createMockClient({}),
+      buildTrial({ steps: [completedStep('step-1'), completedStep('step-2')] }),
+    )
+
+    expect(screen.getByRole('button', { name: '完了にする' })).toBeInTheDocument()
+  })
+
   it('完了がサーバーに拒否された場合はエラーを表示し、patchなしで再取得を促す', async () => {
     const client = createMockClient({
       CompleteTrial: new MockGraphQLError('既に完了している試行です'),
@@ -163,6 +196,28 @@ describe('TrialHeader', () => {
     fireEvent.click(screen.getByRole('button', { name: '編集' }))
 
     expect(screen.queryByText('名称が重複しています')).not.toBeInTheDocument()
+  })
+
+  it('拒否された後に工程がすべて完了して「完了にする」が戻ると、拒否のメッセージを消す', async () => {
+    const client = createMockClient({
+      CompleteTrial: new MockGraphQLError('未完了の工程があるTrialは完了にできません'),
+    })
+    const { rerender, onChanged } = renderHeader(client)
+    fireEvent.click(screen.getByRole('button', { name: '完了にする' }))
+    expect(await screen.findByRole('alert')).toBeInTheDocument()
+
+    const withClient = (trial: Trial) => (
+      <Provider value={client}>
+        <TrialHeader trial={trial} onChanged={onChanged} />
+      </Provider>
+    )
+    const stale = buildTrial({ steps: [completedStep('step-1'), buildStep({ id: 'step-2' })] })
+    rerender(withClient(stale))
+    expect(screen.queryByRole('button', { name: '完了にする' })).not.toBeInTheDocument()
+
+    rerender(withClient(buildTrial({ steps: [completedStep('step-1'), completedStep('step-2')] })))
+    expect(screen.getByRole('button', { name: '完了にする' })).toBeInTheDocument()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })
 
   it('完了に成功した後は再取得を待つ間も完了操作を押せない', async () => {

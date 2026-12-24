@@ -3,6 +3,8 @@ pub enum Error {
     TrialAlreadyCompleted,
     TrialNotCompleted,
     RatingOutOfRange,
+    TrialHasNoSteps,
+    TrialHasIncompleteSteps,
     StepNotFound,
     StepAlreadyCompleted,
     ParameterNotFound,

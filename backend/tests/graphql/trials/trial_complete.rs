@@ -6,6 +6,13 @@ use crate::graphql::schema::{execute_graphql, execute_graphql_with_errors};
 const TRIAL_ID: &str = "33333333-3333-3333-3333-333333333333";
 const COMPLETED_TRIAL_ID: &str = "66666666-6666-6666-6666-666666666666";
 
+async fn complete_all_steps(pool: &PgPool) {
+    sqlx::query("UPDATE steps SET completed_at = NOW() WHERE completed_at IS NULL")
+        .execute(pool)
+        .await
+        .unwrap();
+}
+
 /// `updateTrial` と同様、書き込み範囲（`Trial`）だけで find すると
 /// `steps` が空配列で返る退行の回帰テスト
 #[sqlx::test(
@@ -17,6 +24,7 @@ const COMPLETED_TRIAL_ID: &str = "66666666-6666-6666-6666-666666666666";
     )
 )]
 async fn test_returns_steps_and_parameters_when_selected(pool: PgPool) {
+    complete_all_steps(&pool).await;
     let query = format!(
         r#"
         mutation {{
@@ -60,9 +68,14 @@ async fn test_returns_steps_and_parameters_when_selected(pool: PgPool) {
 
 #[sqlx::test(
     migrations = "./migrations",
-    fixtures("../../fixtures/projects.sql", "../../fixtures/trials.sql")
+    fixtures(
+        "../../fixtures/projects.sql",
+        "../../fixtures/trials.sql",
+        "../../fixtures/steps.sql"
+    )
 )]
 async fn test_completes_trial_successfully(pool: PgPool) {
+    complete_all_steps(&pool).await;
     let query = format!(
         r#"
         mutation {{
@@ -120,4 +133,54 @@ async fn test_returns_error_when_already_completed(pool: PgPool) {
         error.extensions.as_ref().unwrap().get("code"),
         Some(&async_graphql::Value::from("VALIDATION_ERROR"))
     );
+}
+
+/// 返却フィールドに steps を含めない場合も、工程を読み込んで判定する
+#[sqlx::test(
+    migrations = "./migrations",
+    fixtures("../../fixtures/projects.sql", "../../fixtures/trials.sql")
+)]
+async fn test_rejects_trial_without_steps(pool: PgPool) {
+    let query = format!(r#"mutation {{ completeTrial(id: "{TRIAL_ID}") {{ id }} }}"#);
+    let response = execute_graphql_with_errors(pool.clone(), &query).await;
+
+    assert_eq!(response.errors.len(), 1);
+    let error = &response.errors[0];
+    assert_eq!(error.message, "工程が1件もないTrialは完了にできません");
+    assert_eq!(
+        error.extensions.as_ref().unwrap().get("code"),
+        Some(&async_graphql::Value::from("VALIDATION_ERROR"))
+    );
+    assert_trial_status(&pool, "in_progress").await;
+}
+
+#[sqlx::test(
+    migrations = "./migrations",
+    fixtures(
+        "../../fixtures/projects.sql",
+        "../../fixtures/trials.sql",
+        "../../fixtures/steps.sql"
+    )
+)]
+async fn test_rejects_trial_with_incomplete_step(pool: PgPool) {
+    let query = format!(r#"mutation {{ completeTrial(id: "{TRIAL_ID}") {{ id }} }}"#);
+    let response = execute_graphql_with_errors(pool.clone(), &query).await;
+
+    assert_eq!(response.errors.len(), 1);
+    let error = &response.errors[0];
+    assert_eq!(error.message, "未完了の工程があるTrialは完了にできません");
+    assert_eq!(
+        error.extensions.as_ref().unwrap().get("code"),
+        Some(&async_graphql::Value::from("VALIDATION_ERROR"))
+    );
+    assert_trial_status(&pool, "in_progress").await;
+}
+
+async fn assert_trial_status(pool: &PgPool, expected: &str) {
+    let status: String = sqlx::query_scalar("SELECT status::text FROM trials WHERE id = $1::uuid")
+        .bind(TRIAL_ID)
+        .fetch_one(pool)
+        .await
+        .unwrap();
+    assert_eq!(status, expected);
 }

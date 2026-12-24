@@ -2,7 +2,7 @@ import { useState, type FormEvent, type ReactNode } from "react"
 import { useMutation } from "urql"
 
 import { Button, buttonVariants } from "@/components/ui/button"
-import { Dialog, DialogClose, DialogSheetPopup, DialogTitle } from "@/components/ui/dialog"
+import { Dialog, DialogClose, DialogPopup, DialogTitle } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { inputClassName } from "@/components/ui/input-class"
 import { toUserFacingErrorMessage } from "@/lib/graphql-error"
@@ -104,7 +104,7 @@ const Field = ({ label, children }: FieldProps) => {
   )
 }
 
-type ParameterSheetProps = {
+type ParameterFormModalProps = {
   open: boolean
   onOpenChange: (open: boolean) => void
   trialId: string
@@ -115,10 +115,10 @@ type ParameterSheetProps = {
 }
 
 /**
- * 追加・編集のボトムシート。初期状態は生成時に確定するため、開くときにマウントし閉じるときにアンマウントすること。
+ * 追加・編集のモーダル。初期状態は生成時に確定するため、開くときにマウントし閉じるときにアンマウントすること。
  * 編集時は種別と KeyValue の値の種類を変更できない（バックエンドが ParameterContent のバリアント変更を拒否するため）。
  */
-const ParameterSheet = ({
+const ParameterFormModal = ({
   open,
   onOpenChange,
   trialId,
@@ -126,7 +126,7 @@ const ParameterSheet = ({
   parameter,
   onSaved,
   onBusyChange,
-}: ParameterSheetProps) => {
+}: ParameterFormModalProps) => {
   const isEditing = parameter !== undefined
   const [form, setForm] = useState<ParameterFormState>(() =>
     parameter ? toFormState(parameter) : createEmptyFormState()
@@ -203,7 +203,7 @@ const ParameterSheet = ({
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogSheetPopup>
+      <DialogPopup className="flex flex-col gap-4">
         <DialogTitle>
           {isEditing ? "パラメーターを編集" : "パラメーターを追加"}
         </DialogTitle>
@@ -363,10 +363,10 @@ const ParameterSheet = ({
             </Button>
           </div>
         </form>
-      </DialogSheetPopup>
+      </DialogPopup>
     </Dialog>
   )
 }
 
-export { ParameterSheet }
-export type { ParameterSheetProps }
+export { ParameterFormModal }
+export type { ParameterFormModalProps }
