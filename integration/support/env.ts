@@ -2,3 +2,5 @@ export const GRAPHQL_URL = process.env.GRAPHQL_URL ?? "http://localhost:8080/gra
 export const DATABASE_URL = process.env.DATABASE_URL ?? "postgres://bakeloose:bakeloose@localhost:5432/bakeloose"
 export const SCREENSHOT_DIR = process.env.SCREENSHOT_DIR ?? "screenshots"
 export const FAKETIME_FILE = process.env.FAKETIME_FILE ?? "/faketime/clock"
+export const FIREBASE_AUTH_URL = process.env.FIREBASE_AUTH_URL ?? "http://localhost:9099"
+export const FIREBASE_API_KEY = "demo-api-key"
