@@ -117,3 +117,15 @@ pub fn exif_with_gps(big_endian: bool) -> Vec<u8> {
 pub fn xmp(body: &str) -> Vec<u8> {
     [&b"http://ns.adobe.com/xap/1.0/\0"[..], body.as_bytes()].concat()
 }
+
+/// 拡張 XMP の APP1。名前空間の後ろに、GUID（32 バイト）・全体の長さ・この断片の位置（各 4 バイト）が続く
+pub fn extended_xmp(body: &str) -> Vec<u8> {
+    [
+        &b"http://ns.adobe.com/xmp/extension/\0"[..],
+        &[b'0'; 32],
+        &(body.len() as u32).to_be_bytes(),
+        &0u32.to_be_bytes(),
+        body.as_bytes(),
+    ]
+    .concat()
+}

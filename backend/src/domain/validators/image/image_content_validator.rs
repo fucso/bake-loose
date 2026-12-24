@@ -24,7 +24,8 @@ pub fn validate(bytes: &[u8]) -> Result<(), Error> {
 mod tests {
     use super::*;
     use crate::domain::validators::image::test_jpeg::{
-        exif, exif_with_gps, jpeg, jpeg_of_len, jpeg_with_app1, segment, xmp, JpegParts,
+        exif, exif_with_gps, extended_xmp, jpeg, jpeg_of_len, jpeg_with_app1, segment, xmp,
+        JpegParts,
     };
 
     #[test]
@@ -202,12 +203,16 @@ mod tests {
         for body in [
             r#"<rdf:Description exif:GPSLatitude="35,39.5N"/>"#,
             "<exif:GPSLongitude>139,44.6E</exif:GPSLongitude>",
+            r#"<rdf:Description exif:GPSDestLatitude="35,39.5N"/>"#,
+            r#"<rdf:Description drone-dji:GpsLongitude="139.744"/>"#,
         ] {
-            assert_eq!(
-                validate(&jpeg_with_app1(xmp(body))),
-                Err(Error::ContainsLocation),
-                "{body}"
-            );
+            for app1 in [xmp(body), extended_xmp(body)] {
+                assert_eq!(
+                    validate(&jpeg_with_app1(app1)),
+                    Err(Error::ContainsLocation),
+                    "{body}"
+                );
+            }
         }
         assert_eq!(validate(&jpeg_with_app1(xmp("<x:xmpmeta/>"))), Ok(()));
     }

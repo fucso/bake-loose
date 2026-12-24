@@ -1,17 +1,26 @@
 use crate::domain::errors::image_error::Error;
 
 const EXIF_HEADER: &[u8] = b"Exif\0\0";
-const XMP_HEADER: &[u8] = b"http://ns.adobe.com/xap/1.0/\0";
+/// XMP の本体と、64KB を超えた分を入れる拡張 XMP
+const XMP_HEADERS: [&[u8]; 2] = [
+    b"http://ns.adobe.com/xap/1.0/\0",
+    b"http://ns.adobe.com/xmp/extension/\0",
+];
 const GPS_IFD_POINTER: u16 = 0x8825;
 
 pub(super) fn contains_location(app1: &[u8]) -> Result<bool, Error> {
     if let Some(tiff) = app1.strip_prefix(EXIF_HEADER) {
         return Tiff::parse(tiff)?.has_gps_entries();
     }
-    if let Some(xmp) = app1.strip_prefix(XMP_HEADER) {
-        return Ok([&b"GPSLatitude"[..], b"GPSLongitude"]
-            .iter()
-            .any(|name| xmp.windows(name.len()).any(|window| window == *name)));
+    if let Some(xmp) = XMP_HEADERS
+        .iter()
+        .find_map(|header| app1.strip_prefix(*header))
+    {
+        // 名前空間ごとに綴りが違う（exif:GPSLatitude・exif:GPSDestLatitude・drone-dji:GpsLatitude など）ので、大文字小文字を区別せずに探す
+        return Ok([&b"latitude"[..], b"longitude"].iter().any(|name| {
+            xmp.windows(name.len())
+                .any(|window| window.eq_ignore_ascii_case(name))
+        }));
     }
     Ok(false)
 }
