@@ -101,6 +101,9 @@ const TrialHeader = ({
 
   useReportBusy(completing || completeRequested, onCompletionPendingChange)
 
+  // 工程が 1 件以上あり、すべて完了しているときだけ完了できる（バックエンドも同じ条件で拒否する）
+  const canComplete = trial.steps.length > 0 && trial.steps.every((step) => step.isCompleted)
+
   const startEditing = () => {
     setName(trial.name ?? "")
     setMemo(trial.memo ?? "")
@@ -249,13 +252,15 @@ const TrialHeader = ({
                 編集
               </Button>
             )}
-            <Button
-              size="sm"
-              disabled={completing || completeRequested || completeDisabled}
-              onClick={handleComplete}
-            >
-              完了にする
-            </Button>
+            {canComplete && (
+              <Button
+                size="sm"
+                disabled={completing || completeRequested || completeDisabled}
+                onClick={handleComplete}
+              >
+                完了にする
+              </Button>
+            )}
           </>
         )}
       </div>
