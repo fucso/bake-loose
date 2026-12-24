@@ -2,7 +2,7 @@ import { useState, type FormEvent } from "react"
 import { useMutation } from "urql"
 
 import { Button, buttonVariants } from "@/components/ui/button"
-import { Dialog, DialogClose, DialogSheetPopup, DialogTitle } from "@/components/ui/dialog"
+import { Dialog, DialogClose, DialogPopup, DialogTitle } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { inputClassName } from "@/components/ui/input-class"
 import { toUserFacingErrorMessage } from "@/lib/graphql-error"
@@ -36,19 +36,19 @@ const MAX_TRIAL_NAME_LENGTH = 100
 
 const FALLBACK_ERROR_MESSAGE = "試行の作成に失敗しました"
 
-type CreateTrialSheetProps = {
+type CreateTrialModalProps = {
   projectId: string
   open: boolean
   onOpenChange: (open: boolean) => void
   onCreated: () => void
 }
 
-const CreateTrialSheet = ({
+const CreateTrialModal = ({
   projectId,
   open,
   onOpenChange,
   onCreated,
-}: CreateTrialSheetProps) => {
+}: CreateTrialModalProps) => {
   const [name, setName] = useState("")
   const [memo, setMemo] = useState("")
   // useMutation の error は閉じても残り再表示されてしまうため、表示用のエラーは自前の state で管理する
@@ -99,7 +99,7 @@ const CreateTrialSheet = ({
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogSheetPopup>
+      <DialogPopup className="flex flex-col gap-4">
         <DialogTitle>新しい試行</DialogTitle>
         <form onSubmit={handleSubmit} className="flex flex-col gap-3">
           <label className="flex flex-col gap-1 text-sm">
@@ -140,10 +140,10 @@ const CreateTrialSheet = ({
             </Button>
           </div>
         </form>
-      </DialogSheetPopup>
+      </DialogPopup>
     </Dialog>
   )
 }
 
-export { CreateTrialSheet }
-export type { CreateTrialSheetProps }
+export { CreateTrialModal }
+export type { CreateTrialModalProps }

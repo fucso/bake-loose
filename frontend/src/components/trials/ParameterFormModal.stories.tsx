@@ -2,7 +2,7 @@ import type { Meta, StoryObj } from '@storybook/react-vite'
 import { fn, userEvent, within } from 'storybook/test'
 import { Provider } from 'urql'
 
-import { ParameterSheet } from './ParameterSheet'
+import { ParameterFormModal } from './ParameterFormModal'
 import { createMockClient, MockGraphQLError, type MockQueryResponses } from '../../../test/mocks/urql'
 import type { Parameter } from '@/lib/trial'
 
@@ -41,8 +41,8 @@ const textParameter: Parameter = {
 }
 
 const meta = {
-  title: 'trials/ParameterSheet',
-  component: ParameterSheet,
+  title: 'trials/ParameterFormModal',
+  component: ParameterFormModal,
   parameters: {
     layout: 'fullscreen',
   },
@@ -55,7 +55,7 @@ const meta = {
     onSaved: fn(),
   },
   decorators: [withClient({})],
-} satisfies Meta<typeof ParameterSheet>
+} satisfies Meta<typeof ParameterFormModal>
 
 export default meta
 
@@ -93,7 +93,7 @@ export const EditText: Story = {
 /** 入力の検証エラー。未入力のまま保存すると、送信せずに入力の誤りを表示する */
 export const ValidationError: Story = {
   play: async ({ canvasElement }) => {
-    // シートは Portal で body 直下に描画されるため、body から探す
+    // モーダルは Portal で body 直下に描画されるため、body から探す
     const body = within(canvasElement.ownerDocument.body)
     await userEvent.click(await body.findByRole('button', { name: '保存' }))
   },

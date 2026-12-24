@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react"
 import { useQuery } from "urql"
 
-import { CreateTrialSheet } from "@/components/trials/CreateTrialSheet"
+import { CreateTrialModal } from "@/components/trials/CreateTrialModal"
 import { TrialCard, type Trial } from "@/components/trials/TrialCard"
 import { Button } from "@/components/ui/button"
 import { EmptyState } from "@/components/ui-states/EmptyState"
@@ -36,7 +36,7 @@ type TrialListSectionProps = {
 }
 
 const TrialListSection = ({ projectId }: TrialListSectionProps) => {
-  const [isCreateSheetOpen, setIsCreateSheetOpen] = useState(false)
+  const [isCreateModalOpen, setIsCreateModalOpen] = useState(false)
   // 0件のときは結果から Trial 型を読み取れないため明示し、Trial の作成で一覧が自動再取得されるようにする
   const context = useMemo(() => ({ additionalTypenames: ["Trial"] }), [])
   const [{ data, fetching, error }, reexecuteQuery] = useQuery<
@@ -53,15 +53,15 @@ const TrialListSection = ({ projectId }: TrialListSectionProps) => {
   }
 
   const handleCreated = () => {
-    setIsCreateSheetOpen(false)
+    setIsCreateModalOpen(false)
     // 取得に失敗した一覧は cacheExchange の再取得対象にならないため、自分で取り直す
     if (!data) {
       refetchTrials()
     }
   }
 
-  const openCreateSheet = () => {
-    setIsCreateSheetOpen(true)
+  const openCreateModal = () => {
+    setIsCreateModalOpen(true)
   }
 
   const trials = data?.trialsByProject
@@ -70,7 +70,7 @@ const TrialListSection = ({ projectId }: TrialListSectionProps) => {
     <section data-slot="trial-list-section">
       <div className="flex items-center justify-between">
         <h2 className="text-lg font-semibold">試行</h2>
-        <Button onClick={openCreateSheet}>{CREATE_TRIAL_LABEL}</Button>
+        <Button onClick={openCreateModal}>{CREATE_TRIAL_LABEL}</Button>
       </div>
 
       <div className="mt-4">
@@ -83,7 +83,7 @@ const TrialListSection = ({ projectId }: TrialListSectionProps) => {
         {trials && trials.length === 0 && (
           <EmptyState
             message="まだ試行がありません"
-            action={<Button onClick={openCreateSheet}>{CREATE_FIRST_TRIAL_LABEL}</Button>}
+            action={<Button onClick={openCreateModal}>{CREATE_FIRST_TRIAL_LABEL}</Button>}
           />
         )}
 
@@ -98,10 +98,10 @@ const TrialListSection = ({ projectId }: TrialListSectionProps) => {
         )}
       </div>
 
-      <CreateTrialSheet
+      <CreateTrialModal
         projectId={projectId}
-        open={isCreateSheetOpen}
-        onOpenChange={setIsCreateSheetOpen}
+        open={isCreateModalOpen}
+        onOpenChange={setIsCreateModalOpen}
         onCreated={handleCreated}
       />
     </section>
