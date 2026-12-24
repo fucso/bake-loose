@@ -21,7 +21,6 @@ const buildStep = (overrides: Partial<Step> = {}): Step => ({
 const completedStep = (id: string) =>
   buildStep({ id, isCompleted: true, completedAt: '2026-01-01T09:30:00+09:00' })
 
-// 既定は完了にできる Trial（工程がすべて完了している）
 const buildTrial = (overrides: Partial<Trial> = {}): Trial => ({
   id: 'trial-1',
   projectId: 'project-1',

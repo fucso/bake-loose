@@ -88,7 +88,6 @@ mod tests {
         Trial::new(uow.seed_project(&test_owner()).await, None, None)
     }
 
-    /// 完了済みの工程を 1 件持つ、完了可能な Trial
     async fn completable_trial(uow: &mut MockUnitOfWork) -> Trial {
         let mut trial = in_progress_trial(uow).await;
         let mut step = Step::new(trial.id().clone(), "こね".to_string(), 0, None);
@@ -220,7 +219,6 @@ mod tests {
         );
     }
 
-    /// return_scope が Trial でも Step を読み込んで判定する。Trial のまま記録中で残る
     #[tokio::test]
     async fn test_execute_rejects_trial_without_steps_even_when_return_scope_is_trial() {
         let mut uow = MockUnitOfWork::default();

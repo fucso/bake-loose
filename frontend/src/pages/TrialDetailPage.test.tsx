@@ -63,7 +63,6 @@ const trialResponse = {
   },
 }
 
-// 工程がすべて完了していて、Trial を完了にできる状態
 const completableTrialResponse = {
   trial: {
     ...trialResponse.trial,
@@ -362,7 +361,7 @@ describe('TrialDetailPage', () => {
     expect(await screen.findByRole('button', { name: '完了にする' })).toBeEnabled()
   })
 
-it('UUIDでないtrialIdの場合はクエリを送らず見つからない状態を表示する', () => {
+  it('UUIDでないtrialIdの場合はクエリを送らず見つからない状態を表示する', () => {
     renderPage(createMockClient({ Trial: new MockGraphQLError('Invalid UUID format') }), 'project-1', 'abc')
 
     expect(screen.getByText('指定された試行が見つかりません')).toBeInTheDocument()

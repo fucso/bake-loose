@@ -6,7 +6,6 @@ use crate::graphql::schema::{execute_graphql, execute_graphql_with_errors};
 const TRIAL_ID: &str = "33333333-3333-3333-3333-333333333333";
 const COMPLETED_TRIAL_ID: &str = "66666666-6666-6666-6666-666666666666";
 
-/// steps.sql の Trial 1 の工程は 2 件目が未完了。完了可能な状態にする
 async fn complete_all_steps(pool: &PgPool) {
     sqlx::query("UPDATE steps SET completed_at = NOW() WHERE completed_at IS NULL")
         .execute(pool)

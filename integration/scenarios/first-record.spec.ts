@@ -108,7 +108,6 @@ test("はじめての記録: プロジェクトを作り、試行を最初から
   })
 
   await test.step("試行を完了する", async () => {
-    // 未完了の工程が残っている間は、試行を完了にできない
     await expect(page.getByRole("button", { name: "完了にする", exact: true })).toHaveCount(0)
     setServerTime("2026-12-11T18:00:00+09:00")
     await current.getByRole("button", { name: "工程を完了にする" }).click()

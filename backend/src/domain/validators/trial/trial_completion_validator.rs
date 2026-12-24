@@ -1,7 +1,6 @@
 use crate::domain::errors::trial_error::Error;
 use crate::domain::models::trial::Trial;
 
-/// Trial を完了にできるのは、Step が 1 件以上あり、すべて完了しているときだけ。
 pub fn require_all_steps_completed(trial: &Trial) -> Result<(), Error> {
     if trial.steps().is_empty() {
         return Err(Error::TrialHasNoSteps);

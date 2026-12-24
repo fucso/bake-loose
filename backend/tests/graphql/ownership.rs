@@ -264,7 +264,6 @@ async fn other_users_ids_get_the_same_response_as_nonexistent_ids(pool: PgPool) 
     );
 }
 
-/// addStep で増えた工程が残っていると completeTrial が拒否されるため、未完了の工程をすべて完了にする
 async fn complete_remaining_steps(pool: &PgPool, ids: &Ids) {
     let steps = execute_graphql_as(
         pool.clone(),
