@@ -53,7 +53,7 @@ docker compose up --build
 | `VITE_FIREBASE_API_KEY` | frontend | （未設定時は `demo-api-key`） | Firebase Web の API キー。エミュレーター接続時は不要 |
 | `VITE_FIREBASE_AUTH_DOMAIN` | frontend | （未設定時は `<project ID>.firebaseapp.com`） | Firebase Auth のドメイン。ポップアップログインに必要。実在の project に接続するときだけ設定する |
 
-- TLS が必須の DB には、`DATABASE_URL` のクエリで `sslmode=verify-full` を指定する（例: `postgres://user:pass@host/db?sslmode=verify-full`）。同梱の webpki のルート証明書で、証明書とホスト名を検証する。`require` は暗号化するが証明書を検証しない。
+- TLS が必須の DB には、`DATABASE_URL` のクエリで `sslmode=verify-full` を指定する（例: `postgres://user:pass@host/db?sslmode=verify-full`）。同梱の webpki のルート証明書で、証明書とホスト名を検証する。`require` は証明書を検証しないため、指定すると起動に失敗する。
 
 ## 開発方法
 
