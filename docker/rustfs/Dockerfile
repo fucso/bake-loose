@@ -11,3 +11,4 @@ USER rustfs
 
 # 起動時にイメージの entrypoint が buckets.json のバケットを作る（既にあれば何もしない）
 COPY --chown=rustfs:rustfs bootstrap /etc/rustfs/bootstrap
+COPY --chmod=755 healthcheck.sh /usr/local/bin/healthcheck.sh

@@ -66,10 +66,11 @@ impl ObjectStorage for S3ObjectStorage {
     }
 
     async fn delete(&self, key: &ObjectKey) -> Result<(), RepositoryError> {
-        match self.internal.delete(&path(key)).await {
-            Ok(()) | Err(object_store::Error::NotFound { .. }) => Ok(()),
-            Err(e) => Err(to_repository_error(e)),
-        }
+        // S3 の DeleteObject は、キーが無くても成功を返す。404 はバケットが無いときだけ返る
+        self.internal
+            .delete(&path(key))
+            .await
+            .map_err(to_repository_error)
     }
 }
 

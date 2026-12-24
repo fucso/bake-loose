@@ -92,13 +92,27 @@ async fn deleting_missing_object_succeeds() {
     storage.delete(&key).await.unwrap();
 }
 
+#[tokio::test]
+async fn deleting_in_missing_bucket_fails() {
+    let mut config = load_object_storage().expect("S3_* の環境変数を設定してください");
+    config.bucket = format!("missing-{}", Uuid::new_v4());
+    let storage = S3ObjectStorage::new(connect(&config).unwrap());
+
+    assert!(storage.delete(&unique_key()).await.is_err());
+}
+
 /// 結合テストの環境で、固定時刻（libfaketime）の backend とストレージが同じ時計に従うことを確かめる。
 /// `integration/scripts/storage-test.sh` が、時刻ファイル（`FAKETIME_TIMESTAMP_FILE`）を共有した環境で実行する
 #[tokio::test]
 #[ignore = "固定時刻の結合テストの環境で実行する"]
 async fn presigned_url_expires_on_the_fixed_clock() {
     let clock = std::env::var("FAKETIME_TIMESTAMP_FILE").expect("FAKETIME_TIMESTAMP_FILE");
-    let set_clock = |at: &str| std::fs::write(&clock, format!("{at}\n")).unwrap();
+    // libfaketime は空のファイルを読むとプロセスを終了させるため、書きかけを読ませないよう置き換えで書く
+    let set_clock = |at: &str| {
+        let tmp = format!("{clock}.tmp");
+        std::fs::write(&tmp, format!("{at}\n")).unwrap();
+        std::fs::rename(&tmp, &clock).unwrap();
+    };
     set_clock("2026-01-01 09:00:00");
 
     let storage = storage();
