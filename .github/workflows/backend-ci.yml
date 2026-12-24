@@ -4,6 +4,7 @@ on:
   push:
     paths:
       - "backend/**"
+      - "docker/rustfs/**"
       - ".github/workflows/backend-ci.yml"
 
 env:
@@ -35,10 +36,21 @@ jobs:
 
     env:
       DATABASE_URL: postgres://bakeloose:bakeloose@localhost:5432/bakeloose
+      # tests/object_storage.rs の接続先。開発用 compose の RustFS を使う
+      S3_ENDPOINT: http://localhost:9000
+      S3_PUBLIC_ENDPOINT: http://localhost:9000
+      S3_BUCKET: bake-loose
+      S3_ACCESS_KEY_ID: bakeloose
+      S3_SECRET_ACCESS_KEY: bakeloose-secret
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+
+      # 開発用 compose と同じイメージ・バケットにする。サービスコンテナはチェックアウト前に起動し、イメージをビルドできない
+      - name: Start RustFS
+        working-directory: .
+        run: docker compose up -d --wait rustfs
 
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@master

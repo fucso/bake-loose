@@ -11,8 +11,9 @@ files=(-f integration/compose.yaml)
 if [[ -n "${EXTRA_CA_CERT_PATH:-}" ]]; then
   files+=(-f integration/compose.host.yaml)
   export IT_BUILD_NETWORK=host
-  export IT_DB_HOST=localhost IT_BACKEND_HOST=localhost IT_FRONTEND_HOST=localhost IT_FIREBASE_HOST=localhost
+  export IT_DB_HOST=localhost IT_BACKEND_HOST=localhost IT_FRONTEND_HOST=localhost IT_FIREBASE_HOST=localhost IT_RUSTFS_HOST=localhost
   export IT_DB_PORT=55432 # 開発用 DB（5432）と衝突しない
+  export IT_RUSTFS_PORT=59000 # 開発用 RustFS（9000）と衝突しない
   export IT_NODE_EXTRA_CA_CERTS=/usr/local/share/ca-certificates/extra-ca.crt
 fi
 compose() { docker compose "${files[@]}" "$@"; }
@@ -27,3 +28,4 @@ trap cleanup EXIT
 
 compose up -d --build --wait
 compose exec -T runner scripts/test.sh "$@"
+compose exec -T backend bash -s < integration/scripts/storage-test.sh
