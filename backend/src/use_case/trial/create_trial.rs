@@ -3,7 +3,7 @@ use uuid::Uuid;
 use crate::domain::actions::trial::create_trial;
 use crate::domain::models::project::ProjectId;
 use crate::domain::models::trial::Trial;
-use crate::domain::models::user::UserId;
+use crate::domain::models::user::User;
 use crate::ports::project_repository::ProjectRepository;
 use crate::ports::{RepositoryError, UnitOfWork};
 
@@ -11,7 +11,7 @@ use super::save_trial;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Input {
-    pub owner_id: UserId,
+    pub user: User,
     pub project_id: Uuid,
     pub name: Option<String>,
     pub memo: Option<String>,
@@ -40,7 +40,7 @@ pub async fn execute<U: UnitOfWork>(uow: &mut U, input: Input) -> Result<Trial, 
     let project_id = ProjectId(input.project_id);
     match uow
         .project_repository()
-        .find_by_id(&project_id, &input.owner_id)
+        .find_by_id(&project_id, input.user.id())
         .await
     {
         Ok(Some(_)) => {}
@@ -73,9 +73,10 @@ pub async fn execute<U: UnitOfWork>(uow: &mut U, input: Input) -> Result<Trial, 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::domain::models::user::UserId;
     use crate::ports::scope::trial_scope::TrialScope;
     use crate::ports::trial_repository::TrialRepository;
-    use crate::use_case::test::{test_owner, MockUnitOfWork};
+    use crate::use_case::test::{test_owner, test_user, MockUnitOfWork};
 
     async fn seed_project(uow: &mut MockUnitOfWork) -> ProjectId {
         uow.seed_project(&test_owner()).await
@@ -87,7 +88,7 @@ mod tests {
         let other_owner = UserId::new();
         let project_id = uow.seed_project(&other_owner).await;
         let input = Input {
-            owner_id: test_owner(),
+            user: test_user(),
             project_id: project_id.0,
             name: None,
             memo: None,
@@ -104,7 +105,7 @@ mod tests {
         let mut uow = MockUnitOfWork::default();
         let project_id = seed_project(&mut uow).await;
         let input = Input {
-            owner_id: test_owner(),
+            user: test_user(),
             project_id: project_id.0,
             name: Some("焼成温度検証".to_string()),
             memo: Some("初回".to_string()),
@@ -131,7 +132,7 @@ mod tests {
         let mut uow = MockUnitOfWork::default();
         let project_id = seed_project(&mut uow).await;
         let input = Input {
-            owner_id: test_owner(),
+            user: test_user(),
             project_id: project_id.0,
             name: None,
             memo: None,
@@ -152,7 +153,7 @@ mod tests {
         // テストデータ投入後に永続化だけを失敗させる
         uow.fail_save();
         let input = Input {
-            owner_id: test_owner(),
+            user: test_user(),
             project_id: project_id.0,
             name: Some("焼成温度検証".to_string()),
             memo: None,
@@ -180,7 +181,7 @@ mod tests {
             id: "unknown".to_string(),
         });
         let input = Input {
-            owner_id: test_owner(),
+            user: test_user(),
             project_id: project_id.0,
             name: None,
             memo: None,
@@ -202,7 +203,7 @@ mod tests {
     async fn test_execute_returns_project_not_found_for_non_existent_project() {
         let mut uow = MockUnitOfWork::default();
         let input = Input {
-            owner_id: test_owner(),
+            user: test_user(),
             project_id: Uuid::new_v4(),
             name: Some("焼成温度検証".to_string()),
             memo: None,

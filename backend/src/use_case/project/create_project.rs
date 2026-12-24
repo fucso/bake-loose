@@ -1,6 +1,6 @@
 use crate::domain::actions::project::create_project;
 use crate::domain::models::project::Project;
-use crate::domain::models::user::UserId;
+use crate::domain::models::user::User;
 use crate::ports::error::RepositoryError;
 use crate::ports::project_repository::ProjectRepository;
 use crate::ports::unit_of_work::UnitOfWork;
@@ -8,7 +8,7 @@ use crate::use_case::project::save_project;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Input {
-    pub owner_id: UserId,
+    pub user: User,
     pub name: String,
 }
 
@@ -42,7 +42,7 @@ impl From<RepositoryError> for Error {
 pub async fn execute<U: UnitOfWork>(uow: &mut U, input: Input) -> Result<Project, Error> {
     if uow
         .project_repository()
-        .exists_by_name(&input.owner_id, &input.name)
+        .exists_by_name(input.user.id(), &input.name)
         .await
         .map_err(|e| Error::Infrastructure(format!("{:?}", e)))?
     {
@@ -50,7 +50,7 @@ pub async fn execute<U: UnitOfWork>(uow: &mut U, input: Input) -> Result<Project
     }
 
     let command = create_project::Command {
-        owner_id: input.owner_id,
+        owner_id: input.user.id().clone(),
         name: input.name,
     };
     let project = create_project::run(command).map_err(Error::Domain)?;
@@ -72,13 +72,14 @@ pub async fn execute<U: UnitOfWork>(uow: &mut U, input: Input) -> Result<Project
 mod tests {
     use super::*;
     use crate::domain::actions::project::create_project;
-    use crate::use_case::test::{test_owner, MockUnitOfWork};
+    use crate::domain::models::user::UserId;
+    use crate::use_case::test::{test_owner, test_user, MockUnitOfWork};
 
     #[tokio::test]
     async fn test_execute_creates_project_successfully() {
         let mut uow = MockUnitOfWork::default();
         let input = Input {
-            owner_id: test_owner(),
+            user: test_user(),
             name: "新規プロジェクト".to_string(),
         };
 
@@ -107,7 +108,7 @@ mod tests {
             .unwrap();
 
         let input = Input {
-            owner_id: test_owner(),
+            user: test_user(),
             name: "既存プロジェクト".to_string(),
         };
 
@@ -123,7 +124,7 @@ mod tests {
         let other = Project::new(UserId::new(), "共通の名前".to_string());
         uow.project_repository().save(&other).await.unwrap();
         let input = Input {
-            owner_id: test_owner(),
+            user: test_user(),
             name: "共通の名前".to_string(),
         };
 
@@ -136,7 +137,7 @@ mod tests {
     async fn test_execute_returns_domain_error_for_empty_name() {
         let mut uow = MockUnitOfWork::default();
         let input = Input {
-            owner_id: test_owner(),
+            user: test_user(),
             name: "".to_string(),
         };
 
@@ -154,7 +155,7 @@ mod tests {
         let mut uow = MockUnitOfWork::default();
         uow.fail_save();
         let input = Input {
-            owner_id: test_owner(),
+            user: test_user(),
             name: "新規プロジェクト".to_string(),
         };
 
@@ -178,7 +179,7 @@ mod tests {
             field: "owner_id_name".to_string(),
         });
         let input = Input {
-            owner_id: test_owner(),
+            user: test_user(),
             name: "新規プロジェクト".to_string(),
         };
 
@@ -204,7 +205,7 @@ mod tests {
             field: "slug".to_string(),
         });
         let input = Input {
-            owner_id: test_owner(),
+            user: test_user(),
             name: "新規プロジェクト".to_string(),
         };
 
@@ -229,7 +230,7 @@ mod tests {
             field: "unknown".to_string(),
         });
         let input = Input {
-            owner_id: test_owner(),
+            user: test_user(),
             name: "新規プロジェクト".to_string(),
         };
 
@@ -249,7 +250,7 @@ mod tests {
         let mut uow = MockUnitOfWork::default();
         let long_name = "a".repeat(101);
         let input = Input {
-            owner_id: test_owner(),
+            user: test_user(),
             name: long_name,
         };
 

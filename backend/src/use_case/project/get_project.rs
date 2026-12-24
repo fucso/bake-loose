@@ -1,5 +1,5 @@
 use crate::domain::models::project::{Project, ProjectId};
-use crate::domain::models::user::UserId;
+use crate::domain::models::user::User;
 use crate::ports::project_repository::ProjectRepository;
 use crate::ports::UnitOfWork;
 
@@ -11,10 +11,10 @@ pub enum Error {
 pub async fn execute<U: UnitOfWork>(
     uow: &mut U,
     id: &ProjectId,
-    owner_id: &UserId,
+    user: &User,
 ) -> Result<Option<Project>, Error> {
     uow.project_repository()
-        .find_by_id(id, owner_id)
+        .find_by_id(id, user.id())
         .await
         .map_err(|e| Error::Infrastructure(format!("{:?}", e)))
 }
@@ -24,7 +24,7 @@ mod tests {
     use super::*;
     use crate::domain::models::project::Project;
     use crate::domain::models::user::UserId;
-    use crate::use_case::test::{test_owner, MockUnitOfWork};
+    use crate::use_case::test::{test_owner, test_user, MockUnitOfWork};
     use uuid::Uuid;
 
     #[tokio::test]
@@ -49,7 +49,7 @@ mod tests {
             .await
             .unwrap();
 
-        let result = execute(&mut uow, &target_id, &test_owner()).await;
+        let result = execute(&mut uow, &target_id, &test_user()).await;
 
         assert!(result.is_ok());
         let found = result.unwrap();
@@ -71,7 +71,7 @@ mod tests {
         uow.project_repository().save(&project).await.unwrap();
 
         let non_existing_id = ProjectId(Uuid::new_v4());
-        let result = execute(&mut uow, &non_existing_id, &test_owner()).await;
+        let result = execute(&mut uow, &non_existing_id, &test_user()).await;
 
         assert!(result.is_ok());
         assert!(result.unwrap().is_none());
@@ -85,7 +85,7 @@ mod tests {
         let mut uow = MockUnitOfWork::default();
         uow.project_repository().save(&project).await.unwrap();
 
-        let result = execute(&mut uow, &id, &test_owner()).await;
+        let result = execute(&mut uow, &id, &test_user()).await;
 
         assert!(result.unwrap().is_none());
     }
