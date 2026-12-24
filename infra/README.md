@@ -6,16 +6,14 @@
 
 ## 構成
 
-| サービス | 作るもの | ファイル |
-|---|---|---|
-| Cloud Run（シンガポール） | backend | `backend.tf` |
-| Neon（シンガポール） | project と DB | `database.tf` |
-| Secret Manager | `database-url` | `secrets.tf` |
-| Artifact Registry | backend のイメージ（直近 2 版だけ残す） | `artifact_registry.tf` |
-| Cloudflare Workers / R2 | 画面の配信先と、画像用の非公開バケット | `frontend.tf` |
-| Firebase Authentication | Google ログインと許可ドメイン | `firebase.tf` |
-| 予算の通知 | 予算の 50% / 90% / 100% でメール | `budget.tf` |
-| Workload Identity 連携 | GitHub Actions のデプロイ権限（鍵は作らない） | `github.tf` |
+- Cloud Run（シンガポール）: backend（`backend.tf`）
+- Neon（シンガポール）: project と DB（`database.tf`）
+- Secret Manager: `database-url`（`secrets.tf`）
+- Artifact Registry: backend のイメージ（直近 2 版だけ残す）（`artifact_registry.tf`）
+- Cloudflare Workers / R2: 画面の配信先と、画像用の非公開バケット（`frontend.tf`）
+- Firebase Authentication: Google ログインと許可ドメイン（`firebase.tf`）
+- 予算の通知: 予算の 50% / 90% / 100% でメール（`budget.tf`）
+- Workload Identity 連携: GitHub Actions のデプロイ権限（鍵は作らない）（`github.tf`）
 
 ## 必要なツール
 
@@ -85,12 +83,10 @@ gcloud auth application-default set-quota-project <PROJECT_ID>
 
 - 環境変数を設定する。値をシェルの履歴やファイルに残さないようにする。
 
-| 環境変数 | 値 |
-|---|---|
-| `AWS_ACCESS_KEY_ID` | state 用 R2 トークンの Access Key ID |
-| `AWS_SECRET_ACCESS_KEY` | state 用 R2 トークンの Secret Access Key |
-| `CLOUDFLARE_API_TOKEN` | Terraform 用の Cloudflare API トークン |
-| `NEON_API_KEY` | Neon の API キー |
+- `AWS_ACCESS_KEY_ID`: state 用 R2 トークンの Access Key ID
+- `AWS_SECRET_ACCESS_KEY`: state 用 R2 トークンの Secret Access Key
+- `CLOUDFLARE_API_TOKEN`: Terraform 用の Cloudflare API トークン
+- `NEON_API_KEY`: Neon の API キー
 
 - 雛形をコピーして値を書く。どちらも git は無視する。
 
@@ -132,21 +128,19 @@ gcloud iam workload-identity-pools providers describe github-actions \
 - `terraform output` の値を、リポジトリの Settings → Secrets and variables → Actions の Variables に登録する。
 - `firebase_api_key` は `terraform output -raw firebase_api_key` で表示する。
 
-| 変数名 | output |
-|---|---|
-| `GCP_PROJECT_ID` | `project_id` |
-| `GCP_REGION` | `region` |
-| `GCP_WORKLOAD_IDENTITY_PROVIDER` | `workload_identity_provider` |
-| `GCP_DEPLOYER_SERVICE_ACCOUNT` | `deployer_service_account` |
-| `ARTIFACT_REGISTRY_REPOSITORY` | `artifact_registry_repository` |
-| `CLOUD_RUN_SERVICE` | `backend_service_name` |
-| `BACKEND_URL` | `backend_url` |
-| `FRONTEND_URL` | `frontend_url` |
-| `FIREBASE_API_KEY` | `firebase_api_key` |
-| `FIREBASE_AUTH_DOMAIN` | `firebase_auth_domain` |
-| `CLOUDFLARE_WORKER_NAME` | `worker_name` |
-| `R2_IMAGES_BUCKET` | `images_bucket_name` |
-| `CLOUDFLARE_ACCOUNT_ID` | （output なし。手順 1 で控えた値） |
+- `GCP_PROJECT_ID`: `project_id`
+- `GCP_REGION`: `region`
+- `GCP_WORKLOAD_IDENTITY_PROVIDER`: `workload_identity_provider`
+- `GCP_DEPLOYER_SERVICE_ACCOUNT`: `deployer_service_account`
+- `ARTIFACT_REGISTRY_REPOSITORY`: `artifact_registry_repository`
+- `CLOUD_RUN_SERVICE`: `backend_service_name`
+- `BACKEND_URL`: `backend_url`
+- `FRONTEND_URL`: `frontend_url`
+- `FIREBASE_API_KEY`: `firebase_api_key`
+- `FIREBASE_AUTH_DOMAIN`: `firebase_auth_domain`
+- `CLOUDFLARE_WORKER_NAME`: `worker_name`
+- `R2_IMAGES_BUCKET`: `images_bucket_name`
+- `CLOUDFLARE_ACCOUNT_ID`: （output なし。手順 1 で控えた値）
 
 - Secrets に `CLOUDFLARE_API_TOKEN` を登録する。Terraform 用とは別に、`Workers Scripts: 編集` だけのトークンを作る。
 - DB の接続文字列は GitHub に登録しない。ワークフローが Secret Manager の `database-url` から読む。
@@ -184,6 +178,5 @@ terraform providers lock -platform=linux_amd64 -platform=darwin_arm64 -platform=
 ## 既知の制約
 
 - DB のバックアップはない。戻せるのは Neon の履歴の 6 時間分だけ。
-- backend の `sqlx` は TLS の feature を有効にしていないため、Neon に接続できない。デプロイの前に `backend/Cargo.toml` の `sqlx` に `tls-rustls-ring-webpki` を足す。
-- backend は `CORS_ALLOWED_ORIGINS` を読まず、すべての生成元を許可している。読むようにすれば、この値がそのまま使える。
+- #175 が main に入るまで、backend は TLS で Neon に接続できず、CORS はすべてのオリジンを許可する。#175 が CORS の環境変数に `CORS_ALLOWED_ORIGINS` 以外の名前を使ったときは、`backend.tf` の名前を合わせる。
 - 画像用の環境変数は backend に渡していない。backend が画像を扱うようになったら `backend.tf` に足す。

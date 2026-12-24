@@ -22,7 +22,7 @@ resource "google_identity_platform_config" "this" {
 
   authorized_domains = [
     "${var.project_id}.firebaseapp.com",
-    trimprefix(local.frontend_origin, "https://"),
+    local.frontend_host,
   ]
 
   depends_on = [google_firebase_project.this]

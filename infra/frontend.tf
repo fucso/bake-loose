@@ -15,8 +15,9 @@ resource "cloudflare_worker" "frontend" {
 }
 
 locals {
-  # url は、アカウントに workers.dev のサブドメインがないと値がない
-  frontend_origin = cloudflare_worker.frontend.subdomain.url
+  # url は、アカウントに workers.dev のサブドメインがないと値がない。末尾の / の有無に依らないよう、ホスト名に正規化する
+  frontend_host   = trimsuffix(trimprefix(cloudflare_worker.frontend.subdomain.url, "https://"), "/")
+  frontend_origin = "https://${local.frontend_host}"
 }
 
 resource "cloudflare_r2_bucket" "images" {
