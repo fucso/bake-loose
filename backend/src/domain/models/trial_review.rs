@@ -6,8 +6,8 @@ use crate::domain::models::user::UserId;
 
 pub const OWN_REVIEW_WEIGHT: i64 = 2;
 
-pub const MIN_RATING: i32 = 0;
-pub const MAX_RATING: i32 = 5;
+pub const MIN_RATING: u8 = 0;
+pub const MAX_RATING: u8 = 5;
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct TrialReviewId(pub Uuid);

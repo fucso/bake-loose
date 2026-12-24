@@ -15,7 +15,7 @@ pub struct Input {
     pub owner_id: UserId,
     pub trial_id: Uuid,
     pub browser_id: BrowserId,
-    pub rating: i32,
+    pub rating: u8,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -86,7 +86,7 @@ mod tests {
         id
     }
 
-    fn input(trial_id: Uuid, rating: i32) -> Input {
+    fn input(trial_id: Uuid, rating: u8) -> Input {
         Input {
             owner_id: test_owner(),
             trial_id,

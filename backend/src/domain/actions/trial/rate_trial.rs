@@ -8,21 +8,21 @@ pub use crate::domain::errors::trial_error::Error;
 pub struct Command {
     pub reviewer_id: UserId,
     pub browser_id: BrowserId,
-    pub rating: i32,
+    pub rating: u8,
 }
 
-pub fn validate(state: &Trial, command: &Command) -> Result<u8, Error> {
+pub fn validate(state: &Trial, command: &Command) -> Result<(), Error> {
     trial_status_validator::require_completed(state)?;
     rating_validator::validate_rating(command.rating)
 }
 
 pub fn run(state: &Trial, command: Command) -> Result<TrialReview, Error> {
-    let rating = validate(state, &command)?;
+    validate(state, &command)?;
     Ok(TrialReview::new(
         state.id().clone(),
         Some(command.reviewer_id),
         command.browser_id,
-        rating,
+        command.rating,
     ))
 }
 
@@ -32,7 +32,7 @@ mod tests {
     use crate::domain::models::project::ProjectId;
     use uuid::Uuid;
 
-    fn command(rating: i32) -> Command {
+    fn command(rating: u8) -> Command {
         Command {
             reviewer_id: UserId::new(),
             browser_id: BrowserId(Uuid::new_v4()),

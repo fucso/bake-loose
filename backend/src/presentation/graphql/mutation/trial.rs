@@ -2,6 +2,7 @@ use async_graphql::{Context, ErrorExtensions, Json, MaybeUndefined, Object, Resu
 use chrono::{DateTime, FixedOffset};
 use uuid::Uuid;
 
+use crate::domain::errors::trial_error;
 // ParameterContent は Json スカラーの入出力形状そのものなので分解せずそのまま使う。
 use crate::domain::models::parameter::{Parameter as DomainParameter, ParameterContent};
 use crate::domain::models::step::Step as DomainStep;
@@ -145,6 +146,11 @@ impl TrialMutation {
     async fn rate_trial(&self, ctx: &Context<'_>, trial_id: ID, rating: i32) -> Result<Trial> {
         let mut uow = ctx.create_unit_of_work()?;
         let trial_id = parse_uuid(&trial_id)?;
+        let rating = u8::try_from(rating).map_err(|_| {
+            trial_error::Error::RatingOutOfRange
+                .to_user_facing()
+                .extend()
+        })?;
 
         let use_case_input = rate_trial::Input {
             owner_id: ctx.current_user()?.id().clone(),
