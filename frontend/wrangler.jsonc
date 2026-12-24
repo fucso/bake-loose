@@ -1,7 +1,6 @@
 {
   "name": "bake-loose",
   "compatibility_date": "2026-12-01",
-  // workers_dev と preview_urls は、Terraform の cloudflare_worker の subdomain と揃える
   "workers_dev": true,
   "preview_urls": false,
   "assets": {
