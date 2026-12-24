@@ -1,3 +1,5 @@
+pub mod review_summary;
+
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 

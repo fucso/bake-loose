@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 
+use crate::domain::models::trial::review_summary::{ReviewSummary, ReviewTally};
 use crate::domain::models::trial::TrialId;
-use crate::domain::models::trial_review::{ReviewSummary, ReviewTally};
 use crate::domain::models::user::UserId;
 use crate::ports::trial_review_repository::TrialReviewRepository;
 use crate::ports::UnitOfWork;

@@ -4,8 +4,8 @@ use chrono::{DateTime, FixedOffset};
 
 use crate::domain::models::parameter::{Parameter as DomainParameter, ParameterContent};
 use crate::domain::models::step::Step as DomainStep;
+use crate::domain::models::trial::review_summary::ReviewSummary;
 use crate::domain::models::trial::{Trial as DomainTrial, TrialStatus as DomainTrialStatus};
-use crate::domain::models::trial_review::ReviewSummary;
 use crate::presentation::graphql::context::ContextExt;
 use crate::presentation::graphql::loader::ReviewSummaryLoader;
 

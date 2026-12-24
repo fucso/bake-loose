@@ -4,8 +4,8 @@ use async_graphql::dataloader::Loader;
 use async_graphql::ErrorExtensions;
 use sqlx::PgPool;
 
+use crate::domain::models::trial::review_summary::ReviewSummary;
 use crate::domain::models::trial::TrialId;
-use crate::domain::models::trial_review::ReviewSummary;
 use crate::domain::models::user::UserId;
 use crate::presentation::graphql::error::UserFacingError;
 use crate::repository::PgUnitOfWork;
