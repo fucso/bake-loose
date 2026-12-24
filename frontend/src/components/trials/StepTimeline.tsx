@@ -33,6 +33,7 @@ const StepTimeline = ({
   const sortedSteps = [...steps].sort((a, b) => a.position - b.position)
   const currentStepId = findCurrentStepId(sortedSteps, trialStatus)
   const currentStepRef = useRef<HTMLLIElement>(null)
+  const isEmpty = sortedSteps.length === 0
   const canRecord = trialStatus === "IN_PROGRESS" && !completionPending
 
   useEffect(() => {
@@ -43,20 +44,8 @@ const StepTimeline = ({
 
   return (
     <div className="flex flex-col gap-3">
-      {sortedSteps.length === 0 ? (
-        <EmptyState
-          message="まだ工程が記録されていません"
-          action={
-            canRecord && (
-              <AddStepButton
-                trialId={trialId}
-                onAdded={onChanged}
-                onBusyChange={onBusyChange}
-                prominent
-              />
-            )
-          }
-        />
+      {isEmpty ? (
+        <EmptyState message="まだ工程が記録されていません" className="pb-0" />
       ) : (
         <ol data-slot="step-timeline" className="flex flex-col gap-3">
           {sortedSteps.map((step) => {
@@ -82,9 +71,14 @@ const StepTimeline = ({
         </ol>
       )}
 
-      {canRecord && sortedSteps.length > 0 && (
-        <div>
-          <AddStepButton trialId={trialId} onAdded={onChanged} onBusyChange={onBusyChange} />
+      {canRecord && (
+        <div className={isEmpty ? "flex justify-center pb-12" : undefined}>
+          <AddStepButton
+            trialId={trialId}
+            onAdded={onChanged}
+            onBusyChange={onBusyChange}
+            prominent={isEmpty}
+          />
         </div>
       )}
     </div>

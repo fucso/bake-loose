@@ -113,9 +113,9 @@ describe('StepTimeline', () => {
 
     const buttons = screen.getAllByRole('button', { name: '+ 工程を追加' })
     expect(buttons).toHaveLength(1)
-    expect(buttons[0].closest('[data-slot="empty-state"]')).toHaveTextContent(
-      'まだ工程が記録されていません',
-    )
+    const emptyState = document.querySelector('[data-slot="empty-state"]')
+    expect(emptyState).toHaveTextContent('まだ工程が記録されていません')
+    expect(emptyState?.nextElementSibling).toContainElement(buttons[0])
   })
 
   it('工程があるときは一覧の下に追加操作を1つだけ表示する', () => {
@@ -123,7 +123,7 @@ describe('StepTimeline', () => {
 
     const buttons = screen.getAllByRole('button', { name: '+ 工程を追加' })
     expect(buttons).toHaveLength(1)
-    expect(buttons[0].closest('[data-slot="empty-state"]')).toBeNull()
+    expect(document.querySelector('[data-slot="empty-state"]')).toBeNull()
   })
 
   it('工程が無くても、完了済みTrialと完了処理中は追加操作を表示しない', () => {
