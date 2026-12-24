@@ -264,6 +264,34 @@ async fn other_users_ids_get_the_same_response_as_nonexistent_ids(pool: PgPool) 
     );
 }
 
+async fn complete_remaining_steps(pool: &PgPool, ids: &Ids) {
+    let steps = execute_graphql_as(
+        pool.clone(),
+        &user_b(),
+        &format!(
+            r#"{{ trial(id: "{}") {{ steps {{ id isCompleted }} }} }}"#,
+            ids.trial
+        ),
+    )
+    .await;
+    for step in steps["trial"]["steps"].as_array().unwrap() {
+        if step["isCompleted"] == true {
+            continue;
+        }
+        let response = execute_graphql_with_errors_as(
+            pool.clone(),
+            &user_b(),
+            &format!(
+                r#"mutation {{ completeStep(trialId: "{}", stepId: "{}") {{ __typename }} }}"#,
+                ids.trial,
+                step["id"].as_str().unwrap()
+            ),
+        )
+        .await;
+        assert!(response.errors.is_empty(), "{:?}", response.errors);
+    }
+}
+
 /// 上のテストの GraphQL 文書が正しいことを、所有者 B 自身で呼んで確かめる
 #[sqlx::test(migrations = "./migrations")]
 async fn operations_succeed_for_the_owner(pool: PgPool) {
@@ -271,6 +299,9 @@ async fn operations_succeed_for_the_owner(pool: PgPool) {
 
     // 状態遷移の都合で、ID_OPERATIONS の並び順に呼ぶ（Parameter の削除は Step の完了より前、Trial の完了は最後）
     for operation in ID_OPERATIONS {
+        if operation.field == "completeTrial" {
+            complete_remaining_steps(&pool, &victim).await;
+        }
         let response =
             execute_graphql_with_errors_as(pool.clone(), &user_b(), &(operation.build)(&victim))
                 .await;

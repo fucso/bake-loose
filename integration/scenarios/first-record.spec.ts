@@ -110,7 +110,9 @@ test("はじめての記録: プロジェクトを作り、試行を最初から
   })
 
   await test.step("試行を完了する", async () => {
+    await expect(page.getByRole("button", { name: "完了にする", exact: true })).toHaveCount(0)
     setServerTime("2026-12-11T18:00:00+09:00")
+    await current.getByRole("button", { name: "工程を完了にする" }).click()
     await page.getByRole("button", { name: "完了にする", exact: true }).click()
     await expect(page.getByText(/完了日時/)).toBeVisible()
     await expect(page.getByRole("button", { name: "+ 工程を追加" })).toHaveCount(0)

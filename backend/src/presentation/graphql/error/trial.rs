@@ -31,6 +31,12 @@ impl UserFacingError for trial_error::Error {
             trial_error::Error::TrialAlreadyCompleted => {
                 validation_error("Trialは既に完了しています")
             }
+            trial_error::Error::TrialHasNoSteps => {
+                validation_error("工程が1件もないTrialは完了にできません")
+            }
+            trial_error::Error::TrialHasIncompleteSteps => {
+                validation_error("未完了の工程があるTrialは完了にできません")
+            }
             trial_error::Error::StepNotFound => not_found("Step"),
             trial_error::Error::StepAlreadyCompleted => {
                 validation_error("Stepは既に完了しています")
