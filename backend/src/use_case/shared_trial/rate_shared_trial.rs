@@ -1,6 +1,7 @@
 use uuid::Uuid;
 
 use crate::domain::actions::trial_review::rate_trial;
+use crate::domain::errors::trial_review_error;
 use crate::domain::models::trial::TrialId;
 use crate::domain::models::trial_review::{Reviewer, ReviewerStanding, TrialReview};
 use crate::ports::trial_review_repository::{GuestSaveOutcome, TrialReviewRepository};
@@ -13,17 +14,19 @@ use super::{find_completed, Error, SharedTrialView};
 pub struct Input {
     pub trial_id: Uuid,
     pub reviewer: Reviewer,
-    pub rating: u8,
+    pub rating: i32,
 }
 
 pub async fn execute<U: UnitOfWork>(uow: &mut U, input: Input) -> Result<SharedTrialView, Error> {
     let trial = find_completed(uow, &TrialId(input.trial_id)).await?;
+    let rating = u8::try_from(input.rating)
+        .map_err(|_| Error::Domain(trial_review_error::Error::RatingOutOfRange))?;
 
     let review = rate_trial::run(
         &trial,
         rate_trial::Command {
             reviewer: input.reviewer.clone(),
-            rating: input.rating,
+            rating,
         },
     )
     .map_err(Error::Domain)?;
@@ -80,7 +83,6 @@ async fn save_guest_review<U: UnitOfWork>(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::domain::errors::trial_review_error;
     use crate::domain::models::trial::Trial;
     use crate::domain::models::trial_review::BrowserId;
     use crate::domain::models::user::UserId;
@@ -98,7 +100,7 @@ mod tests {
         id
     }
 
-    fn input(trial_id: Uuid, reviewer: &Reviewer, rating: u8) -> Input {
+    fn input(trial_id: Uuid, reviewer: &Reviewer, rating: i32) -> Input {
         Input {
             trial_id,
             reviewer: reviewer.clone(),
@@ -190,7 +192,7 @@ mod tests {
         let reviewer = guest(BrowserId(Uuid::new_v4()));
 
         assert_eq!(
-            execute(&mut uow, input(in_progress, &reviewer, 3))
+            execute(&mut uow, input(in_progress, &reviewer, -1))
                 .await
                 .unwrap_err(),
             Error::NotFound
