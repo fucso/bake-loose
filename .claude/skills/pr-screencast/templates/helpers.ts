@@ -1,7 +1,8 @@
 // prepare.sh が毎回上書きする。シナリオから import して使う。
-import type { APIRequestContext, Page } from "@playwright/test"
+import type { APIRequestContext, BrowserContext, Page } from "@playwright/test"
 import { appendFileSync, mkdirSync } from "node:fs"
 import { join } from "node:path"
+import { installLogin, signIn } from "./emulator-auth.mjs"
 
 const OUT = process.env.SCREENCAST_OUT!
 
@@ -16,9 +17,20 @@ export const shot = async (page: Page, name: string, caption: string) => {
   appendFileSync(join(OUT, "shots.jsonl"), JSON.stringify({ file, caption }) + "\n")
 }
 
+// 1 回の実行で同じユーザーとして動くよう、ログインは最初の 1 回だけ行う（エミュレーターを起動し直さない限り、同じ sub は同じユーザーになる）
+let session: Promise<Awaited<ReturnType<typeof signIn>>> | undefined
+const emulatorSession = () => (session ??= signIn())
+
+/** page.goto の前に呼ぶ。/login の画面操作を撮るときは呼ばない */
+export const login = async (context: BrowserContext) => installLogin(context, await emulatorSession())
+
 /** backend の GraphQL を直接呼ぶ。撮影の前提データの投入に使う */
 export const gql = async <T>(request: APIRequestContext, query: string, variables?: object): Promise<T> => {
-  const res = await request.post(process.env.GRAPHQL_URL!, { data: { query, variables } })
+  const { idToken } = await emulatorSession()
+  const res = await request.post(process.env.GRAPHQL_URL!, {
+    headers: { authorization: `Bearer ${idToken}` },
+    data: { query, variables },
+  })
   const json = await res.json()
   if (json.errors) throw new Error(JSON.stringify(json.errors))
   return json.data as T

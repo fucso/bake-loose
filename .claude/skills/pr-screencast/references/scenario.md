@@ -1,7 +1,7 @@
 # シナリオの書き方
 
 `runner/screencast.spec.ts` は PR #86 を撮った例になっている。これを PR の変更に合わせて書き換える。
-`helpers.ts`、`seed.ts`、`playwright.config.ts` は `prepare.sh` が毎回上書きするので編集しない。
+`helpers.ts`、`seed.ts`、`emulator-auth.mjs`、`playwright.config.ts` は `prepare.sh` が毎回上書きするので編集しない。
 
 ## 何を撮るか
 

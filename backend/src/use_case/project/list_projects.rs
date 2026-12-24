@@ -1,5 +1,5 @@
 use crate::domain::models::project::Project;
-use crate::domain::models::user::UserId;
+use crate::domain::models::user::User;
 use crate::ports::project_repository::ProjectRepository;
 use crate::ports::{ProjectSort, UnitOfWork};
 
@@ -8,9 +8,9 @@ pub enum Error {
     Infrastructure(String),
 }
 
-pub async fn execute<U: UnitOfWork>(uow: &mut U, owner_id: &UserId) -> Result<Vec<Project>, Error> {
+pub async fn execute<U: UnitOfWork>(uow: &mut U, user: &User) -> Result<Vec<Project>, Error> {
     uow.project_repository()
-        .find_all(owner_id, ProjectSort::default())
+        .find_all(user.id(), ProjectSort::default())
         .await
         .map_err(|e| Error::Infrastructure(format!("{:?}", e)))
 }
@@ -20,7 +20,7 @@ mod tests {
     use super::*;
     use crate::domain::models::project::{Project, ProjectId};
     use crate::domain::models::user::UserId;
-    use crate::use_case::test::{test_owner, MockUnitOfWork};
+    use crate::use_case::test::{test_owner, test_user, MockUnitOfWork};
     use uuid::Uuid;
 
     #[tokio::test]
@@ -46,7 +46,7 @@ mod tests {
         uow.project_repository().save(&p2).await.unwrap();
         uow.project_repository().save(&p3).await.unwrap();
 
-        let result = execute(&mut uow, &test_owner()).await;
+        let result = execute(&mut uow, &test_user()).await;
 
         assert!(result.is_ok());
         let projects = result.unwrap();
@@ -59,7 +59,7 @@ mod tests {
     #[tokio::test]
     async fn test_list_projects_empty() {
         let mut uow = MockUnitOfWork::default();
-        let result = execute(&mut uow, &test_owner()).await;
+        let result = execute(&mut uow, &test_user()).await;
 
         assert!(result.is_ok());
         assert!(result.unwrap().is_empty());
@@ -74,7 +74,7 @@ mod tests {
         uow.project_repository().save(&mine).await.unwrap();
         uow.project_repository().save(&theirs).await.unwrap();
 
-        let projects = execute(&mut uow, &test_owner()).await.unwrap();
+        let projects = execute(&mut uow, &test_user()).await.unwrap();
 
         assert_eq!(projects, vec![mine]);
     }

@@ -4,7 +4,7 @@ use crate::domain::actions::trial::remove_parameter;
 use crate::domain::models::parameter::ParameterId;
 use crate::domain::models::step::StepId;
 use crate::domain::models::trial::{Trial, TrialId};
-use crate::domain::models::user::UserId;
+use crate::domain::models::user::User;
 use crate::ports::scope::trial_scope::TrialScope;
 use crate::ports::trial_repository::TrialRepository;
 use crate::ports::{RepositoryError, UnitOfWork};
@@ -32,7 +32,7 @@ impl From<RepositoryError> for Error {
 }
 
 pub struct Input {
-    pub owner_id: UserId,
+    pub user: User,
     pub trial_id: Uuid,
     pub step_id: Uuid,
     pub parameter_id: Uuid,
@@ -43,7 +43,7 @@ pub async fn execute<U: UnitOfWork>(uow: &mut U, input: Input) -> Result<Trial, 
     let trial_id = TrialId(input.trial_id);
     let trial = match uow
         .trial_repository()
-        .find_by_id(&trial_id, &input.owner_id, TrialScope::Parameter)
+        .find_by_id(&trial_id, input.user.id(), TrialScope::Parameter)
         .await
     {
         Ok(Some(trial)) => trial,
@@ -78,7 +78,7 @@ mod tests {
     use super::*;
     use crate::domain::models::parameter::{Parameter, ParameterContent};
     use crate::domain::models::step::Step;
-    use crate::use_case::test::{test_owner, MockUnitOfWork};
+    use crate::use_case::test::{test_owner, test_user, MockUnitOfWork};
 
     async fn trial_with_parameter(uow: &mut MockUnitOfWork) -> (Trial, StepId, ParameterId) {
         let mut trial = Trial::new(uow.seed_project(&test_owner()).await, None, None);
@@ -105,7 +105,7 @@ mod tests {
         uow.trial_repository().save(&trial).await.unwrap();
 
         let input = Input {
-            owner_id: test_owner(),
+            user: test_user(),
             trial_id: trial_id.0,
             step_id: step_id.0,
             parameter_id: parameter_id.0,
@@ -133,7 +133,7 @@ mod tests {
         let mut uow = MockUnitOfWork::default();
 
         let input = Input {
-            owner_id: test_owner(),
+            user: test_user(),
             trial_id: Uuid::new_v4(),
             step_id: Uuid::new_v4(),
             parameter_id: Uuid::new_v4(),
@@ -153,7 +153,7 @@ mod tests {
         uow.trial_repository().save(&trial).await.unwrap();
 
         let input = Input {
-            owner_id: test_owner(),
+            user: test_user(),
             trial_id: trial_id.0,
             step_id: step_id.0,
             parameter_id: Uuid::new_v4(),
@@ -178,7 +178,7 @@ mod tests {
         uow.fail_save();
 
         let input = Input {
-            owner_id: test_owner(),
+            user: test_user(),
             trial_id: trial_id.0,
             step_id: step_id.0,
             parameter_id: parameter_id.0,

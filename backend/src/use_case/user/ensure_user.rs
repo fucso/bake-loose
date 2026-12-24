@@ -23,7 +23,7 @@ pub async fn execute<U: UnitOfWork>(uow: &mut U, firebase_uid: &str) -> Result<U
     }
 
     uow.begin().await.map_err(infrastructure)?;
-    save_user_if_absent(uow, &User::new(firebase_uid.to_string()))
+    save_user_if_absent(uow, &User::new(), firebase_uid)
         .await
         .map_err(infrastructure)?;
     uow.commit().await.map_err(infrastructure)?;
@@ -47,7 +47,12 @@ mod tests {
 
         let user = execute(&mut uow, "firebase-uid-1").await.unwrap();
 
-        assert_eq!(user.firebase_uid(), "firebase-uid-1");
+        assert!(uow
+            .user_repository()
+            .find_by_firebase_uid("firebase-uid-1")
+            .await
+            .unwrap()
+            .is_some_and(|stored| stored == user));
         assert_eq!(uow.commit_count(), 1);
     }
 

@@ -13,6 +13,6 @@ pub struct UserRow {
 
 impl From<UserRow> for User {
     fn from(row: UserRow) -> Self {
-        User::from_raw(UserId(row.id), row.firebase_uid)
+        User::from_raw(UserId(row.id))
     }
 }
