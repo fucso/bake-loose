@@ -3,7 +3,7 @@ import { Client, Provider, fetchExchange } from 'urql'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { never } from 'wonka'
 
-import { ParameterSheet } from './ParameterSheet'
+import { ParameterFormModal } from './ParameterFormModal'
 import { createFetchWithTimeout, GRAPHQL_TIMEOUT_MS } from '@/lib/graphql-client'
 import {
   createMockClient,
@@ -13,12 +13,12 @@ import {
 } from '../../../test/mocks/urql'
 import type { Parameter } from '@/lib/trial'
 
-const renderSheet = (client: Client, parameter?: Parameter) => {
+const renderModal = (client: Client, parameter?: Parameter) => {
   const onOpenChange = vi.fn()
   const onSaved = vi.fn()
   const utils = render(
     <Provider value={client}>
-      <ParameterSheet
+      <ParameterFormModal
         open
         onOpenChange={onOpenChange}
         trialId="trial-1"
@@ -57,14 +57,14 @@ const save = () => {
   fireEvent.click(screen.getByRole('button', { name: '保存' }))
 }
 
-describe('ParameterSheet', () => {
+describe('ParameterFormModal', () => {
   afterEach(() => {
     vi.useRealTimers()
   })
 
   describe('追加', () => {
     it('初期表示は項目と値のフォームで、種別を選ぶとフォームが切り替わる', () => {
-      renderSheet(createMockClient({}))
+      renderModal(createMockClient({}))
 
       expect(screen.getByLabelText('項目名')).toBeInTheDocument()
 
@@ -76,7 +76,7 @@ describe('ParameterSheet', () => {
 
     it('数量の項目と値を追加する', async () => {
       const { client, operations } = createRecordingClient(addResponse)
-      const { onSaved } = renderSheet(client)
+      const { onSaved } = renderModal(client)
 
       fireEvent.change(screen.getByLabelText('項目名'), { target: { value: '強力粉' } })
       fireEvent.change(screen.getByLabelText('数量'), { target: { value: '300' } })
@@ -99,7 +99,7 @@ describe('ParameterSheet', () => {
 
     it('値の種類を文字列に切り替えて追加する', async () => {
       const { client, operations } = createRecordingClient(addResponse)
-      const { onSaved } = renderSheet(client)
+      const { onSaved } = renderModal(client)
 
       fireEvent.click(screen.getByRole('radio', { name: '文字列' }))
       fireEvent.change(screen.getByLabelText('項目名'), { target: { value: '発酵場所' } })
@@ -118,7 +118,7 @@ describe('ParameterSheet', () => {
 
     it('経過時間を単位付きで追加する', async () => {
       const { client, operations } = createRecordingClient(addResponse)
-      const { onSaved } = renderSheet(client)
+      const { onSaved } = renderModal(client)
 
       selectType('経過時間')
       fireEvent.change(screen.getByLabelText('内容'), { target: { value: '一次発酵' } })
@@ -138,7 +138,7 @@ describe('ParameterSheet', () => {
 
     it('時間マーカーを追加する', async () => {
       const { client, operations } = createRecordingClient(addResponse)
-      const { onSaved } = renderSheet(client)
+      const { onSaved } = renderModal(client)
 
       selectType('時間マーカー')
       fireEvent.change(screen.getByLabelText('内容'), { target: { value: '焼成開始から' } })
@@ -157,7 +157,7 @@ describe('ParameterSheet', () => {
 
     it('自由記述を追加する', async () => {
       const { client, operations } = createRecordingClient(addResponse)
-      const { onSaved } = renderSheet(client)
+      const { onSaved } = renderModal(client)
 
       selectType('自由記述')
       fireEvent.change(screen.getByLabelText('内容'), { target: { value: '打ち粉を追加' } })
@@ -177,7 +177,7 @@ describe('ParameterSheet', () => {
       ['時間マーカー', '経過時点'],
     ])('%sは内容が未入力だと送信せずエラーを表示する', async (typeLabel, timeLabel) => {
       const { client, operations } = createRecordingClient(addResponse)
-      const { onSaved } = renderSheet(client)
+      const { onSaved } = renderModal(client)
 
       selectType(typeLabel)
       fireEvent.change(screen.getByLabelText(timeLabel), { target: { value: '90' } })
@@ -190,7 +190,7 @@ describe('ParameterSheet', () => {
 
     it('入力に不備がある場合は送信せずエラーを表示する', async () => {
       const { client, operations } = createRecordingClient(addResponse)
-      const { onSaved } = renderSheet(client)
+      const { onSaved } = renderModal(client)
 
       save()
 
@@ -200,7 +200,7 @@ describe('ParameterSheet', () => {
     })
 
     it('入力を直すと検証エラーの表示を消す', async () => {
-      renderSheet(createMockClient({}))
+      renderModal(createMockClient({}))
 
       save()
       expect(await screen.findByText('項目名を入力してください')).toBeInTheDocument()
@@ -210,8 +210,8 @@ describe('ParameterSheet', () => {
       expect(screen.queryByText('項目名を入力してください')).not.toBeInTheDocument()
     })
 
-    it('追加に失敗した場合はバックエンドのエラーメッセージを表示しシートを閉じない', async () => {
-      const { onSaved, onOpenChange } = renderSheet(
+    it('追加に失敗した場合はバックエンドのエラーメッセージを表示しモーダルを閉じない', async () => {
+      const { onSaved, onOpenChange } = renderModal(
         createMockClient({ AddParameter: new MockGraphQLError('工程は完了済みです') }),
       )
 
@@ -226,7 +226,7 @@ describe('ParameterSheet', () => {
     })
 
     it('入力を直すとサーバーエラーの表示を消す', async () => {
-      renderSheet(createMockClient({ AddParameter: new MockGraphQLError('工程は完了済みです') }))
+      renderModal(createMockClient({ AddParameter: new MockGraphQLError('工程は完了済みです') }))
 
       fillValidQuantity()
       save()
@@ -237,8 +237,8 @@ describe('ParameterSheet', () => {
       expect(screen.queryByText('工程は完了済みです')).not.toBeInTheDocument()
     })
 
-    it('保存中は Escape でシートを閉じない（結果の表示先を失わない）', async () => {
-      const { onOpenChange } = renderSheet(createPendingClient())
+    it('保存中は Escape でモーダルを閉じない（結果の表示先を失わない）', async () => {
+      const { onOpenChange } = renderModal(createPendingClient())
 
       fillValidQuantity()
       save()
@@ -262,7 +262,7 @@ describe('ParameterSheet', () => {
         exchanges: [fetchExchange],
         fetch: createFetchWithTimeout(GRAPHQL_TIMEOUT_MS, hangingFetch),
       })
-      const { onOpenChange } = renderSheet(client)
+      const { onOpenChange } = renderModal(client)
 
       fillValidQuantity()
       save()
@@ -277,7 +277,7 @@ describe('ParameterSheet', () => {
     })
 
     it('保存中は種別を切り替えられない', async () => {
-      renderSheet(createPendingClient())
+      renderModal(createPendingClient())
 
       fillValidQuantity()
       save()
@@ -306,7 +306,7 @@ describe('ParameterSheet', () => {
     }
 
     it('既存の値を初期表示し、種別は選択できない', () => {
-      renderSheet(createMockClient({}), durationParameter)
+      renderModal(createMockClient({}), durationParameter)
 
       expect(screen.getByLabelText('内容')).toHaveValue('一次発酵')
       expect(screen.getByLabelText('時間')).toHaveValue('90')
@@ -315,7 +315,7 @@ describe('ParameterSheet', () => {
     })
 
     it('KeyValueの値の種類は変更できない', () => {
-      renderSheet(createMockClient({}), quantityParameter)
+      renderModal(createMockClient({}), quantityParameter)
 
       expect(screen.getByRole('radio', { name: '数値' })).toBeDisabled()
       expect(screen.getByRole('radio', { name: '文字列' })).toBeDisabled()
@@ -323,7 +323,7 @@ describe('ParameterSheet', () => {
 
     it('自由記述の値を更新する', async () => {
       const { client, operations } = createRecordingClient(updateResponse)
-      const { onSaved } = renderSheet(client, {
+      const { onSaved } = renderModal(client, {
         id: 'param-3',
         parameterType: 'TEXT',
         content: { type: 'text', value: '打ち粉を追加' },
@@ -342,8 +342,8 @@ describe('ParameterSheet', () => {
       })
     })
 
-    it('更新に失敗した場合はバックエンドのエラーメッセージを表示しシートを閉じない', async () => {
-      const { onSaved, onOpenChange } = renderSheet(
+    it('更新に失敗した場合はバックエンドのエラーメッセージを表示しモーダルを閉じない', async () => {
+      const { onSaved, onOpenChange } = renderModal(
         createMockClient({ UpdateParameter: new MockGraphQLError('試行は完了済みです') }),
         durationParameter,
       )
@@ -358,7 +358,7 @@ describe('ParameterSheet', () => {
 
     it('末端の値を更新する', async () => {
       const { client, operations } = createRecordingClient(updateResponse)
-      const { onSaved, onOpenChange } = renderSheet(client, durationParameter)
+      const { onSaved, onOpenChange } = renderModal(client, durationParameter)
 
       fireEvent.change(screen.getByLabelText('時間'), { target: { value: '120' } })
       save()

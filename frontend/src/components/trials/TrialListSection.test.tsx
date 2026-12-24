@@ -97,7 +97,7 @@ describe('TrialListSection', () => {
     expect(screen.getByRole('button', { name: '再試行' })).toBeInTheDocument()
   })
 
-  it('新しい試行ボタンで作成シートが開く', async () => {
+  it('新しい試行ボタンで作成モーダルが開く', async () => {
     const client = createMockClient({
       TrialsByProject: { trialsByProject: [] },
     })
@@ -116,7 +116,7 @@ describe('TrialListSection', () => {
     expect(screen.getByLabelText('メモ（任意）')).toBeInTheDocument()
   })
 
-  it('作成に成功するとシートが閉じて一覧に反映される', async () => {
+  it('作成に成功するとモーダルが閉じて一覧に反映される', async () => {
     const client = createMockClient({
       TrialsByProject: {
         trialsByProject: [

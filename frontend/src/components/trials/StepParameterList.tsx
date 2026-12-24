@@ -3,7 +3,7 @@ import { useState } from "react"
 import { useMutation } from "urql"
 
 import { ParameterItem } from "@/components/trials/ParameterItem"
-import { ParameterSheet } from "@/components/trials/ParameterSheet"
+import { ParameterFormModal } from "@/components/trials/ParameterFormModal"
 import { Button } from "@/components/ui/button"
 import { toUserFacingErrorMessage } from "@/lib/graphql-error"
 import { isEditableParameter } from "@/lib/parameter-content"
@@ -31,7 +31,7 @@ const REMOVE_PARAMETER_MUTATION = `
   }
 `
 
-type SheetTarget = { mode: "add" } | { mode: "edit"; parameter: Parameter }
+type ModalTarget = { mode: "add" } | { mode: "edit"; parameter: Parameter }
 
 const parameterName = (parameter: Parameter): string => {
   const { label, value } = formatParameter(parameter)
@@ -56,7 +56,7 @@ const StepParameterList = ({
   onChanged,
   onBusyChange,
 }: StepParameterListProps) => {
-  const [sheetTarget, setSheetTarget] = useState<SheetTarget | null>(null)
+  const [modalTarget, setModalTarget] = useState<ModalTarget | null>(null)
   const [confirmingId, setConfirmingId] = useState<string | null>(null)
   const [failedRemoveId, setFailedRemoveId] = useState<string | null>(null)
 
@@ -130,7 +130,7 @@ const StepParameterList = ({
             variant="ghost"
             aria-label={`${name} を編集`}
             disabled={isDisabled}
-            onClick={() => setSheetTarget({ mode: "edit", parameter })}
+            onClick={() => setModalTarget({ mode: "edit", parameter })}
           >
             <Pencil aria-hidden="true" />
           </Button>
@@ -177,7 +177,7 @@ const StepParameterList = ({
             size="sm"
             variant="outline"
             disabled={isDisabled}
-            onClick={() => setSheetTarget({ mode: "add" })}
+            onClick={() => setModalTarget({ mode: "add" })}
           >
             <Plus aria-hidden="true" data-icon="inline-start" />
             パラメーター追加
@@ -186,21 +186,21 @@ const StepParameterList = ({
       )}
 
       {/*
-        シートは初期値を生成時に確定させるため、開いている間だけマウントする。
+        モーダルは初期値を生成時に確定させるため、開いている間だけマウントする。
         閉じずに対象が切り替わっても前のパラメーターの入力内容が残らないよう、key で作り直す。
       */}
-      {sheetTarget && (
-        <ParameterSheet
-          key={sheetTarget.mode === "edit" ? sheetTarget.parameter.id : "add"}
+      {modalTarget && (
+        <ParameterFormModal
+          key={modalTarget.mode === "edit" ? modalTarget.parameter.id : "add"}
           open
           onOpenChange={(open) => {
             if (!open) {
-              setSheetTarget(null)
+              setModalTarget(null)
             }
           }}
           trialId={trialId}
           stepId={step.id}
-          parameter={sheetTarget.mode === "edit" ? sheetTarget.parameter : undefined}
+          parameter={modalTarget.mode === "edit" ? modalTarget.parameter : undefined}
           onSaved={onChanged}
           onBusyChange={onBusyChange}
         />
