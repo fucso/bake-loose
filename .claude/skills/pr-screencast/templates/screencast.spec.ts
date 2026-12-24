@@ -1,10 +1,12 @@
 // PR ごとに書き換えるシナリオ。PR #86（Trial 一覧と作成シート）を撮った例を雛形にしている。
 // テストは 1 つだけにする（録画が 1 本になるように）。
 import { expect, test } from "@playwright/test"
-import { pause, shot } from "./helpers.ts"
+import { login, pause, shot } from "./helpers.ts"
 import { createProject } from "./seed.ts"
 
-test("screencast", async ({ page, request }) => {
+test("screencast", async ({ page, context, request }) => {
+  await login(context)
+
   // 前提データ: record.sh が実行のたびに DB を空にするので、名前の重複は気にしなくてよい
   const projectId = await createProject(request, "ナポリピッツァ")
 
