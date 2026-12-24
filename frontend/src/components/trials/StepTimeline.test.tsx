@@ -16,7 +16,11 @@ const buildStep = (overrides: Partial<Step> & Pick<Step, 'id' | 'position'>): St
 })
 
 /** 記録操作は urql のミューテーションを使うため Provider を必要とする */
-const renderTimeline = (steps: Step[], trialStatus: TrialStatus = 'IN_PROGRESS') =>
+const renderTimeline = (
+  steps: Step[],
+  trialStatus: TrialStatus = 'IN_PROGRESS',
+  completionPending = false,
+) =>
   render(
     <Provider value={createMockClient({})}>
       <StepTimeline
@@ -24,6 +28,7 @@ const renderTimeline = (steps: Step[], trialStatus: TrialStatus = 'IN_PROGRESS')
         steps={steps}
         trialStatus={trialStatus}
         onChanged={vi.fn()}
+        completionPending={completionPending}
       />
     </Provider>,
   )
@@ -103,10 +108,32 @@ describe('StepTimeline', () => {
     expect(screen.getByText('メモ')).not.toBeVisible()
   })
 
-  it('記録中のTrialでは工程が無くても追加操作を表示する', () => {
+  it('記録中のTrialで工程が無いときは、空状態のメッセージの直下に追加操作を1つだけ表示する', () => {
     renderTimeline([])
 
-    expect(screen.getByRole('button', { name: '+ 工程を追加' })).toBeInTheDocument()
+    const buttons = screen.getAllByRole('button', { name: '+ 工程を追加' })
+    expect(buttons).toHaveLength(1)
+    expect(buttons[0].closest('[data-slot="empty-state"]')).toHaveTextContent(
+      'まだ工程が記録されていません',
+    )
+  })
+
+  it('工程があるときは一覧の下に追加操作を1つだけ表示する', () => {
+    renderTimeline([buildStep({ id: 'a', position: 0, name: 'こね' })])
+
+    const buttons = screen.getAllByRole('button', { name: '+ 工程を追加' })
+    expect(buttons).toHaveLength(1)
+    expect(buttons[0].closest('[data-slot="empty-state"]')).toBeNull()
+  })
+
+  it('工程が無くても、完了済みTrialと完了処理中は追加操作を表示しない', () => {
+    const { unmount } = renderTimeline([], 'COMPLETED')
+    expect(screen.queryByRole('button', { name: '+ 工程を追加' })).not.toBeInTheDocument()
+    unmount()
+
+    renderTimeline([], 'IN_PROGRESS', true)
+    expect(screen.getByText('まだ工程が記録されていません')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: '+ 工程を追加' })).not.toBeInTheDocument()
   })
 
   it('未完了の工程にだけ記録操作を表示する', () => {

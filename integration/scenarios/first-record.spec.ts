@@ -68,6 +68,7 @@ test("はじめての記録: プロジェクトを作り、試行を最初から
     await page.getByText("加水率68%", { exact: true }).click()
     await expect(page).toHaveURL(/\/projects\/[0-9a-f-]{36}\/trials\/[0-9a-f-]{36}$/)
     await expect(page.getByText("まだ工程が記録されていません")).toBeVisible()
+    await expect(page.getByRole("button", { name: "+ 工程を追加" })).toHaveCount(1)
     await shot(page, "trial-detail/steps-empty")
 
     await addStep("計量・ミキシング", "2026-12-10T09:00")
@@ -79,6 +80,7 @@ test("はじめての記録: プロジェクトを作り、試行を最初から
     await dialog.getByRole("button", { name: "追加" }).click()
     await expect(dialog).toBeHidden()
     await expect(page.getByText("一次発酵")).toBeVisible()
+    await expect(page.getByRole("button", { name: "+ 工程を追加" })).toHaveCount(1)
     await shot(page, "trial-detail/step-timeline")
   })
 

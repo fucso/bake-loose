@@ -40,9 +40,11 @@ type AddStepButtonProps = {
   trialId: string
   onAdded: () => void
   onBusyChange?: (busy: boolean) => void
+  /** 工程が 0 件の空状態では、次の操作として目立たせるため default（黒塗り）にする */
+  variant?: "default" | "outline"
 }
 
-const AddStepButton = ({ trialId, onAdded, onBusyChange }: AddStepButtonProps) => {
+const AddStepButton = ({ trialId, onAdded, onBusyChange, variant = "outline" }: AddStepButtonProps) => {
   const [isOpen, setIsOpen] = useState(false)
   // mutation の error は次の実行まで残るため、開き直したときに前回の失敗を持ち越さないよう自前で保持する
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
@@ -71,7 +73,11 @@ const AddStepButton = ({ trialId, onAdded, onBusyChange }: AddStepButtonProps) =
 
   return (
     <>
-      <Button variant="outline" size="sm" onClick={() => handleOpenChange(true)}>
+      <Button
+        variant={variant}
+        size={variant === "outline" ? "sm" : "default"}
+        onClick={() => handleOpenChange(true)}
+      >
         + 工程を追加
       </Button>
 

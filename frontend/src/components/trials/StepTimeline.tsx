@@ -44,7 +44,19 @@ const StepTimeline = ({
   return (
     <div className="flex flex-col gap-3">
       {sortedSteps.length === 0 ? (
-        <EmptyState message="まだ工程が記録されていません" />
+        <EmptyState
+          message="まだ工程が記録されていません"
+          action={
+            canRecord && (
+              <AddStepButton
+                trialId={trialId}
+                onAdded={onChanged}
+                onBusyChange={onBusyChange}
+                variant="default"
+              />
+            )
+          }
+        />
       ) : (
         <ol data-slot="step-timeline" className="flex flex-col gap-3">
           {sortedSteps.map((step) => {
@@ -70,7 +82,7 @@ const StepTimeline = ({
         </ol>
       )}
 
-      {canRecord && (
+      {canRecord && sortedSteps.length > 0 && (
         <div>
           <AddStepButton trialId={trialId} onAdded={onChanged} onBusyChange={onBusyChange} />
         </div>
