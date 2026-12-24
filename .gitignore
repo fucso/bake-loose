@@ -24,6 +24,7 @@ infra/.terraform/
 *.tfstate
 *.tfstate.*
 *.tfvars
+*.tfvars.json
 !*.tfvars.example
 *.tfplan
 tfplan

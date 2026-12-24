@@ -81,12 +81,15 @@ resource "google_cloud_run_v2_service" "backend" {
     }
   }
 
-  # client と client_version はデプロイに使うツールが書き込む
+  # client・client_version・labels・revision は、gcloud や deploy-cloudrun がデプロイのたびに書き込む
   lifecycle {
     ignore_changes = [
       template[0].containers[0].image,
       client,
       client_version,
+      labels,
+      template[0].labels,
+      template[0].revision,
     ]
   }
 
