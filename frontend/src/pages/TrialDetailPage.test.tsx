@@ -63,6 +63,17 @@ const trialResponse = {
   },
 }
 
+const completableTrialResponse = {
+  trial: {
+    ...trialResponse.trial,
+    steps: trialResponse.trial.steps.map((step) => ({
+      ...step,
+      isCompleted: true,
+      completedAt: '2026-01-01T09:30:00+09:00',
+    })),
+  },
+}
+
 // 共通の `createMockClient` は同期的に解決し `fetching` 状態が描画されないため、非同期に返す
 const createDelayedClient = (responses: Record<string, unknown>) =>
   createHandlerClient((_operation, name) => ({ data: name ? responses[name] : undefined }), {
@@ -338,7 +349,7 @@ describe('TrialDetailPage', () => {
         if (name === 'CompleteTrial') {
           return { fail: true, delayMs: 300 }
         }
-        return { data: trialResponse }
+        return { data: completableTrialResponse }
       }),
     )
     await screen.findByRole('heading', { name: '加水率70%' })
@@ -349,15 +360,12 @@ describe('TrialDetailPage', () => {
     await waitFor(() => {
       expect(screen.queryByRole('button', { name: '+ 工程を追加' })).not.toBeInTheDocument()
     })
-    expect(screen.queryByRole('button', { name: '工程を完了にする' })).not.toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: '工程を編集' })).not.toBeInTheDocument()
 
     // 完了に失敗した場合は、実行できる状態へ戻る
     expect(await screen.findByText('試行の完了に失敗しました')).toBeInTheDocument()
     await waitFor(() => {
       expect(screen.getByRole('button', { name: '+ 工程を追加' })).toBeInTheDocument()
     })
-    expect(screen.getByRole('button', { name: '工程を完了にする' })).toBeInTheDocument()
   })
 
   it('Trialの完了に成功した後に再取得が失敗しても工程の記録操作を出さない', async () => {
@@ -369,7 +377,7 @@ describe('TrialDetailPage', () => {
           }
         }
         // 完了後の再取得（network-only）だけを失敗させ、表示は IN_PROGRESS のまま残す
-        return requestPolicy === 'network-only' ? { fail: true } : { data: trialResponse }
+        return requestPolicy === 'network-only' ? { fail: true } : { data: completableTrialResponse }
       }),
     )
     await screen.findByRole('heading', { name: '加水率70%' })
@@ -379,36 +387,27 @@ describe('TrialDetailPage', () => {
     expect(await screen.findByText('試行の取得に失敗しました')).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: '加水率70%' })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: '+ 工程を追加' })).not.toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: '工程を完了にする' })).not.toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: '工程を編集' })).not.toBeInTheDocument()
   })
 
-  it('工程の記録操作の送信中はTrialの完了を無効にする', async () => {
+  it('最後の未完了の工程を完了すると「完了にする」が表示される', async () => {
+    let stepCompleted = false
     renderPage(
       createScriptedClient((name) => {
         if (name === 'CompleteStep') {
+          stepCompleted = true
           return {
-            data: {
-              completeStep: { id: 'step-2', isCompleted: true, completedAt: null },
-            },
-            delayMs: 300,
+            data: { completeStep: { id: 'step-2', isCompleted: true, completedAt: null } },
           }
         }
-        return { data: trialResponse }
+        return { data: stepCompleted ? completableTrialResponse : trialResponse }
       }),
     )
     await screen.findByRole('heading', { name: '加水率70%' })
-    expect(screen.getByRole('button', { name: '完了にする' })).toBeEnabled()
+    expect(screen.queryByRole('button', { name: '完了にする' })).not.toBeInTheDocument()
 
     fireEvent.click(screen.getByRole('button', { name: '工程を完了にする' }))
 
-    await waitFor(() => {
-      expect(screen.getByRole('button', { name: '完了にする' })).toBeDisabled()
-    })
-    // 送信が終わったら再び押せる（工程の完了後も Trial は記録中のまま）
-    await waitFor(() => {
-      expect(screen.getByRole('button', { name: '完了にする' })).toBeEnabled()
-    })
+    expect(await screen.findByRole('button', { name: '完了にする' })).toBeEnabled()
   })
 
   it('UUIDでないtrialIdの場合はクエリを送らず見つからない状態を表示する', () => {
@@ -497,7 +496,7 @@ describe('TrialDetailPage', () => {
           data: { trial: { ...trialResponse.trial, status: 'COMPLETED', completedAt: '2026-01-01T12:00:00+09:00' } },
         }
       }
-      return { data: trialResponse }
+      return { data: completableTrialResponse }
     }, { delayMs: 0 })
     renderPage(client)
 

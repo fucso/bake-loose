@@ -4,6 +4,7 @@
 use async_graphql::Lookahead;
 
 use crate::ports::scope::trial_scope::TrialScope;
+use crate::use_case::trial_review::attach_summaries::ReviewSummaryRequest;
 
 /// `steps { parameters { ... } }` まで要求されていれば `Parameter`、
 /// `steps { ... }` のみ（`parameters` 未選択）なら `Step`、
@@ -18,6 +19,17 @@ pub fn trial_scope_from_look_ahead(look_ahead: Lookahead<'_>) -> TrialScope {
         TrialScope::Parameter
     } else {
         TrialScope::Step
+    }
+}
+
+pub fn review_summary_request_from_look_ahead(look_ahead: Lookahead<'_>) -> ReviewSummaryRequest {
+    let selected = ["myRating", "otherReviewCount", "weightedAverageRating"]
+        .into_iter()
+        .any(|field| look_ahead.field(field).exists());
+    if selected {
+        ReviewSummaryRequest::Include
+    } else {
+        ReviewSummaryRequest::Skip
     }
 }
 
@@ -40,6 +52,7 @@ mod tests {
     use super::*;
 
     type RecordedScopes = Arc<Mutex<Vec<TrialScope>>>;
+    type RecordedRequests = Arc<Mutex<Vec<ReviewSummaryRequest>>>;
 
     #[derive(Default, SimpleObject)]
     #[graphql(name = "Parameter")]
@@ -59,6 +72,9 @@ mod tests {
     struct TestTrial {
         id: String,
         steps: Vec<TestStep>,
+        my_rating: Option<i32>,
+        other_review_count: i32,
+        weighted_average_rating: Option<f64>,
     }
 
     struct TestQuery;
@@ -67,6 +83,14 @@ mod tests {
     impl TestQuery {
         async fn trial(&self, ctx: &Context<'_>) -> TestTrial {
             record_scope(ctx, trial_scope_from_look_ahead(ctx.look_ahead()));
+            TestTrial::default()
+        }
+
+        async fn rated_trial(&self, ctx: &Context<'_>) -> TestTrial {
+            ctx.data_unchecked::<RecordedRequests>()
+                .lock()
+                .unwrap()
+                .push(review_summary_request_from_look_ahead(ctx.look_ahead()));
             TestTrial::default()
         }
 
@@ -177,5 +201,55 @@ mod tests {
         }"#;
 
         assert_eq!(scope_of(query).await, TrialScope::Parameter);
+    }
+
+    async fn request_of(query: &str) -> ReviewSummaryRequest {
+        let recorded: RecordedRequests = Arc::new(Mutex::new(Vec::new()));
+        let schema = Schema::build(TestQuery, EmptyMutation, EmptySubscription)
+            .data(recorded.clone())
+            .finish();
+
+        let response = schema.execute(query).await;
+        assert!(
+            response.errors.is_empty(),
+            "GraphQL errors: {:?}",
+            response.errors
+        );
+
+        let requests = recorded.lock().unwrap();
+        assert_eq!(requests.len(), 1);
+        requests[0]
+    }
+
+    #[tokio::test]
+    async fn test_review_summary_is_skipped_when_no_summary_field_selected() {
+        assert_eq!(
+            request_of("{ ratedTrial { id steps { id } } }").await,
+            ReviewSummaryRequest::Skip
+        );
+    }
+
+    #[tokio::test]
+    async fn test_review_summary_is_included_when_any_summary_field_selected() {
+        for field in ["myRating", "otherReviewCount", "weightedAverageRating"] {
+            let query = format!("{{ ratedTrial {{ {field} }} }}");
+            assert_eq!(
+                request_of(&query).await,
+                ReviewSummaryRequest::Include,
+                "{field}"
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn test_review_summary_is_included_when_selected_via_fragment() {
+        let query = r#"query {
+            ratedTrial { ...Rating }
+        }
+        fragment Rating on Trial {
+            myRating
+        }"#;
+
+        assert_eq!(request_of(query).await, ReviewSummaryRequest::Include);
     }
 }

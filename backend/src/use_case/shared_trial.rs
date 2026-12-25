@@ -1,7 +1,7 @@
 pub mod rate_shared_trial;
 pub mod view_shared_trial;
 
-use crate::domain::errors::trial_error;
+use crate::domain::errors::trial_review_error;
 use crate::domain::models::trial::{Trial, TrialId, TrialStatus};
 use crate::domain::models::trial_review::ReviewerStanding;
 use crate::ports::trial_repository::TrialRepository;
@@ -16,7 +16,7 @@ pub struct SharedTrialView {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Error {
     NotFound,
-    Domain(trial_error::Error),
+    Domain(trial_review_error::Error),
     LoginRequired,
     Conflict { entity: String, field: String },
     Infrastructure(String),

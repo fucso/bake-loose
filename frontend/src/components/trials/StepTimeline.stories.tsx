@@ -89,7 +89,7 @@ export const CompletedTrial: Story = {
   },
 }
 
-/** 工程がまだ記録されていない状態。空状態でも追加操作は表示する */
+/** 工程がまだ記録されていない状態。空状態のメッセージの直下に、黒塗りの追加操作を出す */
 export const Empty: Story = {
   args: {
     steps: [],

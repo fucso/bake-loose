@@ -2,15 +2,17 @@ use async_graphql::{Context, ErrorExtensions, Json, MaybeUndefined, Object, Resu
 use chrono::{DateTime, FixedOffset};
 use uuid::Uuid;
 
+use crate::domain::errors::trial_review_error;
 // ParameterContent は Json スカラーの入出力形状そのものなので分解せずそのまま使う。
 use crate::domain::models::parameter::{Parameter as DomainParameter, ParameterContent};
 use crate::domain::models::step::Step as DomainStep;
 use crate::domain::models::trial::Trial as DomainTrial;
 use crate::presentation::graphql::common::parse_uuid;
 use crate::presentation::graphql::context::ContextExt;
-use crate::presentation::graphql::error::{GraphQLError, UserFacingError};
+use crate::presentation::graphql::error::common::missing_after_use_case;
+use crate::presentation::graphql::error::UserFacingError;
 use crate::presentation::graphql::scope::trial::{
-    step_scope_from_look_ahead, trial_scope_from_look_ahead,
+    review_summary_request_from_look_ahead, step_scope_from_look_ahead, trial_scope_from_look_ahead,
 };
 use crate::presentation::graphql::types::trial::{
     AddStepInput, CreateTrialInput, Parameter, Step, Trial, UpdateStepInput, UpdateTrialInput,
@@ -27,12 +29,6 @@ fn to_double_option<T>(value: MaybeUndefined<T>) -> Option<Option<T>> {
         MaybeUndefined::Null => Some(None),
         MaybeUndefined::Value(v) => Some(Some(v)),
     }
-}
-
-/// ユースケースの返却が検証済み ID を含まない場合に、panic せず内部エラーにする。
-fn missing_after_use_case(context: &str) -> async_graphql::Error {
-    log::error!("{context}");
-    GraphQLError::new("内部エラーが発生しました", "INTERNAL_ERROR").extend()
 }
 
 fn last_step(trial: &DomainTrial) -> Result<DomainStep> {
@@ -84,7 +80,9 @@ impl TrialMutation {
             memo: input.memo,
         };
 
-        let trial = create_trial::execute(&mut uow, use_case_input)
+        let summary = review_summary_request_from_look_ahead(ctx.look_ahead());
+
+        let trial = create_trial::execute(&mut uow, use_case_input, summary)
             .await
             .map_err(|e| e.to_user_facing().extend())?;
 
@@ -111,7 +109,9 @@ impl TrialMutation {
         // あってもレスポンスが空配列になる
         let return_scope = trial_scope_from_look_ahead(ctx.look_ahead());
 
-        let trial = update_trial::execute(&mut uow, use_case_input, return_scope)
+        let summary = review_summary_request_from_look_ahead(ctx.look_ahead());
+
+        let trial = update_trial::execute(&mut uow, use_case_input, return_scope, summary)
             .await
             .map_err(|e| e.to_user_facing().extend())?;
 
@@ -135,7 +135,9 @@ impl TrialMutation {
 
         let return_scope = trial_scope_from_look_ahead(ctx.look_ahead());
 
-        let trial = complete_trial::execute(&mut uow, use_case_input, return_scope)
+        let summary = review_summary_request_from_look_ahead(ctx.look_ahead());
+
+        let trial = complete_trial::execute(&mut uow, use_case_input, return_scope, summary)
             .await
             .map_err(|e| e.to_user_facing().extend())?;
 
@@ -145,6 +147,11 @@ impl TrialMutation {
     async fn rate_trial(&self, ctx: &Context<'_>, trial_id: ID, rating: i32) -> Result<Trial> {
         let mut uow = ctx.create_unit_of_work()?;
         let trial_id = parse_uuid(&trial_id)?;
+        let rating = u8::try_from(rating).map_err(|_| {
+            trial_review_error::Error::RatingOutOfRange
+                .to_user_facing()
+                .extend()
+        })?;
 
         let use_case_input = rate_trial::Input {
             owner_id: ctx.current_user()?.id().clone(),
@@ -155,7 +162,9 @@ impl TrialMutation {
 
         let return_scope = trial_scope_from_look_ahead(ctx.look_ahead());
 
-        let trial = rate_trial::execute(&mut uow, use_case_input, return_scope)
+        let summary = review_summary_request_from_look_ahead(ctx.look_ahead());
+
+        let trial = rate_trial::execute(&mut uow, use_case_input, return_scope, summary)
             .await
             .map_err(|e| e.to_user_facing().extend())?;
 
