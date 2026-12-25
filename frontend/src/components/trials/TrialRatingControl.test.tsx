@@ -3,7 +3,12 @@ import { Provider } from 'urql'
 import { describe, expect, it, vi } from 'vitest'
 
 import { TrialRatingControl } from './TrialRatingControl'
-import { createMockClient, createRecordingClient, MockGraphQLError } from '../../../test/mocks/urql'
+import {
+  createHandlerClient,
+  createMockClient,
+  createRecordingClient,
+  MockGraphQLError,
+} from '../../../test/mocks/urql'
 
 const rated = (myRating: number) => ({
   rateTrial: { id: 't1', myRating, otherReviewCount: 1, weightedAverageRating: 3.5 },
@@ -19,30 +24,58 @@ const setup = (client: ReturnType<typeof createMockClient>, rating: number | nul
   return { onRated }
 }
 
+const star = (value: number) => screen.getByRole('radio', { name: `星${value}` })
+const button = (name: 'クリア' | '決定') => screen.getByRole('button', { name })
+const litStars = () => screen.getAllByRole('radio').filter((radio) => radio.textContent === '★').length
+
 describe('TrialRatingControl', () => {
-  it('星0〜5を選べるラジオとして表示し、自分の星を選択状態にする', () => {
+  it('5つの星を表示し、保存済みの星まで点灯する', () => {
     setup(createMockClient({}), 3)
 
-    expect(screen.getAllByRole('radio')).toHaveLength(6)
-    expect(screen.getByRole('radio', { name: '星3' })).toBeChecked()
-    expect(screen.getByRole('radio', { name: '星0' })).not.toBeChecked()
+    expect(screen.getAllByRole('radio')).toHaveLength(5)
+    expect(star(3)).toBeChecked()
+    expect(litStars()).toBe(3)
+    expect(button('決定')).toBeDisabled()
   })
 
-  it('未レビューのときはどの星も選択されず、星0とは区別される', () => {
+  it('保存がないときは星が点灯せず、まだ星をつけていないと伝える', () => {
     setup(createMockClient({}), null)
 
-    screen.getAllByRole('radio').forEach((radio) => expect(radio).not.toBeChecked())
+    expect(litStars()).toBe(0)
     expect(screen.getByText('まだ星をつけていません')).toBeInTheDocument()
+    expect(button('決定')).toBeDisabled()
   })
 
-  it('星を押すと rateTrial を送り、最新の集計を onRated に渡す', async () => {
+  it('星を押しても点灯が変わるだけで、送信しない', () => {
+    const { client, operations } = createRecordingClient({ RateTrial: rated(4) })
+    setup(client, 1)
+
+    fireEvent.click(star(4))
+
+    expect(star(4)).toBeChecked()
+    expect(litStars()).toBe(4)
+    expect(button('決定')).toBeEnabled()
+    expect(operations).toHaveLength(0)
+  })
+
+  it('保存済みの星を選び直すと、決定を押せない', () => {
+    setup(createMockClient({}), 2)
+
+    fireEvent.click(star(4))
+    fireEvent.click(star(2))
+
+    expect(button('決定')).toBeDisabled()
+  })
+
+  it('決定を押すと rateTrial を送り、最新の集計を onRated に渡す', async () => {
     const { client, operations } = createRecordingClient({ RateTrial: rated(5) })
     const { onRated } = setup(client)
 
-    fireEvent.click(screen.getByRole('radio', { name: '星5' }))
+    fireEvent.click(star(5))
+    fireEvent.click(button('決定'))
 
     await waitFor(() => expect(onRated).toHaveBeenCalledTimes(1))
-    expect(operations[0]).toEqual({ name: 'RateTrial', variables: { trialId: 't1', rating: 5 } })
+    expect(operations).toEqual([{ name: 'RateTrial', variables: { trialId: 't1', rating: 5 } }])
     expect(onRated).toHaveBeenCalledWith({
       myRating: 5,
       otherReviewCount: 1,
@@ -50,49 +83,74 @@ describe('TrialRatingControl', () => {
     })
   })
 
-  it('星0も送れる', async () => {
+  it.each([4, null])('保存が %s のとき、クリアして決定すると星0を送る', async (saved) => {
     const { client, operations } = createRecordingClient({ RateTrial: rated(0) })
-    setup(client, 4)
+    setup(client, saved)
 
-    fireEvent.click(screen.getByRole('radio', { name: '星0' }))
+    fireEvent.click(button('クリア'))
+    expect(litStars()).toBe(0)
+    expect(operations).toHaveLength(0)
+    fireEvent.click(button('決定'))
 
     await waitFor(() => expect(operations).toHaveLength(1))
     expect(operations[0].variables).toEqual({ trialId: 't1', rating: 0 })
   })
 
-  it('矢印キーで隣の星に移って送る', async () => {
-    const { client, operations } = createRecordingClient({ RateTrial: rated(3) })
-    setup(client, 2)
+  it.each([
+    [2, 'ArrowRight', 3],
+    [2, 'ArrowLeft', 1],
+    [5, 'ArrowDown', 1],
+    [1, 'ArrowUp', 5],
+  ])('星%s で %s を押すと星%s に移り、送信しない', (from, key, to) => {
+    const { client, operations } = createRecordingClient({ RateTrial: rated(to) })
+    setup(client, from)
 
-    fireEvent.keyDown(screen.getByRole('radio', { name: '星2' }), { key: 'ArrowRight' })
+    fireEvent.keyDown(star(from), { key })
 
-    await waitFor(() => expect(operations).toHaveLength(1))
-    expect(operations[0].variables).toEqual({ trialId: 't1', rating: 3 })
+    expect(star(to)).toBeChecked()
+    expect(star(to)).toHaveFocus()
+    expect(star(to)).toHaveAttribute('tabindex', '0')
+    expect(operations).toHaveLength(0)
   })
 
-  it('送信に失敗したらエラーを表示し、星を送信前の表示に戻す', async () => {
+  it('送信に失敗したらエラーを表示し、保存済みの星に戻す', async () => {
     const { onRated } = setup(
       createMockClient({ RateTrial: new MockGraphQLError('完成した試行だけに星をつけられます') }),
       2,
     )
 
-    fireEvent.click(screen.getByRole('radio', { name: '星4' }))
+    fireEvent.click(star(4))
+    fireEvent.click(button('決定'))
 
     expect(await screen.findByRole('alert')).toHaveTextContent('完成した試行だけに星をつけられます')
-    expect(screen.getByRole('radio', { name: '星2' })).toBeChecked()
-    expect(screen.getByRole('radio', { name: '星4' })).not.toBeChecked()
+    expect(star(2)).toBeChecked()
+    expect(litStars()).toBe(2)
+    expect(button('決定')).toBeDisabled()
     expect(onRated).not.toHaveBeenCalled()
   })
 
-  it('送信中に別の星を押しても、先の送信を優先し、見た目は送信中の星のまま', async () => {
-    const { client, operations } = createRecordingClient({ RateTrial: rated(4) })
-    setup(client, 1)
+  it('送信中はすべての操作を止め、送信中の星を表示したまま、二重に送らない', async () => {
+    const operations: unknown[] = []
+    const client = createHandlerClient(
+      (operation) => {
+        operations.push(operation.variables)
+        return { data: rated(4) }
+      },
+      { delayMs: 10 },
+    )
+    const { onRated } = setup(client, 1)
 
-    fireEvent.click(screen.getByRole('radio', { name: '星4' }))
-    fireEvent.click(screen.getByRole('radio', { name: '星5' }))
+    fireEvent.click(star(4))
+    const submit = button('決定')
+    fireEvent.click(submit)
+    fireEvent.click(submit)
 
-    expect(screen.getByRole('radio', { name: '星4' })).toBeChecked()
-    expect(screen.getByRole('radio', { name: '星4' })).toHaveAttribute('aria-disabled', 'true')
-    await waitFor(() => expect(operations).toHaveLength(1))
+    screen.getAllByRole('radio').forEach((radio) => expect(radio).toBeDisabled())
+    expect(button('クリア')).toBeDisabled()
+    expect(submit).toBeDisabled()
+    expect(litStars()).toBe(4)
+    await waitFor(() => expect(onRated).toHaveBeenCalledTimes(1))
+    expect(operations).toHaveLength(1)
+    expect(button('クリア')).toBeEnabled()
   })
 })
