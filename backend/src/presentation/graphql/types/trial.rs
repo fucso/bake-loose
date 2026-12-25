@@ -4,9 +4,8 @@ use chrono::{DateTime, FixedOffset};
 use crate::domain::models::parameter::{Parameter as DomainParameter, ParameterContent};
 use crate::domain::models::step::Step as DomainStep;
 use crate::domain::models::trial::review_summary::ReviewSummary;
-use crate::domain::models::trial::TrialStatus as DomainTrialStatus;
+use crate::domain::models::trial::{Trial as DomainTrial, TrialStatus as DomainTrialStatus};
 use crate::presentation::graphql::error::common::missing_after_use_case;
-use crate::use_case::trial_review::attach_summaries::TrialWithSummary;
 
 #[derive(Enum, Copy, Clone, Eq, PartialEq)]
 pub enum TrialStatus {
@@ -115,11 +114,11 @@ impl From<DomainStep> for Step {
     }
 }
 
-pub struct Trial(pub TrialWithSummary);
+pub struct Trial(pub DomainTrial);
 
 impl Trial {
     fn review_summary(&self) -> Result<ReviewSummary> {
-        self.0.review_summary.ok_or_else(|| {
+        self.0.review_summary().ok_or_else(|| {
             missing_after_use_case("review summary was selected but not requested from use case")
         })
     }
@@ -128,42 +127,35 @@ impl Trial {
 #[Object]
 impl Trial {
     async fn id(&self) -> ID {
-        ID(self.0.trial.id().0.to_string())
+        ID(self.0.id().0.to_string())
     }
 
     async fn project_id(&self) -> ID {
-        ID(self.0.trial.project_id().0.to_string())
+        ID(self.0.project_id().0.to_string())
     }
 
     async fn name(&self) -> Option<&str> {
-        self.0.trial.name()
+        self.0.name()
     }
 
     async fn memo(&self) -> Option<&str> {
-        self.0.trial.memo()
+        self.0.memo()
     }
 
     async fn status(&self) -> TrialStatus {
-        (*self.0.trial.status()).into()
+        (*self.0.status()).into()
     }
 
     /// 完了日時（JST）
     async fn completed_at(&self) -> Option<DateTime<FixedOffset>> {
         self.0
-            .trial
             .completed_at()
             .copied()
             .map(|d| d.into_fixed_offset())
     }
 
     async fn steps(&self) -> Vec<Step> {
-        self.0
-            .trial
-            .steps()
-            .iter()
-            .cloned()
-            .map(Step::from)
-            .collect()
+        self.0.steps().iter().cloned().map(Step::from).collect()
     }
 
     /// ログイン中のユーザー自身の星（0〜5）。未レビューなら null で、星0とは区別する
@@ -176,14 +168,13 @@ impl Trial {
         Ok(self.review_summary()?.others_count as i32)
     }
 
-    /// 自分のレビューを他の人の2件分として数えた加重平均。レビューが1件もなければ null
     async fn weighted_average_rating(&self) -> Result<Option<f64>> {
         Ok(self.review_summary()?.weighted_average)
     }
 }
 
-impl From<TrialWithSummary> for Trial {
-    fn from(trial: TrialWithSummary) -> Self {
+impl From<DomainTrial> for Trial {
+    fn from(trial: DomainTrial) -> Self {
         Self(trial)
     }
 }

@@ -1,14 +1,15 @@
+use std::slice;
+
 use uuid::Uuid;
 
 use crate::domain::actions::trial::update_trial;
-use crate::domain::models::trial::TrialId;
+use crate::domain::models::trial::{Trial, TrialId};
 use crate::domain::models::user::User;
+use crate::ports::scope::review_summary_request::ReviewSummaryRequest;
 use crate::ports::scope::trial_scope::TrialScope;
 use crate::ports::trial_repository::TrialRepository;
 use crate::ports::{RepositoryError, UnitOfWork};
-use crate::use_case::trial_review::attach_summaries::{
-    attach_summary, ReviewSummaryRequest, TrialWithSummary,
-};
+use crate::use_case::trial_review::load_review_summaries;
 
 use super::{read_scope_for_write, save_trial};
 
@@ -45,7 +46,7 @@ pub async fn execute<U: UnitOfWork>(
     input: Input,
     return_scope: TrialScope,
     summary: ReviewSummaryRequest,
-) -> Result<TrialWithSummary, Error> {
+) -> Result<Trial, Error> {
     let trial_id = TrialId(input.trial_id);
     let trial = match uow
         .trial_repository()
@@ -65,7 +66,7 @@ pub async fn execute<U: UnitOfWork>(
         name: input.name,
         memo: input.memo,
     };
-    let updated = update_trial::run(trial, command).map_err(Error::Domain)?;
+    let mut updated = update_trial::run(trial, command).map_err(Error::Domain)?;
 
     uow.begin()
         .await
@@ -77,9 +78,10 @@ pub async fn execute<U: UnitOfWork>(
         .await
         .map_err(|e| Error::Infrastructure(format!("{:?}", e)))?;
 
-    attach_summary(uow, input.user.id(), updated, summary)
+    load_review_summaries(uow, input.user.id(), slice::from_mut(&mut updated), summary)
         .await
-        .map_err(|e| Error::Infrastructure(format!("{:?}", e)))
+        .map_err(|e| Error::Infrastructure(format!("{:?}", e)))?;
+    Ok(updated)
 }
 
 #[cfg(test)]
@@ -120,8 +122,8 @@ mod tests {
 
         assert!(result.is_ok());
         let updated = result.unwrap();
-        assert_eq!(updated.trial.name(), Some("新しい名前"));
-        assert_eq!(updated.trial.memo(), Some("新しいメモ"));
+        assert_eq!(updated.name(), Some("新しい名前"));
+        assert_eq!(updated.memo(), Some("新しいメモ"));
 
         let saved = uow
             .trial_repository()
@@ -218,9 +220,9 @@ mod tests {
         .await
         .unwrap();
 
-        assert_eq!(updated.trial.name(), Some("新しい名前"));
-        assert_eq!(updated.trial.steps().len(), 1);
-        assert_eq!(updated.trial.steps()[0].parameters().len(), 1);
+        assert_eq!(updated.name(), Some("新しい名前"));
+        assert_eq!(updated.steps().len(), 1);
+        assert_eq!(updated.steps()[0].parameters().len(), 1);
     }
 
     #[tokio::test]
