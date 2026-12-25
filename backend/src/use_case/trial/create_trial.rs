@@ -2,10 +2,11 @@ use uuid::Uuid;
 
 use crate::domain::actions::trial::create_trial;
 use crate::domain::models::project::ProjectId;
-use crate::domain::models::trial::Trial;
+use crate::domain::models::trial::review_summary::ReviewSummary;
 use crate::domain::models::user::User;
 use crate::ports::project_repository::ProjectRepository;
 use crate::ports::{RepositoryError, UnitOfWork};
+use crate::use_case::trial_review::attach_summaries::{ReviewSummaryRequest, TrialWithSummary};
 
 use super::save_trial;
 
@@ -36,7 +37,11 @@ impl From<RepositoryError> for Error {
     }
 }
 
-pub async fn execute<U: UnitOfWork>(uow: &mut U, input: Input) -> Result<Trial, Error> {
+pub async fn execute<U: UnitOfWork>(
+    uow: &mut U,
+    input: Input,
+    summary: ReviewSummaryRequest,
+) -> Result<TrialWithSummary, Error> {
     let project_id = ProjectId(input.project_id);
     match uow
         .project_repository()
@@ -67,7 +72,12 @@ pub async fn execute<U: UnitOfWork>(uow: &mut U, input: Input) -> Result<Trial, 
         .await
         .map_err(|e| Error::Infrastructure(format!("{:?}", e)))?;
 
-    Ok(trial)
+    let review_summary = (summary == ReviewSummaryRequest::Include).then(ReviewSummary::default);
+
+    Ok(TrialWithSummary {
+        trial,
+        review_summary,
+    })
 }
 
 #[cfg(test)]
@@ -94,7 +104,7 @@ mod tests {
             memo: None,
         };
 
-        let result = execute(&mut uow, input).await;
+        let result = execute(&mut uow, input, ReviewSummaryRequest::Skip).await;
 
         assert_eq!(result.unwrap_err(), Error::ProjectNotFound);
         assert_eq!(uow.commit_count(), 0);
@@ -111,17 +121,17 @@ mod tests {
             memo: Some("初回".to_string()),
         };
 
-        let result = execute(&mut uow, input).await;
+        let result = execute(&mut uow, input, ReviewSummaryRequest::Skip).await;
 
         assert!(result.is_ok());
         let trial = result.unwrap();
-        assert_eq!(trial.project_id(), &project_id);
-        assert_eq!(trial.name(), Some("焼成温度検証"));
-        assert_eq!(trial.memo(), Some("初回"));
+        assert_eq!(trial.trial.project_id(), &project_id);
+        assert_eq!(trial.trial.name(), Some("焼成温度検証"));
+        assert_eq!(trial.trial.memo(), Some("初回"));
 
         let saved_trial = uow
             .trial_repository()
-            .find_by_id(trial.id(), &test_owner(), TrialScope::Parameter)
+            .find_by_id(trial.trial.id(), &test_owner(), TrialScope::Parameter)
             .await
             .unwrap();
         assert!(saved_trial.is_some());
@@ -138,12 +148,12 @@ mod tests {
             memo: None,
         };
 
-        let result = execute(&mut uow, input).await;
+        let result = execute(&mut uow, input, ReviewSummaryRequest::Skip).await;
 
         assert!(result.is_ok());
         let trial = result.unwrap();
-        assert_eq!(trial.name(), None);
-        assert_eq!(trial.memo(), None);
+        assert_eq!(trial.trial.name(), None);
+        assert_eq!(trial.trial.memo(), None);
     }
 
     #[tokio::test]
@@ -159,7 +169,7 @@ mod tests {
             memo: None,
         };
 
-        let result = execute(&mut uow, input).await;
+        let result = execute(&mut uow, input, ReviewSummaryRequest::Skip).await;
 
         assert!(matches!(result, Err(Error::Infrastructure(_))));
         assert_eq!(uow.rollback_count(), 1);
@@ -187,7 +197,7 @@ mod tests {
             memo: None,
         };
 
-        let result = execute(&mut uow, input).await;
+        let result = execute(&mut uow, input, ReviewSummaryRequest::Skip).await;
 
         assert_eq!(result.unwrap_err(), Error::ProjectNotFound);
         assert_eq!(uow.rollback_count(), 1);
@@ -209,7 +219,7 @@ mod tests {
             memo: None,
         };
 
-        let result = execute(&mut uow, input).await;
+        let result = execute(&mut uow, input, ReviewSummaryRequest::Skip).await;
 
         assert_eq!(result, Err(Error::ProjectNotFound));
     }

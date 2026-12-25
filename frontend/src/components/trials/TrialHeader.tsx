@@ -1,4 +1,4 @@
-import { useRef, useState, type FormEvent } from "react"
+import { useEffect, useRef, useState, type FormEvent } from "react"
 import { useMutation } from "urql"
 
 import { TrialStatusBadge } from "@/components/trials/TrialStatusBadge"
@@ -100,6 +100,15 @@ const TrialHeader = ({
   >(COMPLETE_TRIAL_MUTATION)
 
   useReportBusy(completing || completeRequested, onCompletionPendingChange)
+
+  const canComplete = trial.steps.length > 0 && trial.steps.every((step) => step.isCompleted)
+
+  // 工程が足されて拒否された後、工程をすべて完了したら、拒否の理由は古くなるため消す
+  useEffect(() => {
+    if (canComplete) {
+      setCompleteErrorMessage(null)
+    }
+  }, [canComplete])
 
   const startEditing = () => {
     setName(trial.name ?? "")
@@ -249,13 +258,15 @@ const TrialHeader = ({
                 編集
               </Button>
             )}
-            <Button
-              size="sm"
-              disabled={completing || completeRequested || completeDisabled}
-              onClick={handleComplete}
-            >
-              完了にする
-            </Button>
+            {canComplete && (
+              <Button
+                size="sm"
+                disabled={completing || completeRequested || completeDisabled}
+                onClick={handleComplete}
+              >
+                完了にする
+              </Button>
+            )}
           </>
         )}
       </div>
