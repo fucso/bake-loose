@@ -1,4 +1,3 @@
-import { formatAverageRating } from "@/lib/trial-review"
 import type { TrialReview } from "@/lib/trial"
 import { cn } from "@/lib/utils"
 
@@ -8,19 +7,17 @@ type TrialReviewSummaryProps = {
 }
 
 const TrialReviewSummary = ({ review, className }: TrialReviewSummaryProps) => {
-  const average = formatAverageRating(review.weightedAverageRating)
-  const mine = review.myRating === null ? "自分 未レビュー" : `自分 ★${review.myRating}`
+  const { myRating, otherReviewCount, weightedAverageRating } = review
+  const total = otherReviewCount + (myRating === null ? 0 : 1)
 
   return (
     <p
       data-slot="trial-review-summary"
       className={cn("text-xs text-muted-foreground", className)}
     >
-      {average === null ? "レビューなし" : `★${average}`}
-      {" ・ "}
-      {mine}
-      {" ・ "}
-      {`他の人 ${review.otherReviewCount}件`}
+      {weightedAverageRating === null
+        ? "-"
+        : `★${(Math.round(weightedAverageRating * 10) / 10).toFixed(1)} (${total} 件)`}
     </p>
   )
 }

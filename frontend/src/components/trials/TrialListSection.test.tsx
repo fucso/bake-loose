@@ -72,8 +72,8 @@ describe('TrialListSection', () => {
     })
     renderSection(client)
 
-    expect(await screen.findByText('★3.7 ・ 自分 ★5 ・ 他の人 4件')).toBeInTheDocument()
-    expect(screen.getAllByText(/他の人/)).toHaveLength(1)
+    expect(await screen.findByText('★3.7 (5 件)')).toBeInTheDocument()
+    expect(screen.getAllByText(/件\)/)).toHaveLength(1)
   })
 
   it('取得したTrialをカード一覧として表示する', async () => {
