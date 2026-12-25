@@ -7,6 +7,7 @@ type EmulatorUser = { localId: string; email: string; displayName: string; idTok
 
 export const USERS = {
   main: { sub: "scenario-main", email: "scenario-main@example.com", name: "シナリオ 太郎" },
+  reviewer: { sub: "scenario-reviewer", email: "scenario-reviewer@example.com", name: "シナリオ 花子" },
 } satisfies Record<string, GoogleAccount>
 
 const base64url = (value: object) => Buffer.from(JSON.stringify(value)).toString("base64url")

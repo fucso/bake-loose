@@ -201,6 +201,16 @@ describe('TrialDetailPage', () => {
     expect(screen.getByRole('button', { name: '決定' })).toBeDisabled()
   })
 
+  it('完成した Trial には共有リンクのコピーを出し、記録中の Trial には出さない', async () => {
+    const { unmount } = renderPage(createMockClient({ Trial: completedResponse(null) }))
+    expect(await screen.findByRole('button', { name: '共有リンクをコピー' })).toBeInTheDocument()
+    unmount()
+
+    renderPage(createMockClient({ Trial: trialResponse }))
+    await screen.findByRole('heading', { name: '加水率70%' })
+    expect(screen.queryByRole('button', { name: '共有リンクをコピー' })).not.toBeInTheDocument()
+  })
+
   it('記録中の Trial には星をつける操作を出さない', async () => {
     renderPage(createMockClient({ Trial: trialResponse }))
 

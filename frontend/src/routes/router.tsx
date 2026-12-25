@@ -4,10 +4,12 @@ import RootLayout from '../layouts/RootLayout'
 import LoginPage from '../pages/LoginPage'
 import ProjectsPage from '../pages/ProjectsPage'
 import ProjectDetailPage from '../pages/ProjectDetailPage'
+import SharedTrialPage from '../pages/SharedTrialPage'
 import TrialDetailPage from '../pages/TrialDetailPage'
 
 export const router = createBrowserRouter([
   { path: '/login', element: <LoginPage /> },
+  { path: '/shared/:trialId', element: <SharedTrialPage /> },
   {
     element: <RequireAuth />,
     children: [
