@@ -1,13 +1,13 @@
 use uuid::Uuid;
 
 use crate::domain::models::project::ProjectId;
+use crate::domain::models::trial::Trial;
 use crate::domain::models::user::User;
+use crate::ports::scope::review_summary_request::ReviewSummaryRequest;
 use crate::ports::scope::trial_scope::TrialScope;
 use crate::ports::trial_repository::TrialRepository;
 use crate::ports::UnitOfWork;
-use crate::use_case::trial_review::attach_summaries::{
-    attach_summaries, ReviewSummaryRequest, TrialWithSummary,
-};
+use crate::use_case::trial_review::load_review_summaries;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Error {
@@ -20,16 +20,17 @@ pub async fn execute<U: UnitOfWork>(
     user: &User,
     scope: TrialScope,
     summary: ReviewSummaryRequest,
-) -> Result<Vec<TrialWithSummary>, Error> {
-    let trials = uow
+) -> Result<Vec<Trial>, Error> {
+    let mut trials = uow
         .trial_repository()
         .find_all_by_project(&ProjectId(project_id), user.id(), scope)
         .await
         .map_err(|e| Error::Infrastructure(format!("{:?}", e)))?;
 
-    attach_summaries(uow, user.id(), trials, summary)
+    load_review_summaries(uow, user.id(), &mut trials, summary)
         .await
-        .map_err(|e| Error::Infrastructure(format!("{:?}", e)))
+        .map_err(|e| Error::Infrastructure(format!("{:?}", e)))?;
+    Ok(trials)
 }
 
 #[cfg(test)]
@@ -68,7 +69,7 @@ mod tests {
         assert!(result.is_ok());
         let trials = result.unwrap();
         assert_eq!(trials.len(), 2);
-        assert!(trials.iter().all(|t| t.trial.project_id() == &project_id));
+        assert!(trials.iter().all(|t| t.project_id() == &project_id));
     }
 
     #[tokio::test]
@@ -134,8 +135,8 @@ mod tests {
         .unwrap();
 
         let my_rating = |id: &TrialId| {
-            let found = result.iter().find(|t| t.trial.id() == id).unwrap();
-            found.review_summary.unwrap().my_rating
+            let found = result.iter().find(|t| t.id() == id).unwrap();
+            found.review_summary().unwrap().my_rating
         };
         assert_eq!(my_rating(rated.id()), Some(4));
         assert_eq!(my_rating(unrated.id()), None);

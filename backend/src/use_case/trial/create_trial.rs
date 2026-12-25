@@ -3,10 +3,11 @@ use uuid::Uuid;
 use crate::domain::actions::trial::create_trial;
 use crate::domain::models::project::ProjectId;
 use crate::domain::models::trial::review_summary::ReviewSummary;
+use crate::domain::models::trial::Trial;
 use crate::domain::models::user::User;
 use crate::ports::project_repository::ProjectRepository;
+use crate::ports::scope::review_summary_request::ReviewSummaryRequest;
 use crate::ports::{RepositoryError, UnitOfWork};
-use crate::use_case::trial_review::attach_summaries::{ReviewSummaryRequest, TrialWithSummary};
 
 use super::save_trial;
 
@@ -41,7 +42,7 @@ pub async fn execute<U: UnitOfWork>(
     uow: &mut U,
     input: Input,
     summary: ReviewSummaryRequest,
-) -> Result<TrialWithSummary, Error> {
+) -> Result<Trial, Error> {
     let project_id = ProjectId(input.project_id);
     match uow
         .project_repository()
@@ -58,7 +59,7 @@ pub async fn execute<U: UnitOfWork>(
         name: input.name,
         memo: input.memo,
     };
-    let trial = create_trial::run(command).map_err(Error::Domain)?;
+    let mut trial = create_trial::run(command).map_err(Error::Domain)?;
 
     uow.begin()
         .await
@@ -72,12 +73,10 @@ pub async fn execute<U: UnitOfWork>(
         .await
         .map_err(|e| Error::Infrastructure(format!("{:?}", e)))?;
 
-    let review_summary = (summary == ReviewSummaryRequest::Include).then(ReviewSummary::default);
-
-    Ok(TrialWithSummary {
-        trial,
-        review_summary,
-    })
+    if summary == ReviewSummaryRequest::Include {
+        trial.set_review_summary(ReviewSummary::default());
+    }
+    Ok(trial)
 }
 
 #[cfg(test)]
@@ -125,13 +124,13 @@ mod tests {
 
         assert!(result.is_ok());
         let trial = result.unwrap();
-        assert_eq!(trial.trial.project_id(), &project_id);
-        assert_eq!(trial.trial.name(), Some("焼成温度検証"));
-        assert_eq!(trial.trial.memo(), Some("初回"));
+        assert_eq!(trial.project_id(), &project_id);
+        assert_eq!(trial.name(), Some("焼成温度検証"));
+        assert_eq!(trial.memo(), Some("初回"));
 
         let saved_trial = uow
             .trial_repository()
-            .find_by_id(trial.trial.id(), &test_owner(), TrialScope::Parameter)
+            .find_by_id(trial.id(), &test_owner(), TrialScope::Parameter)
             .await
             .unwrap();
         assert!(saved_trial.is_some());
@@ -152,8 +151,8 @@ mod tests {
 
         assert!(result.is_ok());
         let trial = result.unwrap();
-        assert_eq!(trial.trial.name(), None);
-        assert_eq!(trial.trial.memo(), None);
+        assert_eq!(trial.name(), None);
+        assert_eq!(trial.memo(), None);
     }
 
     #[tokio::test]
