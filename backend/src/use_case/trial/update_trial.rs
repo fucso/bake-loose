@@ -1,11 +1,15 @@
+use std::slice;
+
 use uuid::Uuid;
 
 use crate::domain::actions::trial::update_trial;
 use crate::domain::models::trial::{Trial, TrialId};
 use crate::domain::models::user::User;
+use crate::ports::scope::review_summary_request::ReviewSummaryRequest;
 use crate::ports::scope::trial_scope::TrialScope;
 use crate::ports::trial_repository::TrialRepository;
 use crate::ports::{RepositoryError, UnitOfWork};
+use crate::use_case::trial_review::load_review_summaries;
 
 use super::{read_scope_for_write, save_trial};
 
@@ -41,6 +45,7 @@ pub async fn execute<U: UnitOfWork>(
     uow: &mut U,
     input: Input,
     return_scope: TrialScope,
+    summary: ReviewSummaryRequest,
 ) -> Result<Trial, Error> {
     let trial_id = TrialId(input.trial_id);
     let trial = match uow
@@ -61,7 +66,7 @@ pub async fn execute<U: UnitOfWork>(
         name: input.name,
         memo: input.memo,
     };
-    let updated = update_trial::run(trial, command).map_err(Error::Domain)?;
+    let mut updated = update_trial::run(trial, command).map_err(Error::Domain)?;
 
     uow.begin()
         .await
@@ -73,12 +78,16 @@ pub async fn execute<U: UnitOfWork>(
         .await
         .map_err(|e| Error::Infrastructure(format!("{:?}", e)))?;
 
+    load_review_summaries(uow, input.user.id(), slice::from_mut(&mut updated), summary)
+        .await
+        .map_err(|e| Error::Infrastructure(format!("{:?}", e)))?;
     Ok(updated)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::domain::models::trial::Trial;
     use crate::use_case::test::{test_owner, test_user, MockUnitOfWork};
 
     async fn in_progress_trial(uow: &mut MockUnitOfWork) -> Trial {
@@ -103,7 +112,13 @@ mod tests {
             memo: Some(Some("新しいメモ".to_string())),
         };
 
-        let result = execute(&mut uow, input, TrialScope::Trial).await;
+        let result = execute(
+            &mut uow,
+            input,
+            TrialScope::Trial,
+            ReviewSummaryRequest::Skip,
+        )
+        .await;
 
         assert!(result.is_ok());
         let updated = result.unwrap();
@@ -148,7 +163,13 @@ mod tests {
             memo: None,
         };
 
-        let result = execute(&mut uow, input, TrialScope::Trial).await;
+        let result = execute(
+            &mut uow,
+            input,
+            TrialScope::Trial,
+            ReviewSummaryRequest::Skip,
+        )
+        .await;
         assert!(result.is_ok());
 
         let saved = uow
@@ -190,9 +211,14 @@ mod tests {
             memo: None,
         };
 
-        let updated = execute(&mut uow, input, TrialScope::Parameter)
-            .await
-            .unwrap();
+        let updated = execute(
+            &mut uow,
+            input,
+            TrialScope::Parameter,
+            ReviewSummaryRequest::Skip,
+        )
+        .await
+        .unwrap();
 
         assert_eq!(updated.name(), Some("新しい名前"));
         assert_eq!(updated.steps().len(), 1);
@@ -209,7 +235,13 @@ mod tests {
             memo: None,
         };
 
-        let result = execute(&mut uow, input, TrialScope::Trial).await;
+        let result = execute(
+            &mut uow,
+            input,
+            TrialScope::Trial,
+            ReviewSummaryRequest::Skip,
+        )
+        .await;
 
         assert_eq!(result.unwrap_err(), Error::NotFound);
     }
@@ -229,7 +261,13 @@ mod tests {
             memo: None,
         };
 
-        let result = execute(&mut uow, input, TrialScope::Trial).await;
+        let result = execute(
+            &mut uow,
+            input,
+            TrialScope::Trial,
+            ReviewSummaryRequest::Skip,
+        )
+        .await;
 
         assert_eq!(
             result.unwrap_err(),
@@ -253,7 +291,13 @@ mod tests {
             memo: None,
         };
 
-        let result = execute(&mut uow, input, TrialScope::Trial).await;
+        let result = execute(
+            &mut uow,
+            input,
+            TrialScope::Trial,
+            ReviewSummaryRequest::Skip,
+        )
+        .await;
 
         assert!(matches!(result, Err(Error::Infrastructure(_))));
         assert_eq!(uow.rollback_count(), 1);

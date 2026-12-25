@@ -1,17 +1,14 @@
 use async_graphql::ErrorExtensions;
 
 use crate::domain::errors::trial_error;
-use crate::presentation::graphql::error::common::{conflict_error, GraphQLError, UserFacingError};
+use crate::presentation::graphql::error::common::{
+    conflict_error, internal_error, GraphQLError, UserFacingError,
+};
 use crate::presentation::graphql::error::factory::{not_found, validation_error};
 use crate::use_case::trial::{
     add_parameter, add_step, complete_step, complete_trial, create_trial, get_trial,
     list_trials_by_project, remove_parameter, update_parameter, update_step, update_trial,
 };
-
-fn internal_error(e: &str) -> GraphQLError {
-    log::error!("Infrastructure error: {}", e);
-    GraphQLError::new("内部エラーが発生しました", "INTERNAL_ERROR")
-}
 
 /// 外部キー違反の参照先は Trial とは限らない（`parameters_step_id_fkey` なら Step が並行削除されている）。
 /// 未知のエンティティ名は内部名を露出させず汎用メッセージにする。

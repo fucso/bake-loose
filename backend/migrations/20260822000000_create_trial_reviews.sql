@@ -1,0 +1,11 @@
+CREATE TABLE trial_reviews (
+    id UUID PRIMARY KEY,
+    trial_id UUID NOT NULL REFERENCES trials(id) ON DELETE CASCADE,
+    user_id UUID REFERENCES users(id) ON DELETE RESTRICT,
+    browser_id UUID NOT NULL,
+    rating SMALLINT NOT NULL CHECK (rating BETWEEN 0 AND 5),
+    created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW()
+);
+
+CREATE UNIQUE INDEX ON trial_reviews(trial_id, user_id) WHERE user_id IS NOT NULL;

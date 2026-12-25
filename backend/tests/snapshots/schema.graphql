@@ -30,6 +30,7 @@ type MutationRoot {
 	createTrial(input: CreateTrialInput!): Trial!
 	updateTrial(id: ID!, input: UpdateTrialInput!): Trial!
 	completeTrial(id: ID!, completedAt: DateTime): Trial!
+	rateTrial(trialId: ID!, rating: Int!): Trial!
 	addStep(trialId: ID!, input: AddStepInput!): Step!
 	updateStep(trialId: ID!, stepId: ID!, input: UpdateStepInput!): Step!
 	addParameter(trialId: ID!, stepId: ID!, content: JSON!): Parameter!
@@ -90,6 +91,15 @@ type Trial {
 	"""
 	completedAt: DateTime
 	steps: [Step!]!
+	"""
+	ログイン中のユーザー自身の星（0〜5）。未レビューなら null で、星0とは区別する
+	"""
+	myRating: Int
+	"""
+	他の人のレビューの件数。未ログインの人のレビューも含む
+	"""
+	otherReviewCount: Int!
+	weightedAverageRating: Float
 }
 
 enum TrialStatus {

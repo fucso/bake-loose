@@ -1,6 +1,9 @@
+pub mod review_summary;
+
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
+use self::review_summary::ReviewSummary;
 use super::step::{Step, StepChange, StepId};
 use super::trial_change::{ChangeLog, TrialChange};
 use crate::domain::errors::trial_error::Error;
@@ -38,6 +41,8 @@ pub struct Trial {
     completed_at: Option<JstDateTime>,
     steps: Vec<Step>,
     #[serde(skip)]
+    review_summary: Option<ReviewSummary>,
+    #[serde(skip)]
     changes: ChangeLog,
 }
 
@@ -50,6 +55,7 @@ impl PartialEq for Trial {
             && self.status == other.status
             && self.completed_at == other.completed_at
             && self.steps == other.steps
+            && self.review_summary == other.review_summary
     }
 }
 
@@ -63,6 +69,7 @@ impl Trial {
             status: TrialStatus::InProgress,
             completed_at: None,
             steps: Vec::new(),
+            review_summary: None,
             changes: ChangeLog::new_added(),
         }
     }
@@ -85,6 +92,7 @@ impl Trial {
             status,
             completed_at,
             steps,
+            review_summary: None,
             changes: ChangeLog::default(),
         }
     }
@@ -119,6 +127,14 @@ impl Trial {
 
     pub fn step(&self, id: &StepId) -> Option<&Step> {
         self.steps.iter().find(|step| step.id() == id)
+    }
+
+    pub fn review_summary(&self) -> Option<ReviewSummary> {
+        self.review_summary
+    }
+
+    pub fn set_review_summary(&mut self, summary: ReviewSummary) {
+        self.review_summary = Some(summary);
     }
 
     pub fn changes(&self) -> &[TrialChange] {

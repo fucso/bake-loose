@@ -1,9 +1,11 @@
-use async_graphql::{Enum, InputObject, Json, MaybeUndefined, Object, ID};
+use async_graphql::{Enum, InputObject, Json, MaybeUndefined, Object, Result, ID};
 use chrono::{DateTime, FixedOffset};
 
 use crate::domain::models::parameter::{Parameter as DomainParameter, ParameterContent};
 use crate::domain::models::step::Step as DomainStep;
+use crate::domain::models::trial::review_summary::ReviewSummary;
 use crate::domain::models::trial::{Trial as DomainTrial, TrialStatus as DomainTrialStatus};
+use crate::presentation::graphql::error::common::missing_after_use_case;
 
 #[derive(Enum, Copy, Clone, Eq, PartialEq)]
 pub enum TrialStatus {
@@ -114,6 +116,14 @@ impl From<DomainStep> for Step {
 
 pub struct Trial(pub DomainTrial);
 
+impl Trial {
+    fn review_summary(&self) -> Result<ReviewSummary> {
+        self.0.review_summary().ok_or_else(|| {
+            missing_after_use_case("review summary was selected but not requested from use case")
+        })
+    }
+}
+
 #[Object]
 impl Trial {
     async fn id(&self) -> ID {
@@ -146,6 +156,20 @@ impl Trial {
 
     async fn steps(&self) -> Vec<Step> {
         self.0.steps().iter().cloned().map(Step::from).collect()
+    }
+
+    /// ログイン中のユーザー自身の星（0〜5）。未レビューなら null で、星0とは区別する
+    async fn my_rating(&self) -> Result<Option<i32>> {
+        Ok(self.review_summary()?.my_rating.map(i32::from))
+    }
+
+    /// 他の人のレビューの件数。未ログインの人のレビューも含む
+    async fn other_review_count(&self) -> Result<i32> {
+        Ok(self.review_summary()?.others_count as i32)
+    }
+
+    async fn weighted_average_rating(&self) -> Result<Option<f64>> {
+        Ok(self.review_summary()?.weighted_average)
     }
 }
 

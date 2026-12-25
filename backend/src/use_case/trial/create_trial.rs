@@ -2,9 +2,11 @@ use uuid::Uuid;
 
 use crate::domain::actions::trial::create_trial;
 use crate::domain::models::project::ProjectId;
+use crate::domain::models::trial::review_summary::ReviewSummary;
 use crate::domain::models::trial::Trial;
 use crate::domain::models::user::User;
 use crate::ports::project_repository::ProjectRepository;
+use crate::ports::scope::review_summary_request::ReviewSummaryRequest;
 use crate::ports::{RepositoryError, UnitOfWork};
 
 use super::save_trial;
@@ -36,7 +38,11 @@ impl From<RepositoryError> for Error {
     }
 }
 
-pub async fn execute<U: UnitOfWork>(uow: &mut U, input: Input) -> Result<Trial, Error> {
+pub async fn execute<U: UnitOfWork>(
+    uow: &mut U,
+    input: Input,
+    summary: ReviewSummaryRequest,
+) -> Result<Trial, Error> {
     let project_id = ProjectId(input.project_id);
     match uow
         .project_repository()
@@ -53,7 +59,7 @@ pub async fn execute<U: UnitOfWork>(uow: &mut U, input: Input) -> Result<Trial, 
         name: input.name,
         memo: input.memo,
     };
-    let trial = create_trial::run(command).map_err(Error::Domain)?;
+    let mut trial = create_trial::run(command).map_err(Error::Domain)?;
 
     uow.begin()
         .await
@@ -67,6 +73,9 @@ pub async fn execute<U: UnitOfWork>(uow: &mut U, input: Input) -> Result<Trial, 
         .await
         .map_err(|e| Error::Infrastructure(format!("{:?}", e)))?;
 
+    if summary == ReviewSummaryRequest::Include {
+        trial.set_review_summary(ReviewSummary::default());
+    }
     Ok(trial)
 }
 
@@ -94,7 +103,7 @@ mod tests {
             memo: None,
         };
 
-        let result = execute(&mut uow, input).await;
+        let result = execute(&mut uow, input, ReviewSummaryRequest::Skip).await;
 
         assert_eq!(result.unwrap_err(), Error::ProjectNotFound);
         assert_eq!(uow.commit_count(), 0);
@@ -111,7 +120,7 @@ mod tests {
             memo: Some("初回".to_string()),
         };
 
-        let result = execute(&mut uow, input).await;
+        let result = execute(&mut uow, input, ReviewSummaryRequest::Skip).await;
 
         assert!(result.is_ok());
         let trial = result.unwrap();
@@ -138,7 +147,7 @@ mod tests {
             memo: None,
         };
 
-        let result = execute(&mut uow, input).await;
+        let result = execute(&mut uow, input, ReviewSummaryRequest::Skip).await;
 
         assert!(result.is_ok());
         let trial = result.unwrap();
@@ -159,7 +168,7 @@ mod tests {
             memo: None,
         };
 
-        let result = execute(&mut uow, input).await;
+        let result = execute(&mut uow, input, ReviewSummaryRequest::Skip).await;
 
         assert!(matches!(result, Err(Error::Infrastructure(_))));
         assert_eq!(uow.rollback_count(), 1);
@@ -187,7 +196,7 @@ mod tests {
             memo: None,
         };
 
-        let result = execute(&mut uow, input).await;
+        let result = execute(&mut uow, input, ReviewSummaryRequest::Skip).await;
 
         assert_eq!(result.unwrap_err(), Error::ProjectNotFound);
         assert_eq!(uow.rollback_count(), 1);
@@ -209,7 +218,7 @@ mod tests {
             memo: None,
         };
 
-        let result = execute(&mut uow, input).await;
+        let result = execute(&mut uow, input, ReviewSummaryRequest::Skip).await;
 
         assert_eq!(result, Err(Error::ProjectNotFound));
     }

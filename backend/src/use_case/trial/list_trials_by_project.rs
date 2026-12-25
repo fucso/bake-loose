@@ -3,9 +3,11 @@ use uuid::Uuid;
 use crate::domain::models::project::ProjectId;
 use crate::domain::models::trial::Trial;
 use crate::domain::models::user::User;
+use crate::ports::scope::review_summary_request::ReviewSummaryRequest;
 use crate::ports::scope::trial_scope::TrialScope;
 use crate::ports::trial_repository::TrialRepository;
 use crate::ports::UnitOfWork;
+use crate::use_case::trial_review::load_review_summaries;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Error {
@@ -17,17 +19,28 @@ pub async fn execute<U: UnitOfWork>(
     project_id: Uuid,
     user: &User,
     scope: TrialScope,
+    summary: ReviewSummaryRequest,
 ) -> Result<Vec<Trial>, Error> {
-    uow.trial_repository()
+    let mut trials = uow
+        .trial_repository()
         .find_all_by_project(&ProjectId(project_id), user.id(), scope)
         .await
-        .map_err(|e| Error::Infrastructure(format!("{:?}", e)))
+        .map_err(|e| Error::Infrastructure(format!("{:?}", e)))?;
+
+    load_review_summaries(uow, user.id(), &mut trials, summary)
+        .await
+        .map_err(|e| Error::Infrastructure(format!("{:?}", e)))?;
+    Ok(trials)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::domain::models::trial::Trial;
+    use crate::domain::models::trial::TrialId;
+    use crate::domain::models::trial_review::{BrowserId, TrialReview};
     use crate::domain::models::user::UserId;
+    use crate::ports::trial_review_repository::TrialReviewRepository;
     use crate::use_case::test::{test_owner, test_user, MockUnitOfWork};
 
     #[tokio::test]
@@ -44,7 +57,14 @@ mod tests {
         uow.trial_repository().save(&trial2).await.unwrap();
         uow.trial_repository().save(&other_trial).await.unwrap();
 
-        let result = execute(&mut uow, project_id.0, &test_user(), TrialScope::Parameter).await;
+        let result = execute(
+            &mut uow,
+            project_id.0,
+            &test_user(),
+            TrialScope::Parameter,
+            ReviewSummaryRequest::Skip,
+        )
+        .await;
 
         assert!(result.is_ok());
         let trials = result.unwrap();
@@ -59,7 +79,14 @@ mod tests {
         let trial = Trial::new(project_id.clone(), None, None);
         uow.trial_repository().save(&trial).await.unwrap();
 
-        let result = execute(&mut uow, project_id.0, &test_user(), TrialScope::Parameter).await;
+        let result = execute(
+            &mut uow,
+            project_id.0,
+            &test_user(),
+            TrialScope::Parameter,
+            ReviewSummaryRequest::Skip,
+        )
+        .await;
 
         assert!(result.unwrap().is_empty());
     }
@@ -72,10 +99,47 @@ mod tests {
             Uuid::new_v4(),
             &test_user(),
             TrialScope::Parameter,
+            ReviewSummaryRequest::Skip,
         )
         .await;
 
         assert!(result.is_ok());
         assert!(result.unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn test_list_trials_by_project_attaches_each_summary_with_one_tally() {
+        let mut uow = MockUnitOfWork::default();
+        let project_id = uow.seed_project(&test_owner()).await;
+        let mut rated = Trial::new(project_id.clone(), None, None);
+        rated.complete(None);
+        let unrated = Trial::new(project_id.clone(), None, None);
+        uow.trial_repository().save(&rated).await.unwrap();
+        uow.trial_repository().save(&unrated).await.unwrap();
+        let review = TrialReview::new(
+            rated.id().clone(),
+            Some(test_owner()),
+            BrowserId(Uuid::new_v4()),
+            4,
+        );
+        uow.trial_review_repository().save(&review).await.unwrap();
+
+        let result = execute(
+            &mut uow,
+            project_id.0,
+            &test_user(),
+            TrialScope::Trial,
+            ReviewSummaryRequest::Include,
+        )
+        .await
+        .unwrap();
+
+        let my_rating = |id: &TrialId| {
+            let found = result.iter().find(|t| t.id() == id).unwrap();
+            found.review_summary().unwrap().my_rating
+        };
+        assert_eq!(my_rating(rated.id()), Some(4));
+        assert_eq!(my_rating(unrated.id()), None);
+        assert_eq!(uow.tally_count(), 1);
     }
 }

@@ -9,6 +9,7 @@ use crate::ports::UnitOfWork;
 use super::executor::PgExecutor;
 use super::project_repo::PgProjectRepository;
 use super::trial_repo::PgTrialRepository;
+use super::trial_review_repo::PgTrialReviewRepository;
 use super::user_repo::PgUserRepository;
 
 /// `begin()` を呼ばない場合は pool を直接使用する（読み取り専用向け）
@@ -34,6 +35,7 @@ impl PgUnitOfWork {
 impl UnitOfWork for PgUnitOfWork {
     type ProjectRepo = PgProjectRepository;
     type TrialRepo = PgTrialRepository;
+    type TrialReviewRepo = PgTrialReviewRepository;
     type UserRepo = PgUserRepository;
 
     fn project_repository(&mut self) -> Self::ProjectRepo {
@@ -42,6 +44,10 @@ impl UnitOfWork for PgUnitOfWork {
 
     fn trial_repository(&mut self) -> Self::TrialRepo {
         PgTrialRepository::new(self.executor())
+    }
+
+    fn trial_review_repository(&mut self) -> Self::TrialReviewRepo {
+        PgTrialReviewRepository::new(self.executor())
     }
 
     fn user_repository(&mut self) -> Self::UserRepo {
