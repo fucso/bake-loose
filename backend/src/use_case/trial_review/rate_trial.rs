@@ -1,15 +1,17 @@
+use std::slice;
+
 use uuid::Uuid;
 
 use crate::domain::actions::trial_review::rate_trial;
-use crate::domain::models::trial::TrialId;
+use crate::domain::models::trial::{Trial, TrialId};
 use crate::domain::models::trial_review::BrowserId;
 use crate::domain::models::user::UserId;
 use crate::ports::scope::trial_scope::TrialScope;
 use crate::ports::trial_repository::TrialRepository;
 use crate::ports::{RepositoryError, UnitOfWork};
 
-use super::attach_summaries::{attach_summary, ReviewSummaryRequest, TrialWithSummary};
-use super::save_review;
+use super::{load_review_summaries, save_review};
+use crate::ports::scope::review_summary_request::ReviewSummaryRequest;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Input {
@@ -42,8 +44,8 @@ pub async fn execute<U: UnitOfWork>(
     input: Input,
     return_scope: TrialScope,
     summary: ReviewSummaryRequest,
-) -> Result<TrialWithSummary, Error> {
-    let trial = uow
+) -> Result<Trial, Error> {
+    let mut trial = uow
         .trial_repository()
         .find_by_id(&TrialId(input.trial_id), &input.owner_id, return_scope)
         .await
@@ -68,9 +70,10 @@ pub async fn execute<U: UnitOfWork>(
         .await
         .map_err(|e| Error::Infrastructure(format!("{:?}", e)))?;
 
-    attach_summary(uow, &owner_id, trial, summary)
+    load_review_summaries(uow, &owner_id, slice::from_mut(&mut trial), summary)
         .await
-        .map_err(|e| Error::Infrastructure(format!("{:?}", e)))
+        .map_err(|e| Error::Infrastructure(format!("{:?}", e)))?;
+    Ok(trial)
 }
 
 #[cfg(test)]
@@ -114,7 +117,7 @@ mod tests {
         )
         .await
         .unwrap();
-        assert_eq!(trial.trial.status(), &TrialStatus::Completed);
+        assert_eq!(trial.status(), &TrialStatus::Completed);
         execute(
             &mut uow,
             input(trial_id, 0),
