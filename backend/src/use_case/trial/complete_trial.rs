@@ -1,16 +1,17 @@
+use std::slice;
+
 use chrono::{DateTime, FixedOffset};
 use uuid::Uuid;
 
 use crate::domain::actions::trial::complete_trial;
-use crate::domain::models::trial::TrialId;
+use crate::domain::models::trial::{Trial, TrialId};
 use crate::domain::models::user::User;
 use crate::domain::timezone::JstDateTime;
+use crate::ports::scope::review_summary_request::ReviewSummaryRequest;
 use crate::ports::scope::trial_scope::TrialScope;
 use crate::ports::trial_repository::TrialRepository;
 use crate::ports::{RepositoryError, UnitOfWork};
-use crate::use_case::trial_review::attach_summaries::{
-    attach_summary, ReviewSummaryRequest, TrialWithSummary,
-};
+use crate::use_case::trial_review::load_review_summaries;
 
 use super::{read_scope_for_write, save_trial};
 
@@ -46,7 +47,7 @@ pub async fn execute<U: UnitOfWork>(
     input: Input,
     return_scope: TrialScope,
     summary: ReviewSummaryRequest,
-) -> Result<TrialWithSummary, Error> {
+) -> Result<Trial, Error> {
     let trial_id = TrialId(input.trial_id);
     let trial = match uow
         .trial_repository()
@@ -65,7 +66,7 @@ pub async fn execute<U: UnitOfWork>(
     let command = complete_trial::Command {
         completed_at: input.completed_at.map(JstDateTime::from_fixed_offset),
     };
-    let completed = complete_trial::run(trial, command).map_err(Error::Domain)?;
+    let mut completed = complete_trial::run(trial, command).map_err(Error::Domain)?;
 
     uow.begin()
         .await
@@ -77,9 +78,15 @@ pub async fn execute<U: UnitOfWork>(
         .await
         .map_err(|e| Error::Infrastructure(format!("{:?}", e)))?;
 
-    attach_summary(uow, input.user.id(), completed, summary)
-        .await
-        .map_err(|e| Error::Infrastructure(format!("{:?}", e)))
+    load_review_summaries(
+        uow,
+        input.user.id(),
+        slice::from_mut(&mut completed),
+        summary,
+    )
+    .await
+    .map_err(|e| Error::Infrastructure(format!("{:?}", e)))?;
+    Ok(completed)
 }
 
 #[cfg(test)]
@@ -126,8 +133,8 @@ mod tests {
 
         assert!(result.is_ok());
         let completed = result.unwrap();
-        assert_eq!(completed.trial.status(), &TrialStatus::Completed);
-        assert!(completed.trial.completed_at().is_some());
+        assert_eq!(completed.status(), &TrialStatus::Completed);
+        assert!(completed.completed_at().is_some());
 
         let saved = uow
             .trial_repository()
@@ -172,9 +179,9 @@ mod tests {
         .await
         .unwrap();
 
-        assert_eq!(completed.trial.status(), &TrialStatus::Completed);
-        assert_eq!(completed.trial.steps().len(), 1);
-        assert_eq!(completed.trial.steps()[0].parameters().len(), 1);
+        assert_eq!(completed.status(), &TrialStatus::Completed);
+        assert_eq!(completed.steps().len(), 1);
+        assert_eq!(completed.steps()[0].parameters().len(), 1);
     }
 
     #[tokio::test]
@@ -202,7 +209,7 @@ mod tests {
         assert!(result.is_ok());
         let completed = result.unwrap();
         assert_eq!(
-            completed.trial.completed_at(),
+            completed.completed_at(),
             Some(&JstDateTime::from_fixed_offset(completed_at))
         );
     }

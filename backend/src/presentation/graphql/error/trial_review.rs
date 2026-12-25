@@ -1,9 +1,10 @@
 use async_graphql::ErrorExtensions;
 
 use crate::domain::errors::trial_review_error;
-use crate::presentation::graphql::error::common::{conflict_error, GraphQLError, UserFacingError};
+use crate::presentation::graphql::error::common::{
+    conflict_error, internal_error, GraphQLError, UserFacingError,
+};
 use crate::presentation::graphql::error::factory::{not_found, validation_error};
-use crate::presentation::graphql::error::trial::internal_error;
 use crate::use_case::trial_review::rate_trial;
 
 impl UserFacingError for trial_review_error::Error {

@@ -3,8 +3,8 @@
 
 use async_graphql::Lookahead;
 
+use crate::ports::scope::review_summary_request::ReviewSummaryRequest;
 use crate::ports::scope::trial_scope::TrialScope;
-use crate::use_case::trial_review::attach_summaries::ReviewSummaryRequest;
 
 /// `steps { parameters { ... } }` まで要求されていれば `Parameter`、
 /// `steps { ... }` のみ（`parameters` 未選択）なら `Step`、
