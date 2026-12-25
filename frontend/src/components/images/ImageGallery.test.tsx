@@ -229,8 +229,8 @@ describe('ImageGallery', () => {
       const { onUrlExpired, list } = renderGallery(images(1))
 
       fireEvent.error(screen.getByRole('img'))
-      fireEvent.error(screen.getByRole('img'))
       expect(onUrlExpired).toHaveBeenCalledTimes(1)
+      expect(screen.getByText('画像を読み込めません')).toBeInTheDocument()
 
       list([fresh])
       fireEvent.load(screen.getByRole('img'))
@@ -241,7 +241,26 @@ describe('ImageGallery', () => {
       expect(onUrlExpired).toHaveBeenCalledTimes(2)
     })
 
-    it('取り直しても失敗したら読み込めない表示にし、再読み込みできる', () => {
+    it('取り直した URL が同じでも、もう一度読み込む', () => {
+      const { list } = renderGallery(images(1))
+      fireEvent.error(screen.getByRole('img'))
+
+      list([{ ...image(1) }])
+      fireEvent.load(screen.getByRole('img'))
+
+      expect(thumbnails()).toEqual([image(1).url])
+      expect(screen.queryByText('画像を読み込めません')).not.toBeInTheDocument()
+    })
+
+    it('取り直しに失敗しても、読み込めない表示から再読み込みできる', () => {
+      const { onUrlExpired } = renderGallery(images(1))
+      fireEvent.error(screen.getByRole('img'))
+
+      fireEvent.click(screen.getByRole('button', { name: '再読み込み' }))
+      expect(onUrlExpired).toHaveBeenCalledTimes(2)
+    })
+
+    it('取り直しても失敗したら、勝手に取り直しを繰り返さず、再読み込みできる', () => {
       const { onUrlExpired, list } = renderGallery(images(1))
       fireEvent.error(screen.getByRole('img'))
       list([fresh])
@@ -250,7 +269,6 @@ describe('ImageGallery', () => {
       expect(screen.getByText('画像を読み込めません')).toBeInTheDocument()
       expect(onUrlExpired).toHaveBeenCalledTimes(1)
 
-      // URL が変わっても、勝手に取り直しを繰り返さない
       list([{ ...fresh, url: 'https://storage.test/1?sig=3' }])
       fireEvent.error(screen.getByRole('img'))
       expect(screen.getByText('画像を読み込めません')).toBeInTheDocument()
@@ -258,6 +276,7 @@ describe('ImageGallery', () => {
 
       fireEvent.click(screen.getByRole('button', { name: '再読み込み' }))
       expect(onUrlExpired).toHaveBeenCalledTimes(2)
+      list([{ ...fresh, url: 'https://storage.test/1?sig=4' }])
       expect(screen.getByRole('img')).toBeInTheDocument()
     })
 
