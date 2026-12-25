@@ -45,6 +45,37 @@ const renderSection = (client: Client) => {
 }
 
 describe('TrialListSection', () => {
+  it('完了済みの Trial にだけレビューの集計をカードに表示する', async () => {
+    const client = createMockClient({
+      TrialsByProject: {
+        trialsByProject: [
+          {
+            id: 'trial-1',
+            name: '記録中',
+            status: 'IN_PROGRESS',
+            completedAt: null,
+            myRating: null,
+            otherReviewCount: 0,
+            weightedAverageRating: null,
+          },
+          {
+            id: 'trial-2',
+            name: '完了',
+            status: 'COMPLETED',
+            completedAt: '2026-03-01T09:30:00+09:00',
+            myRating: 5,
+            otherReviewCount: 4,
+            weightedAverageRating: 3.6666,
+          },
+        ],
+      },
+    })
+    renderSection(client)
+
+    expect(await screen.findByText('★3.7 (5 件)')).toBeInTheDocument()
+    expect(screen.getAllByText(/件\)/)).toHaveLength(1)
+  })
+
   it('取得したTrialをカード一覧として表示する', async () => {
     const client = createMockClient({
       TrialsByProject: {
