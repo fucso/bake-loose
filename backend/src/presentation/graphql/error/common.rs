@@ -27,6 +27,11 @@ pub trait UserFacingError {
     fn to_user_facing(&self) -> GraphQLError;
 }
 
+pub fn internal_error(e: &str) -> GraphQLError {
+    log::error!("Infrastructure error: {}", e);
+    GraphQLError::new("内部エラーが発生しました", "INTERNAL_ERROR")
+}
+
 pub fn missing_after_use_case(context: &str) -> async_graphql::Error {
     log::error!("{context}");
     GraphQLError::new("内部エラーが発生しました", "INTERNAL_ERROR").extend()
