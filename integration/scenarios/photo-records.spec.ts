@@ -11,7 +11,6 @@ test.beforeEach(async ({ page }) => {
   await signIn(page)
 })
 
-// 大きなバイナリをリポジトリに置かないため、画像はブラウザの canvas で作る
 const drawJpeg = async (page: Page, width: number, height: number, color: string) => {
   const base64 = await page.evaluate(
     ({ width, height, color }) => {

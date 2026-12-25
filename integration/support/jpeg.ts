@@ -1,5 +1,3 @@
-// 画像の受け入れ条件（形式・寸法・位置情報）を確かめるための、JPEG のバイト列の加工と読み取り
-
 const SOI = 0xffd8
 const SOS = 0xffda
 const APP1 = 0xffe1

@@ -30,7 +30,6 @@ const selectFile = (canvasElement: HTMLElement, file: File) =>
 const photo = () =>
   new File([Uint8Array.from(atob(PNG), (c) => c.charCodeAt(0))], 'photo.png', { type: 'image/png' })
 
-// 応答を返さない
 const pendingExchange: Exchange = () => (ops$) =>
   pipe(
     ops$,
@@ -107,7 +106,6 @@ export const Unsupported: Story = {
   },
 }
 
-// URL を取り直すたびに、別の壊れた URL を返す親
 const WithBrokenUrls = (props: ComponentProps<typeof ImageGallery>) => {
   const [version, setVersion] = useState(0)
   return (

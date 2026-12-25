@@ -260,5 +260,22 @@ describe('ImageGallery', () => {
       expect(onUrlExpired).toHaveBeenCalledTimes(2)
       expect(screen.getByRole('img')).toBeInTheDocument()
     })
+
+    it('読み込めない画像も、拡大表示を開いて削除できる', async () => {
+      const { sent, list } = renderGallery(images(1))
+      fireEvent.error(screen.getByRole('img'))
+      list([fresh])
+      fireEvent.error(screen.getByRole('img'))
+
+      fireEvent.click(screen.getByRole('button', { name: '画像 1' }))
+      const dialog = screen.getByRole('dialog')
+      fireEvent.click(within(dialog).getByRole('button', { name: '削除' }))
+      fireEvent.click(within(dialog).getByRole('button', { name: '削除する' }))
+      expect(sent[0].operation.variables).toEqual({ id: 'image-1' })
+      await sent[0].succeed({ removeImage: 'image-1' })
+
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+      expect(screen.queryByText('画像を読み込めません')).not.toBeInTheDocument()
+    })
   })
 })

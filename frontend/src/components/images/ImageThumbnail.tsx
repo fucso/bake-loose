@@ -13,7 +13,6 @@ const ImageThumbnail = ({ image, label, load, onOpen }: ImageThumbnailProps) => 
   if (load.failed) {
     return (
       <div className="flex aspect-square flex-col items-center justify-center gap-1 rounded-lg border border-border bg-muted p-1 text-center">
-        {/* 読み込めない画像も削除できるよう、拡大表示は開けるようにする */}
         <button type="button" aria-label={label} onClick={onOpen} className="text-xs text-muted-foreground">
           画像を読み込めません
         </button>

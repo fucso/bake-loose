@@ -104,7 +104,6 @@ const StepCard = ({
           onBusyChange={handleBusyChange}
         />
 
-        {/* 画像は完了後も追加・削除できるため、canRecord で出し分けない */}
         <div className="mt-3">
           <ImageGallery
             target={{ kind: "step", trialId, stepId: step.id }}

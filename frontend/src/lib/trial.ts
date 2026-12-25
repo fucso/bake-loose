@@ -78,7 +78,6 @@ type Trial = {
 
 const FALLBACK_TRIAL_NAME = "名称未設定の試行"
 
-// backend が 1 つの Trial・Step に受け付ける画像の上限
 const MAX_IMAGES = 10
 
 export { FALLBACK_TRIAL_NAME, MAX_IMAGES }

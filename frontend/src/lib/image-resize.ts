@@ -1,4 +1,3 @@
-// backend が受け付ける長辺の上限
 const MAX_IMAGE_EDGE = 2048
 const JPEG_QUALITY = 0.85
 
