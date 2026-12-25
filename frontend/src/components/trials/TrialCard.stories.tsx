@@ -73,7 +73,7 @@ export const CompletedWithReviews: Story = {
   },
 }
 
-/** 自分の星0は、未レビューとは別に「自分 ★0」と表示する */
+/** 星0のレビューは、レビューなしの「-」とは別に「★0.0」と表示する */
 export const CompletedMyRatingZero: Story = {
   args: {
     trial: { ...completedTrial, myRating: 0, otherReviewCount: 0, weightedAverageRating: 0 },

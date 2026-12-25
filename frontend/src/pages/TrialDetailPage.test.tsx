@@ -182,7 +182,7 @@ describe('TrialDetailPage', () => {
     expect(await screen.findByRole('radio', { name: '星4' })).toBeChecked()
   })
 
-  it('星をつけると、送信後も選択した星が表示され続ける', async () => {
+  it('星を選んで決定すると、送信後も選択した星が表示され続ける', async () => {
     renderPage(
       createMockClient({
         Trial: completedResponse(null),
@@ -194,7 +194,11 @@ describe('TrialDetailPage', () => {
 
     fireEvent.click(await screen.findByRole('radio', { name: '星5' }))
 
-    await waitFor(() => expect(screen.getByRole('radio', { name: '星5' })).toBeChecked())
+    fireEvent.click(screen.getByRole('button', { name: '決定' }))
+
+    await waitFor(() => expect(screen.getByRole('button', { name: 'クリア' })).toBeEnabled())
+    expect(screen.getByRole('radio', { name: '星5' })).toBeChecked()
+    expect(screen.getByRole('button', { name: '決定' })).toBeDisabled()
   })
 
   it('完成した Trial には共有リンクのコピーを出し、記録中の Trial には出さない', async () => {
