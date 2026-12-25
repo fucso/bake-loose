@@ -13,6 +13,7 @@ const step: Trial['steps'][number] = {
   startedAt: '2026-01-01T09:00:00+09:00',
   completedAt: '2026-01-01T09:30:00+09:00',
   isCompleted: true,
+  images: [],
   parameters: [],
 }
 
@@ -23,6 +24,7 @@ const trial: Trial = {
   memo: '室温24度・冷蔵庫で一次発酵',
   status: 'IN_PROGRESS',
   completedAt: null,
+  images: [],
   steps: [step],
 }
 

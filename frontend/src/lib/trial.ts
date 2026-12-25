@@ -45,6 +45,15 @@ type ParameterType = Parameter["parameterType"]
 
 type ParameterContent = KeyValueContent | DurationContent | TimeMarkerContent | TextContent
 
+type Image = {
+  id: string
+  url: string
+}
+
+type ImageTarget =
+  | { kind: "trial"; trialId: string }
+  | { kind: "step"; trialId: string; stepId: string }
+
 type Step = {
   id: string
   name: string
@@ -53,6 +62,7 @@ type Step = {
   completedAt: string | null
   isCompleted: boolean
   parameters: Parameter[]
+  images: Image[]
 }
 
 type Trial = {
@@ -63,14 +73,20 @@ type Trial = {
   status: TrialStatus
   completedAt: string | null
   steps: Step[]
+  images: Image[]
 }
 
 const FALLBACK_TRIAL_NAME = "名称未設定の試行"
 
-export { FALLBACK_TRIAL_NAME }
+// backend が 1 つの Trial・Step に受け付ける画像の上限
+const MAX_IMAGES = 10
+
+export { FALLBACK_TRIAL_NAME, MAX_IMAGES }
 export type {
   DurationUnit,
   DurationValue,
+  Image,
+  ImageTarget,
   Parameter,
   ParameterContent,
   ParameterType,

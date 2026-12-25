@@ -16,6 +16,7 @@ const steps = [
     startedAt: '2026-01-01T09:00:00+09:00',
     completedAt: '2026-01-01T09:30:00+09:00',
     isCompleted: true,
+    images: [],
     parameters: [
       {
         id: 'param-1',
@@ -35,6 +36,7 @@ const steps = [
     startedAt: '2026-01-01T09:30:00+09:00',
     completedAt: null,
     isCompleted: false,
+    images: [],
     parameters: [
       {
         id: 'param-2',
@@ -52,6 +54,7 @@ const trial = {
   memo: '室温24度・冷蔵庫で一次発酵',
   status: 'IN_PROGRESS',
   completedAt: null,
+  images: [],
   steps,
 }
 
@@ -92,6 +95,7 @@ export const Completed: Story = {
           ...trial,
           status: 'COMPLETED',
           completedAt: '2026-01-01T12:00:00+09:00',
+          images: [],
           steps: steps.map((step) => ({ ...step, isCompleted: true })),
         },
       },
