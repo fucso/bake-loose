@@ -1,6 +1,6 @@
 # Spec: Trial 詳細（記録ワークベンチ）
 
-> Feature Issue: #83, #84, #85
+> Feature Issue: #83, #84, #85, #173
 
 ## 概要
 
@@ -23,6 +23,8 @@ Trial 自体の編集・完了と、工程の記録（追加・編集・完了�
 - ヘッダ: Trial の `name`・`memo`・`status` バッジ・`completedAt`（完了済みの場合）
   - `name` は任意項目のため、未設定時は「名称未設定の試行」を表示する
 - タイムライン: Step を `position` 昇順に並べたカード列。各カードに配下の Parameter を表示する
+- 画像: Trial の画像（完成形）はヘッダの下、Step の画像（その工程）はカード内の Parameter の下に、追加した順で縮小表示する。
+  工程カードを畳んでいるときは、その工程の画像を表示しない
 
 ### 操作
 
@@ -36,6 +38,9 @@ Trial 自体の編集・完了と、工程の記録（追加・編集・完了�
 | Parameter の追加 | `addParameter(trialId, stepId, content)` |
 | Parameter の編集 | `updateParameter(trialId, stepId, parameterId, content)` |
 | Parameter の削除 | `removeParameter(trialId, stepId, parameterId)` |
+| Trial への画像の追加 | `addTrialImage(trialId, image)` |
+| 工程への画像の追加 | `addStepImage(trialId, stepId, image)` |
+| 画像の削除 | `removeImage(id)` |
 
 Trial を完了にできるのは、工程が 1 件以上あり、すべて完了しているときだけ。
 条件を満たさない記録中の Trial では、「完了にする」を表示しない（無効化ではなく非表示）。「編集」は表示する。
@@ -78,6 +83,25 @@ Step カードの中で、配下の Parameter を追加・編集・削除でき�
 保存中は Esc キー・背景クリックでモーダルを閉じない（工程の入力モーダルと同じ規約）。
 
 各操作の成功後は Trial を再取得し、タイムラインの表示に反映する。
+
+### 画像
+
+画像の追加と削除は、Trial・Step が完了していてもできる（完成形の写真は、完了の操作の後に撮ることがあるため）。
+ほかの記録操作の表示条件は変えない。画像の操作の送信中も、ほかの記録操作は止めない。
+
+- **追加**: 「撮影する」（端末のカメラ）と「写真を選ぶ」（保存済みの写真。複数選択できる）の 2 つの入口を置く。
+  - 長辺 2048px 以下の JPEG に縮小して送る。向きは保ち、小さい画像は拡大しない。描き直すため EXIF（位置情報を含む）は残らない。
+  - 選んだ順に 1 枚ずつ送り、送信中と送信待ちを表示する。
+  - 失敗した画像は理由とともに残し、その画像だけをやり直せる。成功した画像は送り直さない。
+  - ブラウザが読み込めない画像は「使えない形式の画像です」と表示する。やり直しは出さない。
+  - 画像は Trial・Step ごとに 10 枚まで。残りの枚数を超えて選んだときは、追加しなかった枚数を表示する。
+    10 枚に達したら追加の操作を表示しない。
+  - 画像の送信は 120 秒まで待つ（ほかの GraphQL リクエストは 15 秒）。
+- **閲覧**: 縮小表示を選ぶと拡大して表示する。
+- **削除**: 拡大表示の「削除」から、確認のうえで 1 枚ずつ削除する。
+- **URL の期限切れ**: 画像の URL には期限がある。読み込みに失敗したら Trial を一度だけ再取得して URL を取り直す。
+  取り直しても読み込めないときは「画像を読み込めません」と「再読み込み」を表示する。
+- 追加・削除の後は Trial を再取得する。工程カードの開閉状態は変わらない。
 
 ### 状態表示
 
@@ -283,7 +307,7 @@ ISO 8601 文字列に戻す。閲覧端末のタイムゾーンで記録時刻�
 
 ## エンドポイント仕様
 
-本画面は既存の GraphQL API のみを利用し、バックエンドの変更はない。
+画像のアップロードは GraphQL の multipart リクエストで送る。
 
 ```graphql
 query Trial($id: ID!) {
@@ -294,6 +318,7 @@ query Trial($id: ID!) {
     memo
     status        # IN_PROGRESS | COMPLETED
     completedAt
+    images { id url }
     steps {
       id
       name
@@ -306,6 +331,7 @@ query Trial($id: ID!) {
         parameterType   # KEY_VALUE | DURATION | TIME_MARKER | TEXT
         content         # JSON スカラー
       }
+      images { id url }  # url は期限つき
     }
   }
 }
@@ -351,6 +377,18 @@ mutation UpdateParameter($trialId: ID!, $stepId: ID!, $parameterId: ID!, $conten
 
 mutation RemoveParameter($trialId: ID!, $stepId: ID!, $parameterId: ID!) {
   removeParameter(trialId: $trialId, stepId: $stepId, parameterId: $parameterId) { id }
+}
+
+mutation AddTrialImage($trialId: ID!, $image: Upload!) {
+  addTrialImage(trialId: $trialId, image: $image) { id url }
+}
+
+mutation AddStepImage($trialId: ID!, $stepId: ID!, $image: Upload!) {
+  addStepImage(trialId: $trialId, stepId: $stepId, image: $image) { id url }
+}
+
+mutation RemoveImage($id: ID!) {
+  removeImage(id: $id)
 }
 ```
 
@@ -413,3 +451,6 @@ mutation RemoveParameter($trialId: ID!, $stepId: ID!, $parameterId: ID!) {
 | 数値入力の保持 | フォーム状態では string で保持し、送信時にまとめて数値へ変換・検証する | 入力途中の文字列を数値に丸めると、入力しながら値が書き換わって記録を妨げるため | #85 |
 | 記録操作後の反映 | 部分更新ではなく Trial を再取得する | パラメーターの増減は工程カードのサマリー（件数）にも影響し、部分的な差し替えでは画面内の整合が取れないため | #85 |
 | 削除の確認 | 別ダイアログではなく対象の行内で確認する | 取り消せない操作であり、かつ確認のために記録中の工程が隠れることを避けるため | #85 |
+| 画像の縮小 | ブラウザで長辺 2048px 以下の JPEG に描き直して送り、元の画像は残さない | 通信量と保存容量を抑え、位置情報を端末の外に出さないため | #170, #173 |
+| 画像の操作を出す条件 | Trial・Step の完了状態によらず追加・削除できる | 完成形の写真は完了の操作の後に撮ることがあるため | #170, #173 |
+| 画像の URL の期限切れ | 読み込みの失敗を契機に一度だけ再取得し、再び失敗したら手動の再読み込みにする | 開き直さずに回復でき、壊れた画像で再取得を繰り返さないため | #173 |
