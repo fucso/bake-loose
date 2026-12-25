@@ -108,6 +108,7 @@ jobs:
           compose=(docker compose -f integration/compose.yaml -f integration/compose.ci.yaml)
           "${compose[@]}" up -d --build --wait
           "${compose[@]}" exec -T runner scripts/test.sh
+          "${compose[@]}" exec -T backend bash -s < integration/scripts/storage-test.sh
           "${compose[@]}" down -v
           rm -rf "$RUNNER_TEMP/head-shots"
           cp -r integration/screenshots "$RUNNER_TEMP/head-shots"

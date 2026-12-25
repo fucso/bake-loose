@@ -5,7 +5,7 @@ paths: backend/src/presentation/**/*.rs
 # Presentation Layer
 
 - リゾルバーは入力を整えて use_case を呼び、結果を GraphQL 型に包むだけにする。バリデーションやビジネスロジックを書かない。
-- 依存してよいのは use_case、domain（読み取り）、許可リストにある `repository::PgUnitOfWork` と `ports::scope` 配下。`cargo test`（`backend/tests/layer_dependencies.rs`）が検査する。
+- 依存してよいのは use_case、domain（読み取り）、許可リストにある `repository::PgUnitOfWork`・`repository::S3ObjectStorage` と `ports::scope` 配下。`cargo test`（`backend/tests/layer_dependencies.rs`）が検査する。
 - domain のモデルに GraphQL のアノテーションを付けない。`Project(pub DomainProject)` のようなラッパー型を作って公開する。
 - 戻り値の GraphQL の selection set から `TrialScope` を組み立てて、use_case に渡す（read は find の scope、write は `return_scope`）。
 
@@ -24,3 +24,8 @@ paths: backend/src/presentation/**/*.rs
 | `DUPLICATE_ERROR` | 重複 |
 | `CONFLICT` | 並行操作との競合（リトライで解消し得る） |
 | `INTERNAL_ERROR` | 内部エラー（詳細は隠す） |
+| `IMAGE_INVALID_FORMAT` | 画像が JPEG として読めない |
+| `IMAGE_TOO_LARGE` | 画像の容量の超過 |
+| `IMAGE_DIMENSIONS_TOO_LARGE` | 画像の寸法の超過 |
+| `IMAGE_CONTAINS_LOCATION` | 画像が位置情報を含む |
+| `IMAGE_LIMIT_EXCEEDED` | 画像の枚数の超過 |

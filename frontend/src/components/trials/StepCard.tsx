@@ -1,6 +1,7 @@
 import { ChevronDown } from "lucide-react"
 import { useCallback, useState } from "react"
 
+import { ImageGallery } from "@/components/images/ImageGallery"
 import { StepActions } from "@/components/trials/StepActions"
 import { StepParameterList } from "@/components/trials/StepParameterList"
 import { formatDateTime } from "@/lib/datetime"
@@ -102,6 +103,15 @@ const StepCard = ({
           onChanged={onChanged}
           onBusyChange={handleBusyChange}
         />
+
+        <div className="mt-3">
+          <ImageGallery
+            target={{ kind: "step", trialId, stepId: step.id }}
+            images={step.images}
+            onChanged={onChanged}
+            onUrlExpired={onChanged}
+          />
+        </div>
 
         {canRecord && (
           <div className="mt-3">

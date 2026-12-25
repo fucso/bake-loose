@@ -5,6 +5,8 @@ use bake_loose::constant::{env, load_env, EnvLoadError};
 use bake_loose::create_app;
 use bake_loose::infrastructure::database;
 use bake_loose::infrastructure::firebase_auth::TokenVerifier;
+use bake_loose::infrastructure::object_storage;
+use bake_loose::repository::S3ObjectStorage;
 
 fn env_load_error_message(e: &EnvLoadError) -> String {
     match e {
@@ -37,6 +39,14 @@ async fn main() {
         }
     };
 
+    let storage = match object_storage::connect(&env().object_storage) {
+        Ok(clients) => S3ObjectStorage::new(clients),
+        Err(e) => {
+            tracing::error!("Failed to create the object storage client: {}", e);
+            std::process::exit(1);
+        }
+    };
+
     let verifier = Arc::new(TokenVerifier::new(
         env().firebase_project_id.clone(),
         env().firebase_auth_emulator,
@@ -46,7 +56,7 @@ async fn main() {
             "FIREBASE_AUTH_EMULATOR_HOST is set but the project ID does not start with 'demo-'; unsigned tokens are rejected"
         );
     }
-    let app = create_app(pool, verifier);
+    let app = create_app(pool, verifier, storage);
 
     let addr = SocketAddr::from(([0, 0, 0, 0], env().server_port));
     tracing::info!("Starting server on {}", addr);

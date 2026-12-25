@@ -14,6 +14,7 @@ const buildStep = (overrides: Partial<Step> = {}): Step => ({
   startedAt: null,
   completedAt: null,
   isCompleted: false,
+  images: [],
   parameters: [],
   ...overrides,
 })
@@ -28,6 +29,7 @@ const buildTrial = (overrides: Partial<Trial> = {}): Trial => ({
   memo: '室温24度',
   status: 'IN_PROGRESS',
   completedAt: null,
+  images: [],
   steps: [completedStep('step-1')],
   ...overrides,
 })
@@ -121,6 +123,7 @@ describe('TrialHeader', () => {
           id: 'trial-1',
           status: 'COMPLETED',
           completedAt: '2026-01-01T12:00:00+09:00',
+          images: [],
         },
       },
     })

@@ -14,6 +14,7 @@ const buildStep = (overrides: Partial<Step> = {}): Step => ({
   startedAt: '2026-01-01T09:00:00+09:00',
   completedAt: null,
   isCompleted: false,
+  images: [],
   parameters: [
     {
       id: 'param-1',
@@ -48,6 +49,23 @@ const renderCard = (props: Partial<StepCardProps> = {}) => {
 }
 
 describe('StepCard', () => {
+  it('記録操作を出さない完了済みの工程でも、画像の追加ができる', () => {
+    renderCard({
+      step: buildStep({ isCompleted: true, images: [{ id: 'image-1', url: 'https://storage.test/1' }] }),
+      defaultExpanded: true,
+    })
+
+    expect(screen.getByRole('img', { name: '画像 1' })).toBeVisible()
+    expect(screen.getByRole('button', { name: '写真を選ぶ' })).toBeVisible()
+    expect(screen.queryByRole('button', { name: 'パラメーター追加' })).not.toBeInTheDocument()
+  })
+
+  it('畳んでいるときは画像を表示しない', () => {
+    renderCard({ step: buildStep({ images: [{ id: 'image-1', url: 'https://storage.test/1' }] }) })
+
+    expect(screen.getByAltText('画像 1')).not.toBeVisible()
+  })
+
   it('折りたたみ時もヘッダのサマリーは表示し、パラメーターは隠す', () => {
     renderCard()
 

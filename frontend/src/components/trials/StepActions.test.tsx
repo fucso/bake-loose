@@ -17,6 +17,7 @@ const buildStep = (overrides: Partial<Step> = {}): Step => ({
   startedAt: '2026-01-01T09:00:00+09:00',
   completedAt: null,
   isCompleted: false,
+  images: [],
   parameters: [],
   ...overrides,
 })
@@ -178,6 +179,7 @@ describe('StepActions', () => {
         completeStep: {
           id: 'step-1',
           isCompleted: true,
+          images: [],
           completedAt: '2026-01-01T09:30:00+09:00',
         },
       },

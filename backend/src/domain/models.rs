@@ -1,3 +1,4 @@
+pub mod image;
 pub mod parameter;
 pub mod project;
 pub mod step;

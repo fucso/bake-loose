@@ -19,6 +19,7 @@ const step: Step = {
   startedAt: null,
   completedAt: null,
   isCompleted: false,
+  images: [],
   parameters: [
     {
       id: 'param-1',

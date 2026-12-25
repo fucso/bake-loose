@@ -40,6 +40,7 @@ const PRESENTATION_ALLOWED: &[&[&str]] = &[
     &["use_case"],
     &["domain"],
     &["repository", "PgUnitOfWork"],
+    &["repository", "S3ObjectStorage"],
     &["ports", "scope"],
 ];
 
