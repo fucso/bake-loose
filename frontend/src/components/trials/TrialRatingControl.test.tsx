@@ -46,6 +46,15 @@ describe('TrialRatingControl', () => {
     expect(button('決定')).toBeDisabled()
   })
 
+  it('保存がないまま星を選んでもクリアしても、まだ星をつけていないと伝え続ける', () => {
+    setup(createMockClient({}), null)
+
+    fireEvent.click(star(3))
+    expect(screen.getByText('まだ星をつけていません')).toBeInTheDocument()
+    fireEvent.click(button('クリア'))
+    expect(screen.getByText('まだ星をつけていません')).toBeInTheDocument()
+  })
+
   it('星を押しても点灯が変わるだけで、送信しない', () => {
     const { client, operations } = createRecordingClient({ RateTrial: rated(4) })
     setup(client, 1)

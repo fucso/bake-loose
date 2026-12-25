@@ -134,7 +134,7 @@ const TrialRatingControl = ({ trialId, rating, onRated }: TrialRatingControlProp
           決定
         </Button>
       </div>
-      {shown === null && <p className="text-xs text-muted-foreground">まだ星をつけていません</p>}
+      {rating === null && <p className="text-xs text-muted-foreground">まだ星をつけていません</p>}
       {errorMessage && (
         <p role="alert" className="text-sm text-destructive">
           {errorMessage}
