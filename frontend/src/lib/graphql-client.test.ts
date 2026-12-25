@@ -52,6 +52,51 @@ describe('createGraphqlClient', () => {
   })
 })
 
+describe('createGraphqlClient のタイムアウト', () => {
+  beforeEach(() => {
+    vi.useFakeTimers()
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  const upload = gql`
+    mutation Upload($image: Upload!) {
+      upload(image: $image)
+    }
+  `
+
+  const send = (variables: { image?: File }) => {
+    const { fetch: base, signals } = hangingFetch()
+    vi.stubGlobal('fetch', base)
+    const client = createGraphqlClient(async () => null)
+    const onResult = vi.fn()
+    const operation = variables.image ? client.mutation(upload, variables) : client.query(query, {})
+    operation.toPromise().then(onResult)
+    return { signals, onResult }
+  }
+
+  it('通常のリクエストは 15 秒で打ち切る', async () => {
+    const { signals, onResult } = send({})
+
+    await vi.advanceTimersByTimeAsync(15_000)
+
+    expect(signals[0].aborted).toBe(true)
+    expect(onResult.mock.calls[0][0].error.message).toContain('timed out after 15000ms')
+  })
+
+  it('ファイルの送信は 15 秒を超えても待ち、120 秒で打ち切る', async () => {
+    const { signals, onResult } = send({ image: new File(['x'], 'image.jpg', { type: 'image/jpeg' }) })
+
+    await vi.advanceTimersByTimeAsync(119_999)
+    expect(signals[0].aborted).toBe(false)
+
+    await vi.advanceTimersByTimeAsync(1)
+    expect(signals[0].aborted).toBe(true)
+    expect(onResult.mock.calls[0][0].error.message).toContain('timed out after 120000ms')
+  })
+})
+
 const hangingFetch = (): { fetch: typeof fetch; signals: AbortSignal[] } => {
   const signals: AbortSignal[] = []
   const hanging: typeof fetch = (_input, init) =>
