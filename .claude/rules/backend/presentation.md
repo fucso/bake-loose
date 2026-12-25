@@ -23,4 +23,12 @@ paths: backend/src/presentation/**/*.rs
 | `NOT_FOUND` | リソースが無い |
 | `DUPLICATE_ERROR` | 重複 |
 | `CONFLICT` | 並行操作との競合（リトライで解消し得る） |
+| `UNAUTHENTICATED` | 未ログインでログイン必須の操作を呼んだ |
+| `REVIEWED_LOGIN_REQUIRED` | 共有リンクで、同じブラウザからログイン中につけたレビューがあり、未ログインでは変更できない |
 | `INTERNAL_ERROR` | 内部エラー（詳細は隠す） |
+
+## 認証
+
+- トークンのないリクエストは未ログインとして GraphQL に入る。不正なトークンは入る前に 401 で拒否する。
+- 未ログインで呼べる操作は `presentation/graphql/public_operations.rs` の許可リストだけ。ここに無いルートの項目は、実行の前に `UNAUTHENTICATED` で拒否する。検査は `backend/tests/shared_trial.rs`。
+- ログイン必須の操作は `ctx.current_user()?` を使う。共有リンク用の操作は `ctx.reviewer()?` を使い、use_case に `Reviewer` を渡す。

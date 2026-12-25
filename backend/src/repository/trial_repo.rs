@@ -68,6 +68,17 @@ impl TrialRepository for PgTrialRepository {
         Ok(Some(trial_row.into_domain(steps)?))
     }
 
+    async fn find_for_sharing(&self, id: &TrialId) -> Result<Option<Trial>, RepositoryError> {
+        let query = sqlx::query_as::<_, TrialRow>("SELECT * FROM trials WHERE id = $1").bind(id.0);
+
+        self.executor
+            .fetch_optional(query)
+            .await
+            .map_err(|e| map_sqlx_error(e, "trial"))?
+            .map(|row| row.into_domain(Vec::new()))
+            .transpose()
+    }
+
     async fn find_all_by_project(
         &self,
         project_id: &ProjectId,

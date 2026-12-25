@@ -25,6 +25,38 @@ impl Default for TrialReviewId {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct BrowserId(pub Uuid);
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Reviewer {
+    LoggedIn {
+        user_id: UserId,
+        browser_id: BrowserId,
+    },
+    Guest {
+        browser_id: BrowserId,
+    },
+}
+
+impl Reviewer {
+    pub fn user_id(&self) -> Option<&UserId> {
+        match self {
+            Reviewer::LoggedIn { user_id, .. } => Some(user_id),
+            Reviewer::Guest { .. } => None,
+        }
+    }
+
+    pub fn browser_id(&self) -> BrowserId {
+        match self {
+            Reviewer::LoggedIn { browser_id, .. } | Reviewer::Guest { browser_id } => *browser_id,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct ReviewerStanding {
+    pub my_rating: Option<u8>,
+    pub requires_login: bool,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TrialReview {
     id: TrialReviewId,

@@ -2,9 +2,15 @@ use std::collections::HashMap;
 
 use crate::domain::models::trial::review_summary::ReviewTally;
 use crate::domain::models::trial::TrialId;
-use crate::domain::models::trial_review::TrialReview;
+use crate::domain::models::trial_review::{Reviewer, ReviewerStanding, TrialReview};
 use crate::domain::models::user::UserId;
 use crate::ports::error::RepositoryError;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GuestSaveOutcome {
+    Saved,
+    BlockedByLoggedInReview,
+}
 
 #[async_trait::async_trait]
 pub trait TrialReviewRepository: Send + Sync {
@@ -15,4 +21,12 @@ pub trait TrialReviewRepository: Send + Sync {
         trial_ids: &[TrialId],
         owner_id: &UserId,
     ) -> Result<HashMap<TrialId, ReviewTally>, RepositoryError>;
+
+    async fn save_guest(&self, review: &TrialReview) -> Result<GuestSaveOutcome, RepositoryError>;
+
+    async fn standing(
+        &self,
+        trial_id: &TrialId,
+        reviewer: &Reviewer,
+    ) -> Result<ReviewerStanding, RepositoryError>;
 }

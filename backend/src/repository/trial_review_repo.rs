@@ -4,10 +4,10 @@ use async_trait::async_trait;
 
 use crate::domain::models::trial::review_summary::ReviewTally;
 use crate::domain::models::trial::TrialId;
-use crate::domain::models::trial_review::TrialReview;
+use crate::domain::models::trial_review::{Reviewer, ReviewerStanding, TrialReview};
 use crate::domain::models::user::UserId;
 use crate::ports::error::RepositoryError;
-use crate::ports::trial_review_repository::TrialReviewRepository;
+use crate::ports::trial_review_repository::{GuestSaveOutcome, TrialReviewRepository};
 
 use super::error::map_sqlx_error;
 use super::executor::PgExecutor;
@@ -26,17 +26,37 @@ impl PgTrialReviewRepository {
     }
 }
 
+impl PgTrialReviewRepository {
+    /// 同じ Trial・同じブラウザの保存をトランザクションの終わりまで直列化する。
+    /// READ COMMITTED では、文の実行中にコミットされた行は同じ文から見えない。
+    /// ロックを取った後の文は新しいスナップショットで始まるので、先に保存した側の行が見える。
+    async fn lock_trial_browser(
+        &self,
+        trial_id: uuid::Uuid,
+        browser_id: uuid::Uuid,
+    ) -> Result<(), RepositoryError> {
+        let query = sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))")
+            .bind(format!("trial_reviews:{trial_id}:{browser_id}"));
+        self.executor
+            .execute(query)
+            .await
+            .map(|_| ())
+            .map_err(|e| map_sqlx_error(e, ENTITY))
+    }
+}
+
 #[async_trait]
 impl TrialReviewRepository for PgTrialReviewRepository {
     async fn save(&self, review: &TrialReview) -> Result<(), RepositoryError> {
         // 未ログインの行は部分ユニークインデックスの対象外なので、user_id がある行だけが ON CONFLICT に当たる
+        self.lock_trial_browser(review.trial_id().0, review.browser_id().0)
+            .await?;
         let query = sqlx::query(
             r#"
             INSERT INTO trial_reviews (id, trial_id, user_id, browser_id, rating)
             VALUES ($1, $2, $3, $4, $5)
             ON CONFLICT (trial_id, user_id) WHERE user_id IS NOT NULL
             DO UPDATE SET rating = EXCLUDED.rating,
-                          browser_id = EXCLUDED.browser_id,
                           updated_at = NOW()
             "#,
         )
@@ -51,6 +71,89 @@ impl TrialReviewRepository for PgTrialReviewRepository {
             .await
             .map(|_| ())
             .map_err(|e| map_sqlx_error(e, ENTITY))
+    }
+
+    async fn save_guest(&self, review: &TrialReview) -> Result<GuestSaveOutcome, RepositoryError> {
+        self.lock_trial_browser(review.trial_id().0, review.browser_id().0)
+            .await?;
+        let query = sqlx::query(
+            r#"
+            INSERT INTO trial_reviews (id, trial_id, user_id, browser_id, rating)
+            SELECT $1, $2, NULL, $3, $4
+            WHERE NOT EXISTS (
+                SELECT 1 FROM trial_reviews
+                WHERE trial_id = $2 AND browser_id = $3 AND user_id IS NOT NULL
+            )
+            ON CONFLICT (trial_id, browser_id) WHERE user_id IS NULL
+            DO UPDATE SET rating = EXCLUDED.rating, updated_at = NOW()
+            "#,
+        )
+        .bind(review.id().0)
+        .bind(review.trial_id().0)
+        .bind(review.browser_id().0)
+        .bind(i16::from(review.rating()));
+
+        let result = self
+            .executor
+            .execute(query)
+            .await
+            .map_err(|e| map_sqlx_error(e, ENTITY))?;
+
+        Ok(if result.rows_affected() == 0 {
+            GuestSaveOutcome::BlockedByLoggedInReview
+        } else {
+            GuestSaveOutcome::Saved
+        })
+    }
+
+    async fn standing(
+        &self,
+        trial_id: &TrialId,
+        reviewer: &Reviewer,
+    ) -> Result<ReviewerStanding, RepositoryError> {
+        match reviewer {
+            Reviewer::LoggedIn { user_id, .. } => {
+                let query = sqlx::query_as::<_, (i16,)>(
+                    "SELECT rating FROM trial_reviews WHERE trial_id = $1 AND user_id = $2",
+                )
+                .bind(trial_id.0)
+                .bind(user_id.0);
+                let row = self
+                    .executor
+                    .fetch_optional(query)
+                    .await
+                    .map_err(|e| map_sqlx_error(e, ENTITY))?;
+                Ok(ReviewerStanding {
+                    my_rating: row.map(|(rating,)| rating as u8),
+                    requires_login: false,
+                })
+            }
+            Reviewer::Guest { browser_id } => {
+                let query = sqlx::query_as::<_, (bool, Option<i16>)>(
+                    r#"
+                    SELECT COALESCE(BOOL_OR(user_id IS NOT NULL), FALSE),
+                           MAX(rating) FILTER (WHERE user_id IS NULL)
+                    FROM trial_reviews
+                    WHERE trial_id = $1 AND browser_id = $2
+                    "#,
+                )
+                .bind(trial_id.0)
+                .bind(browser_id.0);
+                let (logged_in, guest_rating) = self
+                    .executor
+                    .fetch_one(query)
+                    .await
+                    .map_err(|e| map_sqlx_error(e, ENTITY))?;
+                Ok(ReviewerStanding {
+                    my_rating: if logged_in {
+                        None
+                    } else {
+                        guest_rating.map(|rating| rating as u8)
+                    },
+                    requires_login: logged_in,
+                })
+            }
+        }
     }
 
     async fn tally_by_trials(
@@ -178,6 +281,63 @@ mod tests {
             handle.await.unwrap().unwrap();
         }
 
+        assert_eq!(count(&pool).await, 1);
+    }
+
+    #[sqlx::test(migrations = "./migrations")]
+    async fn test_logged_in_overwrite_keeps_the_first_browser(pool: PgPool) {
+        let owner = test_owner();
+        let trial_id = insert_trial(&pool, &owner).await;
+        let first = BrowserId(Uuid::new_v4());
+        let repo = repo(&pool);
+
+        for browser in [first, BrowserId(Uuid::new_v4())] {
+            let review = TrialReview::new(trial_id.clone(), Some(owner.clone()), browser, 4);
+            repo.save(&review).await.unwrap();
+        }
+
+        let guest = TrialReview::new(trial_id.clone(), None, first, 1);
+        assert_eq!(
+            repo.save_guest(&guest).await.unwrap(),
+            GuestSaveOutcome::BlockedByLoggedInReview
+        );
+    }
+
+    /// ログイン中の保存がコミットされる前に始まった未ログインの保存は、コミットを待って拒否される
+    #[sqlx::test(migrations = "./migrations")]
+    async fn test_guest_save_waits_for_concurrent_logged_in_save(pool: PgPool) {
+        use std::sync::Arc;
+        use tokio::sync::Mutex;
+
+        let owner = test_owner();
+        let trial_id = insert_trial(&pool, &owner).await;
+        let browser = BrowserId(Uuid::new_v4());
+        let logged_in = TrialReview::new(trial_id.clone(), Some(owner.clone()), browser, 4);
+        let guest = TrialReview::new(trial_id.clone(), None, browser, 1);
+
+        let tx = Arc::new(Mutex::new(pool.begin().await.unwrap()));
+        PgTrialReviewRepository::new(PgExecutor::from_transaction(tx.clone()))
+            .save(&logged_in)
+            .await
+            .unwrap();
+
+        let guest_repo = repo(&pool);
+        let guest_save = tokio::spawn(async move { guest_repo.save_guest(&guest).await });
+        tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+        assert!(!guest_save.is_finished(), "ロックを待たずに保存が進んだ");
+
+        Arc::try_unwrap(tx)
+            .ok()
+            .unwrap()
+            .into_inner()
+            .commit()
+            .await
+            .unwrap();
+
+        assert_eq!(
+            guest_save.await.unwrap().unwrap(),
+            GuestSaveOutcome::BlockedByLoggedInReview
+        );
         assert_eq!(count(&pool).await, 1);
     }
 

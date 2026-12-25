@@ -4,7 +4,7 @@ use uuid::Uuid;
 
 use crate::domain::actions::trial_review::rate_trial;
 use crate::domain::models::trial::{Trial, TrialId};
-use crate::domain::models::trial_review::BrowserId;
+use crate::domain::models::trial_review::{BrowserId, Reviewer};
 use crate::domain::models::user::UserId;
 use crate::ports::scope::trial_scope::TrialScope;
 use crate::ports::trial_repository::TrialRepository;
@@ -54,8 +54,10 @@ pub async fn execute<U: UnitOfWork>(
 
     let owner_id = input.owner_id;
     let command = rate_trial::Command {
-        reviewer_id: owner_id.clone(),
-        browser_id: input.browser_id,
+        reviewer: Reviewer::LoggedIn {
+            user_id: owner_id.clone(),
+            browser_id: input.browser_id,
+        },
         rating: input.rating,
     };
     let review = rate_trial::run(&trial, command).map_err(Error::Domain)?;

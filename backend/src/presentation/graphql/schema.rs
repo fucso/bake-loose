@@ -2,15 +2,16 @@ use async_graphql::{EmptySubscription, MergedObject, Schema};
 use sqlx::PgPool;
 
 use crate::presentation::graphql::mutation::project::ProjectMutation;
+use crate::presentation::graphql::mutation::shared_trial::SharedTrialMutation;
 use crate::presentation::graphql::mutation::trial::TrialMutation;
 
-use super::query::{ProjectQuery, TrialQuery};
+use super::query::{ProjectQuery, SharedTrialQuery, TrialQuery};
 
 #[derive(MergedObject, Default)]
-pub struct QueryRoot(ProjectQuery, TrialQuery);
+pub struct QueryRoot(ProjectQuery, TrialQuery, SharedTrialQuery);
 
 #[derive(MergedObject, Default)]
-pub struct MutationRoot(ProjectMutation, TrialMutation);
+pub struct MutationRoot(ProjectMutation, TrialMutation, SharedTrialMutation);
 
 pub type AppSchema = Schema<QueryRoot, MutationRoot, EmptySubscription>;
 

@@ -10,12 +10,12 @@ use crate::domain::models::step::{Step, StepId};
 use crate::domain::models::trial::review_summary::ReviewTally;
 use crate::domain::models::trial::{Trial, TrialId};
 use crate::domain::models::trial_change::TrialChange;
-use crate::domain::models::trial_review::TrialReview;
+use crate::domain::models::trial_review::{Reviewer, ReviewerStanding, TrialReview};
 use crate::domain::models::user::{User, UserId};
 use crate::ports::project_repository::ProjectRepository;
 use crate::ports::scope::trial_scope::TrialScope;
 use crate::ports::trial_repository::TrialRepository;
-use crate::ports::trial_review_repository::TrialReviewRepository;
+use crate::ports::trial_review_repository::{GuestSaveOutcome, TrialReviewRepository};
 use crate::ports::user_repository::UserRepository;
 use crate::ports::{ProjectSort, ProjectSortColumn, RepositoryError, SortDirection, UnitOfWork};
 
@@ -418,6 +418,15 @@ impl TrialRepository for MockTrialRepository {
             .map(|t| truncate_to_scope(t, scope)))
     }
 
+    async fn find_for_sharing(&self, id: &TrialId) -> Result<Option<Trial>, RepositoryError> {
+        let trials = self.trials.lock().await;
+        Ok(trials
+            .iter()
+            .find(|t| t.id() == id)
+            .cloned()
+            .map(|t| truncate_to_scope(t, TrialScope::Trial)))
+    }
+
     async fn find_all_by_project(
         &self,
         project_id: &ProjectId,
@@ -494,6 +503,71 @@ impl TrialReviewRepository for MockTrialReviewRepository {
             None => reviews.push(review.clone()),
         }
         Ok(())
+    }
+
+    async fn save_guest(&self, review: &TrialReview) -> Result<GuestSaveOutcome, RepositoryError> {
+        if let Some(error) = save_failure(&self.save_failure) {
+            return Err(error);
+        }
+        let mut reviews = self.reviews.lock().await;
+        let blocked = reviews.iter().any(|r| {
+            r.trial_id() == review.trial_id()
+                && r.browser_id() == review.browser_id()
+                && r.user_id().is_some()
+        });
+        if blocked {
+            return Ok(GuestSaveOutcome::BlockedByLoggedInReview);
+        }
+        let existing = reviews.iter().position(|r| {
+            r.trial_id() == review.trial_id()
+                && r.browser_id() == review.browser_id()
+                && r.user_id().is_none()
+        });
+        match existing {
+            Some(index) => {
+                let id = reviews[index].id().clone();
+                reviews[index] = TrialReview::from_raw(
+                    id,
+                    review.trial_id().clone(),
+                    None,
+                    *review.browser_id(),
+                    review.rating(),
+                );
+            }
+            None => reviews.push(review.clone()),
+        }
+        Ok(GuestSaveOutcome::Saved)
+    }
+
+    async fn standing(
+        &self,
+        trial_id: &TrialId,
+        reviewer: &Reviewer,
+    ) -> Result<ReviewerStanding, RepositoryError> {
+        let reviews = self.reviews.lock().await;
+        let of_trial = reviews.iter().filter(|r| r.trial_id() == trial_id);
+        Ok(match reviewer {
+            Reviewer::LoggedIn { user_id, .. } => ReviewerStanding {
+                my_rating: of_trial
+                    .filter(|r| r.user_id() == Some(user_id))
+                    .map(|r| r.rating())
+                    .next(),
+                requires_login: false,
+            },
+            Reviewer::Guest { browser_id } => {
+                let same_browser: Vec<_> =
+                    of_trial.filter(|r| r.browser_id() == browser_id).collect();
+                let logged_in = same_browser.iter().any(|r| r.user_id().is_some());
+                ReviewerStanding {
+                    my_rating: if logged_in {
+                        None
+                    } else {
+                        same_browser.iter().map(|r| r.rating()).next()
+                    },
+                    requires_login: logged_in,
+                }
+            }
+        })
     }
 
     async fn tally_by_trials(
