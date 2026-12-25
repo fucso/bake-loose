@@ -125,9 +125,6 @@ type Trial {
 	他の人のレビューの件数。未ログインの人のレビューも含む
 	"""
 	otherReviewCount: Int!
-	"""
-	自分のレビューを他の人の2件分として数えた加重平均。レビューが1件もなければ null
-	"""
 	weightedAverageRating: Float
 }
 

@@ -1,13 +1,14 @@
+use std::slice;
+
 use uuid::Uuid;
 
-use crate::domain::models::trial::TrialId;
+use crate::domain::models::trial::{Trial, TrialId};
 use crate::domain::models::user::User;
+use crate::ports::scope::review_summary_request::ReviewSummaryRequest;
 use crate::ports::scope::trial_scope::TrialScope;
 use crate::ports::trial_repository::TrialRepository;
 use crate::ports::UnitOfWork;
-use crate::use_case::trial_review::attach_summaries::{
-    attach_summary, ReviewSummaryRequest, TrialWithSummary,
-};
+use crate::use_case::trial_review::load_review_summaries;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Error {
@@ -20,20 +21,20 @@ pub async fn execute<U: UnitOfWork>(
     user: &User,
     scope: TrialScope,
     summary: ReviewSummaryRequest,
-) -> Result<Option<TrialWithSummary>, Error> {
+) -> Result<Option<Trial>, Error> {
     let found = uow
         .trial_repository()
         .find_by_id(&TrialId(id), user.id(), scope)
         .await
         .map_err(|e| Error::Infrastructure(format!("{:?}", e)))?;
-    let Some(trial) = found else {
+    let Some(mut trial) = found else {
         return Ok(None);
     };
 
-    attach_summary(uow, user.id(), trial, summary)
+    load_review_summaries(uow, user.id(), slice::from_mut(&mut trial), summary)
         .await
-        .map(Some)
-        .map_err(|e| Error::Infrastructure(format!("{:?}", e)))
+        .map_err(|e| Error::Infrastructure(format!("{:?}", e)))?;
+    Ok(Some(trial))
 }
 
 #[cfg(test)]
@@ -65,8 +66,8 @@ mod tests {
 
         assert!(result.is_ok());
         let found = result.unwrap().unwrap();
-        assert_eq!(found.trial.id(), &target_id);
-        assert_eq!(found.trial.name(), Some("対象"));
+        assert_eq!(found.id(), &target_id);
+        assert_eq!(found.name(), Some("対象"));
     }
 
     #[tokio::test]
