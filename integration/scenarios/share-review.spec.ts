@@ -30,6 +30,8 @@ test("所有者がリンクをコピーし、別のユーザーと未ログイ�
 
   await page.getByText("加水率65%", { exact: true }).click()
   await page.getByRole("radio", { name: `星${OWNER_RATING}` }).click()
+  await page.getByRole("button", { name: "決定" }).click()
+  await expect(page.getByRole("button", { name: "クリア" })).toBeEnabled()
   // テストの接続先は HTTPS でも localhost でもなく、クリップボードの API を読めないため、copy 時の選択範囲を記録する
   await page.evaluate(() => {
     document.addEventListener("copy", () => {
@@ -48,6 +50,8 @@ test("所有者がリンクをコピーし、別のユーザーと未ログイ�
     await other.goto(link)
     await expect(other.getByRole("heading", { name: "加水率65%" })).toBeVisible()
     await other.getByRole("radio", { name: `星${REVIEWER_RATING}` }).click()
+    await other.getByRole("button", { name: "決定" }).click()
+    await expect(other.getByRole("button", { name: "クリア" })).toBeEnabled()
     await expect(other.getByRole("radio", { name: `星${REVIEWER_RATING}` })).toBeChecked()
     await context.close()
   })
@@ -60,14 +64,16 @@ test("所有者がリンクをコピーし、別のユーザーと未ログイ�
     await expect(guest.getByText("ログインしなくても星をつけられます", { exact: false })).toBeVisible()
     await expect(guest.getByText(/平均|他の人/)).toHaveCount(0)
     await guest.getByRole("radio", { name: `星${GUEST_RATING}` }).click()
+    await guest.getByRole("button", { name: "決定" }).click()
+    await expect(guest.getByRole("button", { name: "クリア" })).toBeEnabled()
     await expect(guest.getByRole("radio", { name: `星${GUEST_RATING}` })).toBeChecked()
     await shot(guest, "shared-trial/guest-rated")
     await context.close()
   })
 
-  await test.step("所有者のリストに、加重平均・自分の星・他の人の件数が出る", async () => {
+  await test.step("所有者のリストに、加重平均と件数が出る", async () => {
     await page.goto(`/projects/${projectId}`)
-    await expect(page.getByText("★3.5 ・ 自分 ★5 ・ 他の人 2件")).toBeVisible()
+    await expect(page.getByText("★3.5 (3 件)")).toBeVisible()
   })
 })
 
@@ -78,6 +84,8 @@ test("未ログインでレビューしてからログインすると星が引�
 
   await page.goto(shared)
   await page.getByRole("radio", { name: "星4" }).click()
+  await page.getByRole("button", { name: "決定" }).click()
+  await expect(page.getByRole("button", { name: "クリア" })).toBeEnabled()
   await expect(page.getByRole("radio", { name: "星4" })).toBeChecked()
 
   await test.step("ログインしてもう一度開くと、つけた星が引き継がれている", async () => {

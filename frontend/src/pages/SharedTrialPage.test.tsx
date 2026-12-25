@@ -54,7 +54,7 @@ describe('SharedTrialPage', () => {
 
     expect(await screen.findByRole('heading', { name: '加水率70%' })).toBeInTheDocument()
     expect(screen.getByText(/完了日時: 2026\/01\/01/)).toBeInTheDocument()
-    expect(screen.getAllByRole('radio')).toHaveLength(6)
+    expect(screen.getAllByRole('radio')).toHaveLength(5)
     screen.getAllByRole('radio').forEach((radio) => expect(radio).not.toBeChecked())
     expect(screen.queryByText(/平均|他の人|件/)).not.toBeInTheDocument()
   })
@@ -78,7 +78,7 @@ describe('SharedTrialPage', () => {
 
   it('ログイン中はログインの導線を出さず、アプリへの導線を出す', async () => {
     renderPage(createMockClient(responses(sharedTrial())), auth({ uid: 'u1' }))
-    await screen.findByRole('radio', { name: '星0' })
+    await screen.findByRole('radio', { name: '星1' })
     expect(screen.queryByRole('button', { name: 'Google でログイン' })).not.toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'プロジェクト一覧へ' })).toHaveAttribute('href', '/projects')
   })
@@ -109,7 +109,7 @@ describe('SharedTrialPage', () => {
     expect(screen.getByRole('button', { name: 'Google でログイン' })).toBeInTheDocument()
   })
 
-  it('星を押すと rateSharedTrial を送り、選択状態を更新する', async () => {
+  it('星を選んで決定すると rateSharedTrial を送り、選択状態を更新する', async () => {
     const { client, operations } = createRecordingClient({
       SharedTrial: sharedTrial(),
       RateSharedTrial: { rateSharedTrial: { id: TRIAL_ID, myRating: 5 } },
@@ -117,6 +117,7 @@ describe('SharedTrialPage', () => {
     renderPage(client)
 
     fireEvent.click(await screen.findByRole('radio', { name: '星5' }))
+    fireEvent.click(screen.getByRole('button', { name: '決定' }))
 
     await waitFor(() => expect(screen.getByRole('radio', { name: '星5' })).toBeChecked())
     expect(operations.find((op) => op.name === 'RateSharedTrial')?.variables).toEqual({
@@ -134,6 +135,7 @@ describe('SharedTrialPage', () => {
     )
 
     fireEvent.click(await screen.findByRole('radio', { name: '星5' }))
+    fireEvent.click(screen.getByRole('button', { name: '決定' }))
 
     expect(await screen.findByRole('alert')).toHaveTextContent('レビュー済みです')
     expect(screen.getByRole('radio', { name: '星2' })).toBeChecked()
@@ -148,6 +150,7 @@ describe('SharedTrialPage', () => {
     )
 
     fireEvent.click(await screen.findByRole('radio', { name: '星2' }))
+    fireEvent.click(screen.getByRole('button', { name: '決定' }))
 
     expect(
       await screen.findByText('このブラウザからはレビュー済みです。変更するにはログインしてください'),

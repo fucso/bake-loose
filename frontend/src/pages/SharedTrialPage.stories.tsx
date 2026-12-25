@@ -1,6 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { Provider } from 'urql'
+import { userEvent, within } from 'storybook/test'
 
 import { AuthContext } from '@/auth/auth-context'
 import SharedTrialPage from './SharedTrialPage'
@@ -78,9 +79,8 @@ export const RateFailed: Story = {
     }),
   ],
   play: async ({ canvasElement }) => {
-    const radio = await new Promise<HTMLElement | null>((resolve) =>
-      setTimeout(() => resolve(canvasElement.querySelector<HTMLElement>('[aria-label="星5"]')), 100),
-    )
-    radio?.click()
+    const canvas = within(canvasElement)
+    await userEvent.click(await canvas.findByRole('radio', { name: '星5' }))
+    await userEvent.click(canvas.getByRole('button', { name: '決定' }))
   },
 }
