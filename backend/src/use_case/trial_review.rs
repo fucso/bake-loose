@@ -1,3 +1,4 @@
+pub mod claim_guest_reviews;
 pub mod rate_trial;
 
 use crate::domain::models::trial::review_summary::ReviewSummary;
