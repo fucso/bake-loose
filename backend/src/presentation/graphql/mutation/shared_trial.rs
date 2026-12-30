@@ -11,7 +11,7 @@ pub struct SharedTrialMutation;
 
 #[Object]
 impl SharedTrialMutation {
-    /// 共有リンクの Trial に星をつける。未ログインでも呼べる（`public_operations.rs`）
+    /// 完了した Trial に星をつける。未ログインでも呼べる
     async fn rate_shared_trial(
         &self,
         ctx: &Context<'_>,

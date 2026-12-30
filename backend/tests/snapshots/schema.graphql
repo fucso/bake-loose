@@ -38,7 +38,7 @@ type MutationRoot {
 	updateParameter(trialId: ID!, stepId: ID!, parameterId: ID!, content: JSON!): Parameter!
 	completeStep(trialId: ID!, stepId: ID!, completedAt: DateTime): Step!
 	"""
-	共有リンクの Trial に星をつける。未ログインでも呼べる（`public_operations.rs`）
+	完了した Trial に星をつける。未ログインでも呼べる
 	"""
 	rateSharedTrial(trialId: ID!, rating: Int!): SharedTrial!
 }
@@ -67,7 +67,7 @@ type QueryRoot {
 	trial(id: ID!): Trial
 	trialsByProject(projectId: ID!): [Trial!]!
 	"""
-	共有リンクの Trial。未ログインでも呼べる（`public_operations.rs`）
+	完了した Trial を取得する。未ログインでも呼べる
 	"""
 	sharedTrial(id: ID!): SharedTrial!
 }
@@ -81,11 +81,11 @@ type SharedTrial {
 	completedAt: DateTime
 	"""
 	自分がつけた星（0〜5）。未レビューなら null で、星0とは区別する。
-	未ログインのブラウザには、同じブラウザからログイン中につけた星を返さない
+	未ログインのときは、同じブラウザからログイン中につけた星があっても null になる
 	"""
 	myRating: Int
 	"""
-	false のとき、変更にはログインが必要
+	false のとき、星をつけたり変更したりするにはログインが必要
 	"""
 	canReview: Boolean!
 }

@@ -25,12 +25,12 @@ impl SharedTrial {
     }
 
     /// 自分がつけた星（0〜5）。未レビューなら null で、星0とは区別する。
-    /// 未ログインのブラウザには、同じブラウザからログイン中につけた星を返さない
+    /// 未ログインのときは、同じブラウザからログイン中につけた星があっても null になる
     async fn my_rating(&self) -> Option<i32> {
         self.0.standing.my_rating.map(i32::from)
     }
 
-    /// false のとき、変更にはログインが必要
+    /// false のとき、星をつけたり変更したりするにはログインが必要
     async fn can_review(&self) -> bool {
         !self.0.standing.requires_login
     }

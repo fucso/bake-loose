@@ -11,7 +11,7 @@ pub struct SharedTrialQuery;
 
 #[Object]
 impl SharedTrialQuery {
-    /// 共有リンクの Trial。未ログインでも呼べる（`public_operations.rs`）
+    /// 完了した Trial を取得する。未ログインでも呼べる
     async fn shared_trial(&self, ctx: &Context<'_>, id: ID) -> Result<SharedTrial> {
         let mut uow = ctx.create_unit_of_work()?;
         let trial_id = parse_uuid(&id)?;
