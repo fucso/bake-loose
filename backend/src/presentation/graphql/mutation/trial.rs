@@ -80,9 +80,7 @@ impl TrialMutation {
             memo: input.memo,
         };
 
-        let summary = review_summary_request_from_look_ahead(ctx.look_ahead());
-
-        let trial = create_trial::execute(&mut uow, use_case_input, summary)
+        let trial = create_trial::execute(&mut uow, use_case_input)
             .await
             .map_err(|e| e.to_user_facing().extend())?;
 
@@ -109,9 +107,7 @@ impl TrialMutation {
         // あってもレスポンスが空配列になる
         let return_scope = trial_scope_from_look_ahead(ctx.look_ahead());
 
-        let summary = review_summary_request_from_look_ahead(ctx.look_ahead());
-
-        let trial = update_trial::execute(&mut uow, use_case_input, return_scope, summary)
+        let trial = update_trial::execute(&mut uow, use_case_input, return_scope)
             .await
             .map_err(|e| e.to_user_facing().extend())?;
 
@@ -135,9 +131,7 @@ impl TrialMutation {
 
         let return_scope = trial_scope_from_look_ahead(ctx.look_ahead());
 
-        let summary = review_summary_request_from_look_ahead(ctx.look_ahead());
-
-        let trial = complete_trial::execute(&mut uow, use_case_input, return_scope, summary)
+        let trial = complete_trial::execute(&mut uow, use_case_input, return_scope)
             .await
             .map_err(|e| e.to_user_facing().extend())?;
 
