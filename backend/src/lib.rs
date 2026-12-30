@@ -21,11 +21,9 @@ use tower_http::cors::{Any, CorsLayer};
 
 use crate::domain::models::user::{BrowserId, User};
 use crate::infrastructure::firebase_auth::TokenVerifier;
-use crate::presentation::graphql::public_operations::is_public_document;
-use crate::presentation::graphql::{build_schema, AppSchema, GraphQLError};
+use crate::presentation::graphql::{build_schema, AppSchema};
 use crate::repository::PgUnitOfWork;
 use crate::use_case::user::ensure_user;
-use async_graphql::ErrorExtensions;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct HealthResponse {
@@ -120,23 +118,7 @@ async fn graphql_handler(
     axum::extract::Extension(user): axum::extract::Extension<User>,
     req: GraphQLRequest,
 ) -> GraphQLResponse {
-    let mut request = req.into_inner();
-    if user.id().is_none() && !is_public_request(&mut request) {
-        let error = GraphQLError::new("ログインが必要です", "UNAUTHENTICATED").extend();
-        return async_graphql::Response::from_errors(vec![
-            error.into_server_error(async_graphql::Pos::default())
-        ])
-        .into();
-    }
-    schema.execute(request.data(user)).await.into()
-}
-
-/// 構文エラーの文書は、実行時に同じエラーになるのでここでは通す
-fn is_public_request(request: &mut async_graphql::Request) -> bool {
-    match request.parsed_query() {
-        Ok(document) => is_public_document(document),
-        Err(_) => true,
-    }
+    schema.execute(req.into_inner().data(user)).await.into()
 }
 
 pub const BROWSER_ID_HEADER: &str = "x-browser-id";
