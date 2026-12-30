@@ -3,7 +3,7 @@ use uuid::Uuid;
 use crate::domain::actions::trial_review::rate_trial;
 use crate::domain::errors::trial_review_error;
 use crate::domain::models::trial::TrialId;
-use crate::domain::models::trial_review::{Reviewer, ReviewerStanding, TrialReview};
+use crate::domain::models::trial_review::{Reviewer, ReviewerStanding};
 use crate::ports::trial_review_repository::{GuestSaveOutcome, TrialReviewRepository};
 use crate::ports::UnitOfWork;
 use crate::use_case::trial_review::save_review;
@@ -38,12 +38,21 @@ pub async fn execute<U: UnitOfWork>(uow: &mut U, input: Input) -> Result<SharedT
     match input.reviewer {
         Reviewer::LoggedIn { .. } => save_review(uow, &review).await?,
         Reviewer::Guest { .. } => {
-            let outcome = save_guest_review(uow, &review).await?;
-            if outcome == GuestSaveOutcome::BlockedByLoggedInReview {
-                if let Err(e) = uow.rollback().await {
-                    log::error!("rollback failed: {:?}", e);
+            let result = uow.trial_review_repository().save_guest(&review).await;
+            match result {
+                Ok(GuestSaveOutcome::Saved) => {}
+                Ok(GuestSaveOutcome::BlockedByLoggedInReview) => {
+                    if let Err(e) = uow.rollback().await {
+                        log::error!("rollback failed: {:?}", e);
+                    }
+                    return Err(Error::LoginRequired);
                 }
-                return Err(Error::LoginRequired);
+                Err(error) => {
+                    if let Err(e) = uow.rollback().await {
+                        log::error!("rollback failed: {:?}", e);
+                    }
+                    return Err(error.into());
+                }
             }
         }
     }
@@ -59,25 +68,6 @@ pub async fn execute<U: UnitOfWork>(uow: &mut U, input: Input) -> Result<SharedT
             requires_login: false,
         },
     })
-}
-
-async fn save_guest_review<U: UnitOfWork>(
-    uow: &mut U,
-    review: &TrialReview,
-) -> Result<GuestSaveOutcome, Error> {
-    let result = {
-        let repo = uow.trial_review_repository();
-        repo.save_guest(review).await
-    };
-    match result {
-        Ok(outcome) => Ok(outcome),
-        Err(error) => {
-            if let Err(e) = uow.rollback().await {
-                log::error!("rollback failed: {:?}", e);
-            }
-            Err(error.into())
-        }
-    }
 }
 
 #[cfg(test)]
