@@ -7,7 +7,6 @@ use crate::repository::PgUnitOfWork;
 pub trait ContextExt {
     fn create_unit_of_work(&self) -> Result<PgUnitOfWork>;
 
-    /// 呼び出し元。リクエストには必ず付いている。ログインの検証は use_case が行う
     fn user(&self) -> Result<&User>;
 }
 

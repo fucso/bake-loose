@@ -6,7 +6,6 @@ use crate::domain::validators::trial_review::{rating_validator, trial_status_val
 pub use crate::domain::errors::trial_review_error::Error;
 
 pub struct Command {
-    /// 未ログインのレビューは None
     pub user_id: Option<UserId>,
     pub browser_id: BrowserId,
     pub rating: u8,

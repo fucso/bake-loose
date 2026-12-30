@@ -65,7 +65,6 @@ struct AuthState {
     verifier: Arc<TokenVerifier>,
 }
 
-/// 認証情報を `User` にまとめてリクエストに付ける。操作ごとのログインの要否は use_case が検証する
 async fn authenticate(State(auth): State<AuthState>, mut req: Request, next: Next) -> Response {
     let browser_id = browser_id(req.headers());
     if !req.headers().contains_key(header::AUTHORIZATION) {

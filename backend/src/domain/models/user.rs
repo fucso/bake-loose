@@ -27,7 +27,6 @@ pub enum UserStatus {
     Guest,
 }
 
-/// 操作の呼び出し元。ログインしていてもいなくても、この型で扱う
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct User {
     status: UserStatus,

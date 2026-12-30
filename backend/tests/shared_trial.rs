@@ -19,7 +19,6 @@ use support::{jwks, signed_token, valid_claims, PROJECT_ID};
 const OWNER: &str = "uid-owner";
 const REVIEWER: &str = "uid-reviewer";
 
-/// 未ログインで呼べる操作。ここに無い query・mutation は、未ログインで呼ぶと拒否される
 const PUBLIC_OPERATIONS: &[&str] = &["sharedTrial", "rateSharedTrial"];
 
 fn app(pool: PgPool) -> Router {
@@ -294,8 +293,10 @@ const SCHEMA: &str = r#"
     }
 "#;
 
-/// 省略できない引数だけを、型に合う仮の値で埋める
-fn required_arguments(inputs: &Value, types: &BTreeMap<&str, &Value>) -> Vec<String> {
+fn required_arguments_with_dummy_values(
+    inputs: &Value,
+    types: &BTreeMap<&str, &Value>,
+) -> Vec<String> {
     inputs
         .as_array()
         .unwrap()
@@ -319,7 +320,7 @@ fn dummy_value(ty: &Value, types: &BTreeMap<&str, &Value>) -> String {
             .to_string(),
         "INPUT_OBJECT" => format!(
             "{{ {} }}",
-            required_arguments(&types[name()]["inputFields"], types).join(", ")
+            required_arguments_with_dummy_values(&types[name()]["inputFields"], types).join(", ")
         ),
         _ => match name() {
             "ID" => format!(r#""{}""#, Uuid::new_v4()),
@@ -397,7 +398,7 @@ async fn guest_can_call_only_the_shared_link_operations(pool: PgPool) {
         if PUBLIC_OPERATIONS.contains(&name) {
             continue;
         }
-        let arguments = required_arguments(&field["args"], &types);
+        let arguments = required_arguments_with_dummy_values(&field["args"], &types);
         let arguments = if arguments.is_empty() {
             String::new()
         } else {
