@@ -1,3 +1,4 @@
+use crate::domain::errors::user_error;
 use crate::domain::models::project::Project;
 use crate::domain::models::user::User;
 use crate::ports::project_repository::ProjectRepository;
@@ -5,12 +6,14 @@ use crate::ports::{ProjectSort, UnitOfWork};
 
 #[derive(Debug)]
 pub enum Error {
+    User(user_error::Error),
     Infrastructure(String),
 }
 
 pub async fn execute<U: UnitOfWork>(uow: &mut U, user: &User) -> Result<Vec<Project>, Error> {
+    let user_id = user.require_login().map_err(Error::User)?;
     uow.project_repository()
-        .find_all(user.id(), ProjectSort::default())
+        .find_all(user_id, ProjectSort::default())
         .await
         .map_err(|e| Error::Infrastructure(format!("{:?}", e)))
 }

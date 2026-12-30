@@ -16,7 +16,7 @@ impl SharedTrialQuery {
         let mut uow = ctx.create_unit_of_work()?;
         let trial_id = parse_uuid(&id)?;
 
-        let view = view_shared_trial::execute(&mut uow, trial_id, &ctx.reviewer()?)
+        let view = view_shared_trial::execute(&mut uow, trial_id, ctx.user()?)
             .await
             .map_err(|e| e.to_user_facing().extend())?;
 

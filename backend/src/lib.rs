@@ -19,8 +19,7 @@ use serde::{Deserialize, Serialize};
 use sqlx::PgPool;
 use tower_http::cors::{Any, CorsLayer};
 
-use crate::domain::models::trial_review::BrowserId;
-use crate::domain::models::user::User;
+use crate::domain::models::user::{BrowserId, User};
 use crate::infrastructure::firebase_auth::TokenVerifier;
 use crate::presentation::graphql::public_operations::is_public_document;
 use crate::presentation::graphql::{build_schema, AppSchema, GraphQLError};
@@ -68,9 +67,11 @@ struct AuthState {
     verifier: Arc<TokenVerifier>,
 }
 
+/// 認証情報を `User` にまとめてリクエストに付ける。操作ごとのログインの要否は use_case が検証する
 async fn authenticate(State(auth): State<AuthState>, mut req: Request, next: Next) -> Response {
+    let browser_id = browser_id(req.headers());
     if !req.headers().contains_key(header::AUTHORIZATION) {
-        req.extensions_mut().insert(Caller(None));
+        req.extensions_mut().insert(User::guest(browser_id));
         return next.run(req).await;
     }
     let Some(token) = bearer_token(&req) else {
@@ -86,8 +87,9 @@ async fn authenticate(State(auth): State<AuthState>, mut req: Request, next: Nex
 
     let mut uow = PgUnitOfWork::new(auth.pool.clone());
     match ensure_user::execute(&mut uow, &firebase_uid).await {
-        Ok(user) => {
-            req.extensions_mut().insert(Caller(Some(user)));
+        Ok(user_id) => {
+            req.extensions_mut()
+                .insert(User::logged_in(user_id, browser_id));
             next.run(req).await
         }
         Err(e) => {
@@ -96,9 +98,6 @@ async fn authenticate(State(auth): State<AuthState>, mut req: Request, next: Nex
         }
     }
 }
-
-#[derive(Clone)]
-struct Caller(Option<User>);
 
 fn bearer_token(req: &Request) -> Option<&str> {
     let value = req.headers().get(header::AUTHORIZATION)?.to_str().ok()?;
@@ -118,25 +117,18 @@ fn unauthenticated() -> Response {
 
 async fn graphql_handler(
     schema: axum::extract::Extension<AppSchema>,
-    axum::extract::Extension(Caller(user)): axum::extract::Extension<Caller>,
-    headers: HeaderMap,
+    axum::extract::Extension(user): axum::extract::Extension<User>,
     req: GraphQLRequest,
 ) -> GraphQLResponse {
     let mut request = req.into_inner();
-    if user.is_none() && !is_public_request(&mut request) {
+    if user.id().is_none() && !is_public_request(&mut request) {
         let error = GraphQLError::new("ログインが必要です", "UNAUTHENTICATED").extend();
         return async_graphql::Response::from_errors(vec![
             error.into_server_error(async_graphql::Pos::default())
         ])
         .into();
     }
-    if let Some(user) = user {
-        request = request.data(user);
-    }
-    if let Some(browser_id) = browser_id(&headers) {
-        request = request.data(browser_id);
-    }
-    schema.execute(request).await.into()
+    schema.execute(request.data(user)).await.into()
 }
 
 /// 構文エラーの文書は、実行時に同じエラーになるのでここでは通す

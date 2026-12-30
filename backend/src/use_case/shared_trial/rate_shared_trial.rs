@@ -3,7 +3,8 @@ use uuid::Uuid;
 use crate::domain::actions::trial_review::rate_trial;
 use crate::domain::errors::trial_review_error;
 use crate::domain::models::trial::TrialId;
-use crate::domain::models::trial_review::{Reviewer, ReviewerStanding};
+use crate::domain::models::trial_review::ReviewerStanding;
+use crate::domain::models::user::User;
 use crate::ports::trial_review_repository::{GuestSaveOutcome, TrialReviewRepository};
 use crate::ports::UnitOfWork;
 use crate::use_case::trial_review::save_review;
@@ -13,11 +14,12 @@ use super::{find_completed, Error, SharedTrialView};
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Input {
     pub trial_id: Uuid,
-    pub reviewer: Reviewer,
+    pub user: User,
     pub rating: i32,
 }
 
 pub async fn execute<U: UnitOfWork>(uow: &mut U, input: Input) -> Result<SharedTrialView, Error> {
+    let browser_id = input.user.require_browser_id().map_err(Error::User)?;
     let trial = find_completed(uow, &TrialId(input.trial_id)).await?;
     let rating = u8::try_from(input.rating)
         .map_err(|_| Error::Domain(trial_review_error::Error::RatingOutOfRange))?;
@@ -25,7 +27,8 @@ pub async fn execute<U: UnitOfWork>(uow: &mut U, input: Input) -> Result<SharedT
     let review = rate_trial::run(
         &trial,
         rate_trial::Command {
-            reviewer: input.reviewer.clone(),
+            user_id: input.user.id().cloned(),
+            browser_id,
             rating,
         },
     )
@@ -35,9 +38,9 @@ pub async fn execute<U: UnitOfWork>(uow: &mut U, input: Input) -> Result<SharedT
         .await
         .map_err(|e| Error::Infrastructure(format!("{:?}", e)))?;
 
-    match input.reviewer {
-        Reviewer::LoggedIn { .. } => save_review(uow, &review).await?,
-        Reviewer::Guest { .. } => {
+    match input.user.id() {
+        Some(_) => save_review(uow, &review).await?,
+        None => {
             let result = uow.trial_review_repository().save_guest(&review).await;
             match result {
                 Ok(GuestSaveOutcome::Saved) => {}
@@ -74,8 +77,7 @@ pub async fn execute<U: UnitOfWork>(uow: &mut U, input: Input) -> Result<SharedT
 mod tests {
     use super::*;
     use crate::domain::models::trial::Trial;
-    use crate::domain::models::trial_review::BrowserId;
-    use crate::domain::models::user::UserId;
+    use crate::domain::models::user::{BrowserId, UserId};
     use crate::ports::TrialRepository;
     use crate::use_case::test::{test_owner, MockUnitOfWork};
 
@@ -90,37 +92,30 @@ mod tests {
         id
     }
 
-    fn input(trial_id: Uuid, reviewer: &Reviewer, rating: i32) -> Input {
+    fn input(trial_id: Uuid, user: &User, rating: i32) -> Input {
         Input {
             trial_id,
-            reviewer: reviewer.clone(),
+            user: user.clone(),
             rating,
         }
     }
 
-    fn guest(browser_id: BrowserId) -> Reviewer {
-        Reviewer::Guest { browser_id }
+    fn guest(browser_id: BrowserId) -> User {
+        User::guest(Some(browser_id))
     }
 
-    fn logged_in(browser_id: BrowserId) -> Reviewer {
-        Reviewer::LoggedIn {
-            user_id: UserId::new(),
-            browser_id,
-        }
+    fn logged_in(browser_id: BrowserId) -> User {
+        User::logged_in(UserId::new(), Some(browser_id))
     }
 
     #[tokio::test]
     async fn test_guest_rates_and_overwrites() {
         let mut uow = MockUnitOfWork::default();
         let trial_id = seed_trial(&mut uow, true).await;
-        let reviewer = guest(BrowserId(Uuid::new_v4()));
+        let user = guest(BrowserId(Uuid::new_v4()));
 
-        execute(&mut uow, input(trial_id, &reviewer, 2))
-            .await
-            .unwrap();
-        let view = execute(&mut uow, input(trial_id, &reviewer, 5))
-            .await
-            .unwrap();
+        execute(&mut uow, input(trial_id, &user, 2)).await.unwrap();
+        let view = execute(&mut uow, input(trial_id, &user, 5)).await.unwrap();
 
         assert_eq!(view.standing.my_rating, Some(5));
         let tally = uow
@@ -179,22 +174,22 @@ mod tests {
         let mut uow = MockUnitOfWork::default();
         let in_progress = seed_trial(&mut uow, false).await;
         let completed = seed_trial(&mut uow, true).await;
-        let reviewer = guest(BrowserId(Uuid::new_v4()));
+        let user = guest(BrowserId(Uuid::new_v4()));
 
         assert_eq!(
-            execute(&mut uow, input(in_progress, &reviewer, -1))
+            execute(&mut uow, input(in_progress, &user, -1))
                 .await
                 .unwrap_err(),
             Error::NotFound
         );
         assert_eq!(
-            execute(&mut uow, input(Uuid::new_v4(), &reviewer, 3))
+            execute(&mut uow, input(Uuid::new_v4(), &user, 3))
                 .await
                 .unwrap_err(),
             Error::NotFound
         );
         assert_eq!(
-            execute(&mut uow, input(completed, &reviewer, 6))
+            execute(&mut uow, input(completed, &user, 6))
                 .await
                 .unwrap_err(),
             Error::Domain(trial_review_error::Error::RatingOutOfRange)
@@ -203,7 +198,7 @@ mod tests {
 
     #[tokio::test]
     async fn test_rolls_back_when_save_fails() {
-        for reviewer in [
+        for user in [
             guest(BrowserId(Uuid::new_v4())),
             logged_in(BrowserId(Uuid::new_v4())),
         ] {
@@ -211,7 +206,7 @@ mod tests {
             let trial_id = seed_trial(&mut uow, true).await;
             uow.fail_save();
 
-            let result = execute(&mut uow, input(trial_id, &reviewer, 3)).await;
+            let result = execute(&mut uow, input(trial_id, &user, 3)).await;
 
             assert!(matches!(result, Err(Error::Infrastructure(_))));
             assert_eq!(

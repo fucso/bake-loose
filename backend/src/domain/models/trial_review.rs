@@ -2,7 +2,7 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::domain::models::trial::TrialId;
-use crate::domain::models::user::UserId;
+use crate::domain::models::user::{BrowserId, UserId};
 
 pub const MIN_RATING: u8 = 0;
 pub const MAX_RATING: u8 = 5;
@@ -19,35 +19,6 @@ impl TrialReviewId {
 impl Default for TrialReviewId {
     fn default() -> Self {
         Self::new()
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
-pub struct BrowserId(pub Uuid);
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Reviewer {
-    LoggedIn {
-        user_id: UserId,
-        browser_id: BrowserId,
-    },
-    Guest {
-        browser_id: BrowserId,
-    },
-}
-
-impl Reviewer {
-    pub fn user_id(&self) -> Option<&UserId> {
-        match self {
-            Reviewer::LoggedIn { user_id, .. } => Some(user_id),
-            Reviewer::Guest { .. } => None,
-        }
-    }
-
-    pub fn browser_id(&self) -> BrowserId {
-        match self {
-            Reviewer::LoggedIn { browser_id, .. } | Reviewer::Guest { browser_id } => *browser_id,
-        }
     }
 }
 

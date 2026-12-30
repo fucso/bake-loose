@@ -1,11 +1,12 @@
+use crate::domain::errors::user_error;
 use std::slice;
 
 use uuid::Uuid;
 
 use crate::domain::actions::trial_review::rate_trial;
+use crate::domain::errors::trial_review_error;
 use crate::domain::models::trial::{Trial, TrialId};
-use crate::domain::models::trial_review::{BrowserId, Reviewer};
-use crate::domain::models::user::UserId;
+use crate::domain::models::user::User;
 use crate::ports::scope::trial_scope::TrialScope;
 use crate::ports::trial_repository::TrialRepository;
 use crate::ports::{RepositoryError, UnitOfWork};
@@ -15,14 +16,14 @@ use crate::ports::scope::review_summary_request::ReviewSummaryRequest;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Input {
-    pub owner_id: UserId,
+    pub user: User,
     pub trial_id: Uuid,
-    pub browser_id: BrowserId,
-    pub rating: u8,
+    pub rating: i32,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Error {
+    User(user_error::Error),
     NotFound,
     Domain(rate_trial::Error),
     Conflict { entity: String, field: String },
@@ -45,20 +46,21 @@ pub async fn execute<U: UnitOfWork>(
     return_scope: TrialScope,
     summary: ReviewSummaryRequest,
 ) -> Result<Trial, Error> {
+    let owner_id = input.user.require_login().map_err(Error::User)?;
+    let rating = u8::try_from(input.rating)
+        .map_err(|_| Error::Domain(trial_review_error::Error::RatingOutOfRange))?;
+    let browser_id = input.user.require_browser_id().map_err(Error::User)?;
     let mut trial = uow
         .trial_repository()
-        .find_by_id(&TrialId(input.trial_id), &input.owner_id, return_scope)
+        .find_by_id(&TrialId(input.trial_id), owner_id, return_scope)
         .await
         .map_err(|e| Error::Infrastructure(format!("{:?}", e)))?
         .ok_or(Error::NotFound)?;
 
-    let owner_id = input.owner_id;
     let command = rate_trial::Command {
-        reviewer: Reviewer::LoggedIn {
-            user_id: owner_id.clone(),
-            browser_id: input.browser_id,
-        },
-        rating: input.rating,
+        user_id: Some(owner_id.clone()),
+        browser_id,
+        rating,
     };
     let review = rate_trial::run(&trial, command).map_err(Error::Domain)?;
 
@@ -72,7 +74,7 @@ pub async fn execute<U: UnitOfWork>(
         .await
         .map_err(|e| Error::Infrastructure(format!("{:?}", e)))?;
 
-    load_review_summaries(uow, &owner_id, slice::from_mut(&mut trial), summary)
+    load_review_summaries(uow, owner_id, slice::from_mut(&mut trial), summary)
         .await
         .map_err(|e| Error::Infrastructure(format!("{:?}", e)))?;
     Ok(trial)
@@ -83,6 +85,7 @@ mod tests {
     use super::*;
     use crate::domain::models::trial::Trial;
     use crate::domain::models::trial::TrialStatus;
+    use crate::domain::models::user::{BrowserId, UserId};
     use crate::ports::TrialReviewRepository;
     use crate::use_case::test::{test_owner, MockUnitOfWork};
 
@@ -97,11 +100,10 @@ mod tests {
         id
     }
 
-    fn input(trial_id: Uuid, rating: u8) -> Input {
+    fn input(trial_id: Uuid, rating: i32) -> Input {
         Input {
-            owner_id: test_owner(),
+            user: User::logged_in(test_owner(), Some(BrowserId(Uuid::new_v4()))),
             trial_id,
-            browser_id: BrowserId(Uuid::new_v4()),
             rating,
         }
     }
@@ -174,6 +176,37 @@ mod tests {
             result.unwrap_err(),
             Error::Domain(rate_trial::Error::RatingOutOfRange)
         );
+    }
+
+    #[tokio::test]
+    async fn test_rejects_guest_and_missing_browser_id_before_finding_the_trial() {
+        for (user, expected) in [
+            (
+                User::guest(Some(BrowserId(Uuid::new_v4()))),
+                user_error::Error::NotLoggedIn,
+            ),
+            (
+                User::logged_in(test_owner(), None),
+                user_error::Error::MissingBrowserId,
+            ),
+        ] {
+            let mut uow = MockUnitOfWork::default();
+            let input = Input {
+                user,
+                trial_id: Uuid::new_v4(),
+                rating: 3,
+            };
+
+            let result = execute(
+                &mut uow,
+                input,
+                TrialScope::Trial,
+                ReviewSummaryRequest::Skip,
+            )
+            .await;
+
+            assert_eq!(result.unwrap_err(), Error::User(expected));
+        }
     }
 
     #[tokio::test]

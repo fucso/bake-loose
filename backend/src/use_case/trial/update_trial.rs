@@ -1,3 +1,4 @@
+use crate::domain::errors::user_error;
 use uuid::Uuid;
 
 use crate::domain::actions::trial::update_trial;
@@ -19,6 +20,7 @@ pub struct Input {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Error {
+    User(user_error::Error),
     NotFound,
     Domain(update_trial::Error),
     ReferenceNotFound { entity: String },
@@ -42,12 +44,13 @@ pub async fn execute<U: UnitOfWork>(
     input: Input,
     return_scope: TrialScope,
 ) -> Result<Trial, Error> {
+    let user_id = input.user.require_login().map_err(Error::User)?;
     let trial_id = TrialId(input.trial_id);
     let trial = match uow
         .trial_repository()
         .find_by_id(
             &trial_id,
-            input.user.id(),
+            user_id,
             read_scope_for_write(TrialScope::Trial, return_scope),
         )
         .await

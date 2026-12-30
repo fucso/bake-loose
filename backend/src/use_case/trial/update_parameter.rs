@@ -1,3 +1,4 @@
+use crate::domain::errors::user_error;
 use uuid::Uuid;
 
 use crate::domain::actions::trial::update_parameter;
@@ -21,6 +22,7 @@ pub struct Input {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Error {
+    User(user_error::Error),
     NotFound,
     Domain(update_parameter::Error),
     ReferenceNotFound { entity: String },
@@ -40,11 +42,12 @@ impl From<RepositoryError> for Error {
 }
 
 pub async fn execute<U: UnitOfWork>(uow: &mut U, input: Input) -> Result<Trial, Error> {
+    let user_id = input.user.require_login().map_err(Error::User)?;
     // 他 Step の Parameter が未取得だと save の差分削除で消えるため Parameter まで取得する
     let trial_id = TrialId(input.trial_id);
     let trial = match uow
         .trial_repository()
-        .find_by_id(&trial_id, input.user.id(), TrialScope::Parameter)
+        .find_by_id(&trial_id, user_id, TrialScope::Parameter)
         .await
     {
         Ok(Some(trial)) => trial,

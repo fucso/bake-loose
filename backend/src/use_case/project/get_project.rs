@@ -1,3 +1,4 @@
+use crate::domain::errors::user_error;
 use crate::domain::models::project::{Project, ProjectId};
 use crate::domain::models::user::User;
 use crate::ports::project_repository::ProjectRepository;
@@ -5,6 +6,7 @@ use crate::ports::UnitOfWork;
 
 #[derive(Debug)]
 pub enum Error {
+    User(user_error::Error),
     Infrastructure(String),
 }
 
@@ -13,8 +15,9 @@ pub async fn execute<U: UnitOfWork>(
     id: &ProjectId,
     user: &User,
 ) -> Result<Option<Project>, Error> {
+    let user_id = user.require_login().map_err(Error::User)?;
     uow.project_repository()
-        .find_by_id(id, user.id())
+        .find_by_id(id, user_id)
         .await
         .map_err(|e| Error::Infrastructure(format!("{:?}", e)))
 }
