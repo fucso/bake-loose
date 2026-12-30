@@ -1,5 +1,5 @@
-pub mod constant;
 pub mod domain;
+pub mod global;
 pub mod infrastructure;
 pub mod ports;
 pub mod presentation;

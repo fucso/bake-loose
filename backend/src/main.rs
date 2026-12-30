@@ -1,8 +1,8 @@
 use std::net::SocketAddr;
 use std::sync::Arc;
 
-use bake_loose::constant::{env, load_env, EnvLoadError};
 use bake_loose::create_app;
+use bake_loose::global::{env, load_env, EnvLoadError};
 use bake_loose::infrastructure::database;
 use bake_loose::infrastructure::firebase_auth::TokenVerifier;
 

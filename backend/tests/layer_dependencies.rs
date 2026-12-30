@@ -838,8 +838,8 @@ mod checker {
                     error: None,
                 },
                 Case {
-                    name: "constant は対象外",
-                    file: "constant/env.rs",
+                    name: "global は対象外",
+                    file: "global/env.rs",
                     srcs: &["use crate::repository::x;"],
                     error: None,
                 },
