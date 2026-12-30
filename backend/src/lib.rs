@@ -27,7 +27,7 @@ use crate::domain::models::user::User;
 use crate::infrastructure::firebase_auth::TokenVerifier;
 use crate::presentation::graphql::error::UserFacingError;
 use crate::presentation::graphql::{build_schema, AppSchema};
-use crate::repository::{PgUnitOfWork, S3ObjectStorage};
+use crate::repository::{PgUnitOfWork, S3ImageStorage};
 use crate::use_case::user::ensure_user;
 
 /// async-graphql-axum は body を直接読むので、axum の `DefaultBodyLimit` は効かない
@@ -39,7 +39,7 @@ pub struct HealthResponse {
     pub message: String,
 }
 
-pub fn create_app(pool: PgPool, verifier: Arc<TokenVerifier>, storage: S3ObjectStorage) -> Router {
+pub fn create_app(pool: PgPool, verifier: Arc<TokenVerifier>, storage: S3ImageStorage) -> Router {
     let schema = build_schema(pool.clone(), storage);
     let auth = AuthState { pool, verifier };
 

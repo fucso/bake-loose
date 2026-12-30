@@ -6,12 +6,10 @@ use crate::domain::models::step::StepId;
 use crate::domain::models::trial::TrialId;
 use crate::domain::models::user::User;
 use crate::ports::image_repository::ImageRepository;
-use crate::ports::{ObjectStorage, RepositoryError, UnitOfWork};
+use crate::ports::{ImageStorage, RepositoryError, UnitOfWork};
 use crate::use_case::rollback_on_error;
 
-use super::{object_key, with_url, ImageWithUrl};
-
-const CONTENT_TYPE: &str = "image/jpeg";
+use super::{with_url, ImageWithUrl};
 
 pub struct Input {
     pub user: User,
@@ -34,7 +32,7 @@ impl From<RepositoryError> for Error {
     }
 }
 
-pub async fn execute<U: UnitOfWork, S: ObjectStorage>(
+pub async fn execute<U: UnitOfWork, S: ImageStorage>(
     uow: &mut U,
     storage: &S,
     input: Input,
@@ -58,7 +56,7 @@ pub async fn execute<U: UnitOfWork, S: ObjectStorage>(
 
 /// 対象のロックを持ったまま実体を保存するので、同時の追加は直列になり、上限を超えない。
 /// 実体を保存してから行を作るので、取得できる画像には必ず実体がある（失敗すると実体だけが残り得る）
-async fn add_to_locked_target<U: UnitOfWork, S: ObjectStorage>(
+async fn add_to_locked_target<U: UnitOfWork, S: ImageStorage>(
     uow: &mut U,
     storage: &S,
     target: ImageTarget,
@@ -79,9 +77,7 @@ async fn add_to_locked_target<U: UnitOfWork, S: ObjectStorage>(
     };
     let image = add_image::run(target, command).map_err(Error::Domain)?;
 
-    storage
-        .put(&object_key(image.id()), bytes, CONTENT_TYPE)
-        .await?;
+    storage.put(image.id(), bytes).await?;
     let added = with_url(storage, image).await?;
     repo.insert(&added.image).await?;
 
@@ -94,7 +90,7 @@ mod tests {
     use crate::domain::models::user::UserId;
     use crate::domain::validators::image::test_jpeg::jpeg;
     use crate::use_case::image::test_support::seed_completed_trial;
-    use crate::use_case::test::{test_owner, test_user, FakeObjectStorage, MockUnitOfWork};
+    use crate::use_case::test::{test_owner, test_user, FakeImageStorage, MockUnitOfWork};
 
     fn input(trial_id: &TrialId, step_id: Option<&StepId>) -> Input {
         Input {
@@ -116,7 +112,7 @@ mod tests {
     #[tokio::test]
     async fn test_execute_adds_to_completed_trial_and_step() {
         let mut uow = MockUnitOfWork::default();
-        let storage = FakeObjectStorage::default();
+        let storage = FakeImageStorage::default();
         let (trial_id, step_id) = seed_completed_trial(&mut uow).await;
 
         let on_trial = execute(&mut uow, &storage, input(&trial_id, None))
@@ -135,9 +131,8 @@ mod tests {
             &ImageTarget::Step(trial_id, step_id)
         );
         for added in [&on_trial, &on_step] {
-            let key = format!("images/{}.jpg", added.image.id().0);
-            assert!(storage.keys().contains(&key));
-            assert_eq!(added.url, format!("fake://{key}?expires=3600"));
+            assert!(storage.stored().contains(added.image.id()));
+            assert_eq!(added.url, FakeImageStorage::url_of(added.image.id()));
         }
         assert_eq!(uow.commit_count(), 2);
     }
@@ -145,7 +140,7 @@ mod tests {
     #[tokio::test]
     async fn test_execute_rejects_invalid_content_without_looking_up_the_target() {
         let mut uow = MockUnitOfWork::default();
-        let storage = FakeObjectStorage::default();
+        let storage = FakeImageStorage::default();
         let mut invalid = input(&TrialId::new(), None);
         invalid.bytes = b"text".to_vec();
 
@@ -156,13 +151,13 @@ mod tests {
             Error::Domain(add_image::Error::InvalidFormat)
         );
         assert_eq!(uow.rollback_count(), 0, "begin していない");
-        assert!(storage.keys().is_empty());
+        assert!(storage.stored().is_empty());
     }
 
     #[tokio::test]
     async fn test_execute_returns_not_found_for_missing_or_other_users_target() {
         let mut uow = MockUnitOfWork::default();
-        let storage = FakeObjectStorage::default();
+        let storage = FakeImageStorage::default();
         let (trial_id, step_id) = seed_completed_trial(&mut uow).await;
         let other = User::from_raw(UserId::new());
 
@@ -181,13 +176,13 @@ mod tests {
             assert_eq!(result.unwrap_err(), expected);
         }
         assert_eq!(uow.rollback_success_count(), 4);
-        assert!(storage.keys().is_empty());
+        assert!(storage.stored().is_empty());
     }
 
     #[tokio::test]
     async fn test_execute_rejects_the_eleventh_image() {
         let mut uow = MockUnitOfWork::default();
-        let storage = FakeObjectStorage::default();
+        let storage = FakeImageStorage::default();
         let (trial_id, _) = seed_completed_trial(&mut uow).await;
         for _ in 0..10 {
             execute(&mut uow, &storage, input(&trial_id, None))
@@ -202,13 +197,13 @@ mod tests {
             Error::Domain(add_image::Error::LimitExceeded)
         );
         assert_eq!(uow.rollback_success_count(), 1);
-        assert_eq!(storage.keys().len(), 10);
+        assert_eq!(storage.stored().len(), 10);
     }
 
     #[tokio::test]
     async fn test_execute_saves_no_image_when_storing_the_object_fails() {
         let mut uow = MockUnitOfWork::default();
-        let storage = FakeObjectStorage::failing_put();
+        let storage = FakeImageStorage::failing_put();
         let (trial_id, _) = seed_completed_trial(&mut uow).await;
 
         let result = execute(&mut uow, &storage, input(&trial_id, None)).await;
@@ -226,7 +221,7 @@ mod tests {
     #[tokio::test]
     async fn test_execute_rolls_back_when_insert_fails() {
         let mut uow = MockUnitOfWork::default();
-        let storage = FakeObjectStorage::default();
+        let storage = FakeImageStorage::default();
         let (trial_id, _) = seed_completed_trial(&mut uow).await;
         uow.fail_save();
 

@@ -32,7 +32,7 @@ async fn add(
         bytes: read_upload(ctx, upload)?,
     };
 
-    let image = add_image::execute(&mut uow, ctx.object_storage()?, input)
+    let image = add_image::execute(&mut uow, ctx.image_storage()?, input)
         .await
         .map_err(|e| e.to_user_facing().extend())?;
 
@@ -71,7 +71,7 @@ impl ImageMutation {
             image_id: parse_uuid(&id)?,
         };
 
-        let removed = remove_image::execute(&mut uow, ctx.object_storage()?, input)
+        let removed = remove_image::execute(&mut uow, ctx.image_storage()?, input)
             .await
             .map_err(|e| e.to_user_facing().extend())?;
 
