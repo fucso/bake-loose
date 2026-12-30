@@ -4,9 +4,8 @@ pub mod view_shared_trial;
 
 use crate::domain::errors::trial_review_error;
 use crate::domain::models::trial::{Trial, TrialId, TrialStatus};
-use crate::domain::models::trial_review::ReviewerStanding;
 use crate::ports::trial_repository::TrialRepository;
-use crate::ports::{RepositoryError, UnitOfWork};
+use crate::ports::{RepositoryError, ReviewerStanding, UnitOfWork};
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct SharedTrialView {

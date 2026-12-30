@@ -5,10 +5,12 @@ use async_trait::async_trait;
 use crate::domain::models::accessor::Accessor;
 use crate::domain::models::trial::review_summary::ReviewTally;
 use crate::domain::models::trial::TrialId;
-use crate::domain::models::trial_review::{ReviewerStanding, TrialReview};
+use crate::domain::models::trial_review::TrialReview;
 use crate::domain::models::user::UserId;
 use crate::ports::error::RepositoryError;
-use crate::ports::trial_review_repository::{GuestSaveOutcome, TrialReviewRepository};
+use crate::ports::trial_review_repository::{
+    GuestSaveOutcome, ReviewerStanding, TrialReviewRepository,
+};
 
 use super::error::map_sqlx_error;
 use super::executor::PgExecutor;

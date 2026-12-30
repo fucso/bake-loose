@@ -27,8 +27,8 @@ mod tests {
     use super::*;
     use crate::domain::models::accessor::BrowserId;
     use crate::domain::models::trial::Trial;
-    use crate::domain::models::trial_review::ReviewerStanding;
     use crate::domain::models::user::User;
+    use crate::ports::ReviewerStanding;
     use crate::ports::TrialRepository;
     use crate::use_case::shared_trial::rate_shared_trial;
     use crate::use_case::test::{test_owner, MockUnitOfWork};

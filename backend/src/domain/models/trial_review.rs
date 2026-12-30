@@ -23,12 +23,6 @@ impl Default for TrialReviewId {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub struct ReviewerStanding {
-    pub my_rating: Option<u8>,
-    pub requires_login: bool,
-}
-
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TrialReview {
     id: TrialReviewId,

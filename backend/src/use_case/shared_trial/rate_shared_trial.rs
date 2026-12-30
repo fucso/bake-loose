@@ -4,9 +4,10 @@ use crate::domain::actions::trial_review::rate_trial;
 use crate::domain::errors::trial_review_error;
 use crate::domain::models::accessor::Accessor;
 use crate::domain::models::trial::TrialId;
-use crate::domain::models::trial_review::ReviewerStanding;
 use crate::domain::validators::accessor::accessor_validator;
-use crate::ports::trial_review_repository::{GuestSaveOutcome, TrialReviewRepository};
+use crate::ports::trial_review_repository::{
+    GuestSaveOutcome, ReviewerStanding, TrialReviewRepository,
+};
 use crate::ports::UnitOfWork;
 use crate::use_case::trial_review::save_review;
 
