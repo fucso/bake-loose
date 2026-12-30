@@ -2,7 +2,6 @@ pub mod common;
 pub mod context;
 pub mod error;
 pub mod mutation;
-pub mod public_operations;
 pub mod query;
 pub mod schema;
 pub mod scope;

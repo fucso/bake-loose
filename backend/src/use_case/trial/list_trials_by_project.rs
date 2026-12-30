@@ -1,3 +1,4 @@
+use crate::domain::errors::user_error;
 use uuid::Uuid;
 
 use crate::domain::models::project::ProjectId;
@@ -11,6 +12,7 @@ use crate::use_case::trial_review::load_review_summaries;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Error {
+    User(user_error::Error),
     Infrastructure(String),
 }
 
@@ -21,13 +23,14 @@ pub async fn execute<U: UnitOfWork>(
     scope: TrialScope,
     summary: ReviewSummaryRequest,
 ) -> Result<Vec<Trial>, Error> {
+    let user_id = user.require_login().map_err(Error::User)?;
     let mut trials = uow
         .trial_repository()
-        .find_all_by_project(&ProjectId(project_id), user.id(), scope)
+        .find_all_by_project(&ProjectId(project_id), user_id, scope)
         .await
         .map_err(|e| Error::Infrastructure(format!("{:?}", e)))?;
 
-    load_review_summaries(uow, user.id(), &mut trials, summary)
+    load_review_summaries(uow, user_id, &mut trials, summary)
         .await
         .map_err(|e| Error::Infrastructure(format!("{:?}", e)))?;
     Ok(trials)
@@ -38,8 +41,8 @@ mod tests {
     use super::*;
     use crate::domain::models::trial::Trial;
     use crate::domain::models::trial::TrialId;
-    use crate::domain::models::trial_review::{BrowserId, TrialReview};
-    use crate::domain::models::user::UserId;
+    use crate::domain::models::trial_review::TrialReview;
+    use crate::domain::models::user::{BrowserId, UserId};
     use crate::ports::trial_review_repository::TrialReviewRepository;
     use crate::use_case::test::{test_owner, test_user, MockUnitOfWork};
 

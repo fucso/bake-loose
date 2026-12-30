@@ -10,8 +10,8 @@ use crate::domain::models::step::{Step, StepId};
 use crate::domain::models::trial::review_summary::ReviewTally;
 use crate::domain::models::trial::{Trial, TrialId};
 use crate::domain::models::trial_change::TrialChange;
-use crate::domain::models::trial_review::{BrowserId, Reviewer, ReviewerStanding, TrialReview};
-use crate::domain::models::user::{User, UserId};
+use crate::domain::models::trial_review::{ReviewerStanding, TrialReview};
+use crate::domain::models::user::{BrowserId, User, UserId};
 use crate::ports::project_repository::ProjectRepository;
 use crate::ports::scope::trial_scope::TrialScope;
 use crate::ports::trial_repository::TrialRepository;
@@ -368,7 +368,7 @@ pub fn test_owner() -> UserId {
 }
 
 pub fn test_user() -> User {
-    User::from_raw(test_owner())
+    User::logged_in(test_owner(), None)
 }
 
 fn owned_by(projects: &[Project], project_id: &ProjectId, owner_id: &UserId) -> bool {
@@ -580,21 +580,22 @@ impl TrialReviewRepository for MockTrialReviewRepository {
     async fn standing(
         &self,
         trial_id: &TrialId,
-        reviewer: &Reviewer,
+        user: &User,
     ) -> Result<ReviewerStanding, RepositoryError> {
         let reviews = self.reviews.lock().await;
         let of_trial = reviews.iter().filter(|r| r.trial_id() == trial_id);
-        Ok(match reviewer {
-            Reviewer::LoggedIn { user_id, .. } => ReviewerStanding {
+        Ok(match user.id() {
+            Some(user_id) => ReviewerStanding {
                 my_rating: of_trial
                     .filter(|r| r.user_id() == Some(user_id))
                     .map(|r| r.rating())
                     .next(),
                 requires_login: false,
             },
-            Reviewer::Guest { browser_id } => {
-                let same_browser: Vec<_> =
-                    of_trial.filter(|r| r.browser_id() == browser_id).collect();
+            None => {
+                let same_browser: Vec<_> = of_trial
+                    .filter(|r| Some(*r.browser_id()) == user.browser_id())
+                    .collect();
                 let logged_in = same_browser.iter().any(|r| r.user_id().is_some());
                 ReviewerStanding {
                     my_rating: if logged_in {
@@ -639,7 +640,7 @@ impl TrialReviewRepository for MockTrialReviewRepository {
 
 #[derive(Clone)]
 pub struct MockUserRepository {
-    users: Arc<Mutex<Vec<(String, User)>>>,
+    users: Arc<Mutex<Vec<(String, UserId)>>>,
     save_failure: SaveFailure,
     _tx_handle: Option<TxHandle>,
 }
@@ -649,21 +650,25 @@ impl UserRepository for MockUserRepository {
     async fn find_by_firebase_uid(
         &self,
         firebase_uid: &str,
-    ) -> Result<Option<User>, RepositoryError> {
+    ) -> Result<Option<UserId>, RepositoryError> {
         let users = self.users.lock().await;
         Ok(users
             .iter()
             .find(|(uid, _)| uid == firebase_uid)
-            .map(|(_, user)| user.clone()))
+            .map(|(_, user_id)| user_id.clone()))
     }
 
-    async fn save_if_absent(&self, user: &User, firebase_uid: &str) -> Result<(), RepositoryError> {
+    async fn save_if_absent(
+        &self,
+        user_id: &UserId,
+        firebase_uid: &str,
+    ) -> Result<(), RepositoryError> {
         if let Some(error) = save_failure(&self.save_failure) {
             return Err(error);
         }
         let mut users = self.users.lock().await;
         if !users.iter().any(|(uid, _)| uid == firebase_uid) {
-            users.push((firebase_uid.to_string(), user.clone()));
+            users.push((firebase_uid.to_string(), user_id.clone()));
         }
         Ok(())
     }
@@ -673,7 +678,7 @@ pub struct MockUnitOfWork {
     projects: Arc<Mutex<Vec<Project>>>,
     trials: Arc<Mutex<Vec<Trial>>>,
     reviews: Arc<Mutex<Vec<TrialReview>>>,
-    users: Arc<Mutex<Vec<(String, User)>>>,
+    users: Arc<Mutex<Vec<(String, UserId)>>>,
     save_failure: SaveFailure,
     tally_count: Arc<AtomicUsize>,
     commit_count: usize,
