@@ -22,7 +22,7 @@ impl SharedTrialMutation {
 
         let input = rate_shared_trial::Input {
             trial_id: parse_uuid(&trial_id)?,
-            user: ctx.user()?.clone(),
+            accessor: ctx.accessor()?.clone(),
             rating,
         };
 

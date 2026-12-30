@@ -2,10 +2,11 @@ use std::collections::HashMap;
 
 use async_trait::async_trait;
 
+use crate::domain::models::accessor::Accessor;
 use crate::domain::models::trial::review_summary::ReviewTally;
 use crate::domain::models::trial::TrialId;
 use crate::domain::models::trial_review::{ReviewerStanding, TrialReview};
-use crate::domain::models::user::{User, UserId};
+use crate::domain::models::user::UserId;
 use crate::ports::error::RepositoryError;
 use crate::ports::trial_review_repository::{GuestSaveOutcome, TrialReviewRepository};
 
@@ -109,9 +110,9 @@ impl TrialReviewRepository for PgTrialReviewRepository {
     async fn standing(
         &self,
         trial_id: &TrialId,
-        user: &User,
+        accessor: &Accessor,
     ) -> Result<ReviewerStanding, RepositoryError> {
-        match user.id() {
+        match accessor.user_id() {
             Some(user_id) => {
                 let query = sqlx::query_as::<_, (i16,)>(
                     "SELECT rating FROM trial_reviews WHERE trial_id = $1 AND user_id = $2",
@@ -139,7 +140,7 @@ impl TrialReviewRepository for PgTrialReviewRepository {
                     "#,
                 )
                 .bind(trial_id.0)
-                .bind(user.browser_id().map(|id| id.0));
+                .bind(accessor.browser_id().map(|id| id.0));
                 let (logged_in, guest_rating) = self
                     .executor
                     .fetch_one(query)
@@ -195,7 +196,7 @@ impl TrialReviewRepository for PgTrialReviewRepository {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::domain::models::user::BrowserId;
+    use crate::domain::models::accessor::BrowserId;
     use crate::repository::test_support::{insert_project_owned_by, insert_user, test_owner};
     use sqlx::PgPool;
     use uuid::Uuid;

@@ -1,12 +1,12 @@
-use crate::domain::errors::user_error;
+use crate::domain::errors::accessor_error;
 use std::slice;
 
 use uuid::Uuid;
 
 use crate::domain::actions::trial_review::rate_trial;
 use crate::domain::errors::trial_review_error;
+use crate::domain::models::accessor::Accessor;
 use crate::domain::models::trial::{Trial, TrialId};
-use crate::domain::models::user::User;
 use crate::ports::scope::trial_scope::TrialScope;
 use crate::ports::trial_repository::TrialRepository;
 use crate::ports::{RepositoryError, UnitOfWork};
@@ -16,14 +16,14 @@ use crate::ports::scope::review_summary_request::ReviewSummaryRequest;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Input {
-    pub user: User,
+    pub accessor: Accessor,
     pub trial_id: Uuid,
     pub rating: i32,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Error {
-    User(user_error::Error),
+    Accessor(accessor_error::Error),
     NotFound,
     Domain(rate_trial::Error),
     Conflict { entity: String, field: String },
@@ -46,19 +46,22 @@ pub async fn execute<U: UnitOfWork>(
     return_scope: TrialScope,
     summary: ReviewSummaryRequest,
 ) -> Result<Trial, Error> {
-    let owner_id = input.user.require_login().map_err(Error::User)?;
+    let user = input.accessor.require_login().map_err(Error::Accessor)?;
     let rating = u8::try_from(input.rating)
         .map_err(|_| Error::Domain(trial_review_error::Error::RatingOutOfRange))?;
-    let browser_id = input.user.require_browser_id().map_err(Error::User)?;
+    let browser_id = input
+        .accessor
+        .require_browser_id()
+        .map_err(Error::Accessor)?;
     let mut trial = uow
         .trial_repository()
-        .find_by_id(&TrialId(input.trial_id), owner_id, return_scope)
+        .find_by_id(&TrialId(input.trial_id), user.id(), return_scope)
         .await
         .map_err(|e| Error::Infrastructure(format!("{:?}", e)))?
         .ok_or(Error::NotFound)?;
 
     let command = rate_trial::Command {
-        user_id: Some(owner_id.clone()),
+        user_id: Some(user.id().clone()),
         browser_id,
         rating,
     };
@@ -74,7 +77,7 @@ pub async fn execute<U: UnitOfWork>(
         .await
         .map_err(|e| Error::Infrastructure(format!("{:?}", e)))?;
 
-    load_review_summaries(uow, owner_id, slice::from_mut(&mut trial), summary)
+    load_review_summaries(uow, user.id(), slice::from_mut(&mut trial), summary)
         .await
         .map_err(|e| Error::Infrastructure(format!("{:?}", e)))?;
     Ok(trial)
@@ -83,9 +86,10 @@ pub async fn execute<U: UnitOfWork>(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::domain::models::accessor::BrowserId;
     use crate::domain::models::trial::Trial;
     use crate::domain::models::trial::TrialStatus;
-    use crate::domain::models::user::{BrowserId, UserId};
+    use crate::domain::models::user::{User, UserId};
     use crate::ports::TrialReviewRepository;
     use crate::use_case::test::{test_owner, MockUnitOfWork};
 
@@ -102,7 +106,10 @@ mod tests {
 
     fn input(trial_id: Uuid, rating: i32) -> Input {
         Input {
-            user: User::logged_in(test_owner(), Some(BrowserId(Uuid::new_v4()))),
+            accessor: Accessor::logged_in(
+                User::from_raw(test_owner()),
+                Some(BrowserId(Uuid::new_v4())),
+            ),
             trial_id,
             rating,
         }
@@ -180,19 +187,19 @@ mod tests {
 
     #[tokio::test]
     async fn test_rejects_guest_and_missing_browser_id_before_finding_the_trial() {
-        for (user, expected) in [
+        for (accessor, expected) in [
             (
-                User::guest(Some(BrowserId(Uuid::new_v4()))),
-                user_error::Error::NotLoggedIn,
+                Accessor::guest(Some(BrowserId(Uuid::new_v4()))),
+                accessor_error::Error::NotLoggedIn,
             ),
             (
-                User::logged_in(test_owner(), None),
-                user_error::Error::MissingBrowserId,
+                Accessor::logged_in(User::from_raw(test_owner()), None),
+                accessor_error::Error::MissingBrowserId,
             ),
         ] {
             let mut uow = MockUnitOfWork::default();
             let input = Input {
-                user,
+                accessor,
                 trial_id: Uuid::new_v4(),
                 rating: 3,
             };
@@ -205,7 +212,7 @@ mod tests {
             )
             .await;
 
-            assert_eq!(result.unwrap_err(), Error::User(expected));
+            assert_eq!(result.unwrap_err(), Error::Accessor(expected));
         }
     }
 

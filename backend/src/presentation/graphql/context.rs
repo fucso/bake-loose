@@ -1,13 +1,13 @@
 use async_graphql::{Context, Result};
 use sqlx::PgPool;
 
-use crate::domain::models::user::User;
+use crate::domain::models::accessor::Accessor;
 use crate::repository::PgUnitOfWork;
 
 pub trait ContextExt {
     fn create_unit_of_work(&self) -> Result<PgUnitOfWork>;
 
-    fn user(&self) -> Result<&User>;
+    fn accessor(&self) -> Result<&Accessor>;
 }
 
 impl ContextExt for Context<'_> {
@@ -16,7 +16,7 @@ impl ContextExt for Context<'_> {
         Ok(PgUnitOfWork::new(pool.clone()))
     }
 
-    fn user(&self) -> Result<&User> {
-        self.data::<User>()
+    fn accessor(&self) -> Result<&Accessor> {
+        self.data::<Accessor>()
     }
 }

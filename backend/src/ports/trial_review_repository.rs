@@ -1,9 +1,10 @@
 use std::collections::HashMap;
 
+use crate::domain::models::accessor::Accessor;
 use crate::domain::models::trial::review_summary::ReviewTally;
 use crate::domain::models::trial::TrialId;
 use crate::domain::models::trial_review::{ReviewerStanding, TrialReview};
-use crate::domain::models::user::{User, UserId};
+use crate::domain::models::user::UserId;
 use crate::ports::error::RepositoryError;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -27,6 +28,6 @@ pub trait TrialReviewRepository: Send + Sync {
     async fn standing(
         &self,
         trial_id: &TrialId,
-        user: &User,
+        accessor: &Accessor,
     ) -> Result<ReviewerStanding, RepositoryError>;
 }

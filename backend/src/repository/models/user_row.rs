@@ -2,7 +2,7 @@ use chrono::{DateTime, Utc};
 use sqlx::FromRow;
 use uuid::Uuid;
 
-use crate::domain::models::user::UserId;
+use crate::domain::models::user::{User, UserId};
 
 #[derive(Debug, FromRow)]
 pub struct UserRow {
@@ -11,8 +11,8 @@ pub struct UserRow {
     pub created_at: DateTime<Utc>,
 }
 
-impl From<UserRow> for UserId {
+impl From<UserRow> for User {
     fn from(row: UserRow) -> Self {
-        UserId(row.id)
+        User::from_raw(UserId(row.id))
     }
 }

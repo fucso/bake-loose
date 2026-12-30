@@ -2,10 +2,11 @@ use chrono::{DateTime, Utc};
 use sqlx::FromRow;
 use uuid::Uuid;
 
+use crate::domain::models::accessor::BrowserId;
 use crate::domain::models::trial::review_summary::ReviewTally;
 use crate::domain::models::trial::TrialId;
 use crate::domain::models::trial_review::{TrialReview, TrialReviewId};
-use crate::domain::models::user::{BrowserId, UserId};
+use crate::domain::models::user::UserId;
 
 #[derive(Debug, FromRow)]
 pub struct TrialReviewRow {

@@ -21,7 +21,7 @@ impl TrialQuery {
         let scope = trial_scope_from_look_ahead(ctx.look_ahead());
         let summary = review_summary_request_from_look_ahead(ctx.look_ahead());
 
-        let result = get_trial::execute(&mut uow, trial_id, ctx.user()?, scope, summary)
+        let result = get_trial::execute(&mut uow, trial_id, ctx.accessor()?, scope, summary)
             .await
             .map_err(|e| e.to_user_facing().extend())?;
 
@@ -36,7 +36,7 @@ impl TrialQuery {
         let summary = review_summary_request_from_look_ahead(ctx.look_ahead());
 
         let result =
-            list_trials_by_project::execute(&mut uow, project_id, ctx.user()?, scope, summary)
+            list_trials_by_project::execute(&mut uow, project_id, ctx.accessor()?, scope, summary)
                 .await
                 .map_err(|e| e.to_user_facing().extend())?;
 
