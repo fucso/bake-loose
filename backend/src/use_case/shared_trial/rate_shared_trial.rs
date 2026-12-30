@@ -5,6 +5,7 @@ use crate::domain::errors::trial_review_error;
 use crate::domain::models::accessor::Accessor;
 use crate::domain::models::trial::TrialId;
 use crate::domain::models::trial_review::ReviewerStanding;
+use crate::domain::validators::accessor::accessor_validator;
 use crate::ports::trial_review_repository::{GuestSaveOutcome, TrialReviewRepository};
 use crate::ports::UnitOfWork;
 use crate::use_case::trial_review::save_review;
@@ -19,10 +20,8 @@ pub struct Input {
 }
 
 pub async fn execute<U: UnitOfWork>(uow: &mut U, input: Input) -> Result<SharedTrialView, Error> {
-    let browser_id = input
-        .accessor
-        .require_browser_id()
-        .map_err(Error::Accessor)?;
+    let browser_id =
+        accessor_validator::require_browser_id(&input.accessor).map_err(Error::Accessor)?;
     let trial = find_completed(uow, &TrialId(input.trial_id)).await?;
     let rating = u8::try_from(input.rating)
         .map_err(|_| Error::Domain(trial_review_error::Error::RatingOutOfRange))?;

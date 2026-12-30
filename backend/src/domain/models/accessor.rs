@@ -1,7 +1,6 @@
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use crate::domain::errors::accessor_error::Error;
 use crate::domain::models::user::{User, UserId};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -47,47 +46,5 @@ impl Accessor {
 
     pub fn browser_id(&self) -> Option<BrowserId> {
         self.browser_id
-    }
-
-    pub fn require_login(&self) -> Result<&User, Error> {
-        self.user().ok_or(Error::NotLoggedIn)
-    }
-
-    pub fn require_browser_id(&self) -> Result<BrowserId, Error> {
-        self.browser_id.ok_or(Error::MissingBrowserId)
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn test_logged_in_accessor_passes_require_login() {
-        let user = User::new();
-        let accessor = Accessor::logged_in(user.clone(), None);
-
-        assert_eq!(accessor.require_login(), Ok(&user));
-    }
-
-    #[test]
-    fn test_guest_fails_require_login_even_with_browser_id() {
-        let accessor = Accessor::guest(Some(BrowserId(Uuid::new_v4())));
-
-        assert_eq!(accessor.require_login(), Err(Error::NotLoggedIn));
-    }
-
-    #[test]
-    fn test_require_browser_id() {
-        let browser_id = BrowserId(Uuid::new_v4());
-
-        assert_eq!(
-            Accessor::guest(Some(browser_id)).require_browser_id(),
-            Ok(browser_id)
-        );
-        assert_eq!(
-            Accessor::logged_in(User::new(), None).require_browser_id(),
-            Err(Error::MissingBrowserId)
-        );
     }
 }

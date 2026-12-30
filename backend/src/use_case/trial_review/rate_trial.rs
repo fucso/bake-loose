@@ -1,4 +1,5 @@
 use crate::domain::errors::accessor_error;
+use crate::domain::validators::accessor::accessor_validator;
 use std::slice;
 
 use uuid::Uuid;
@@ -46,13 +47,11 @@ pub async fn execute<U: UnitOfWork>(
     return_scope: TrialScope,
     summary: ReviewSummaryRequest,
 ) -> Result<Trial, Error> {
-    let user = input.accessor.require_login().map_err(Error::Accessor)?;
+    let user = accessor_validator::require_login(&input.accessor).map_err(Error::Accessor)?;
     let rating = u8::try_from(input.rating)
         .map_err(|_| Error::Domain(trial_review_error::Error::RatingOutOfRange))?;
-    let browser_id = input
-        .accessor
-        .require_browser_id()
-        .map_err(Error::Accessor)?;
+    let browser_id =
+        accessor_validator::require_browser_id(&input.accessor).map_err(Error::Accessor)?;
     let mut trial = uow
         .trial_repository()
         .find_by_id(&TrialId(input.trial_id), user.id(), return_scope)

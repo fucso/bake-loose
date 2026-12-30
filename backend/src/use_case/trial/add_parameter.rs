@@ -1,4 +1,5 @@
 use crate::domain::errors::accessor_error;
+use crate::domain::validators::accessor::accessor_validator;
 use uuid::Uuid;
 
 use crate::domain::actions::trial::add_parameter;
@@ -41,7 +42,7 @@ pub struct Input {
 }
 
 pub async fn execute<U: UnitOfWork>(uow: &mut U, input: Input) -> Result<Trial, Error> {
-    let user = input.accessor.require_login().map_err(Error::Accessor)?;
+    let user = accessor_validator::require_login(&input.accessor).map_err(Error::Accessor)?;
     // 他 Step の Parameter が未取得だと save の差分削除で消えるため Parameter まで取得する
     let trial_id = TrialId(input.trial_id);
     let trial = match uow
