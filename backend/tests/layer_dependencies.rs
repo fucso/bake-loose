@@ -35,7 +35,6 @@ const PORTS_FORBIDDEN: &[&str] = &["sqlx", "axum"];
 /// `ports::scope` は、presentation が組み立てて use_case に渡す scope 型（`TrialScope` など）の置き場。
 /// scope を増やしてもここは変えない。それ以外の個別のパスを足すときは、
 /// 層の境界の例外が増えることを意味する。
-/// `global` は、サーバーのライフサイクルで持つもの（接続プールなど）の置き場。
 const PRESENTATION_ALLOWED: &[&[&str]] = &[
     &["presentation"],
     &["use_case"],

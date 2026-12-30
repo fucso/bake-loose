@@ -1,8 +1,5 @@
-//! 設定が足りないときに、サーバーが足りない変数の名前を出して起動に失敗することを確かめる
-
 use std::process::{Command, Output};
 
-/// 親プロセスの環境変数を引き継がずに、サーバーを起動して終了まで待つ
 fn run_server(envs: &[(&str, &str)]) -> Output {
     Command::new(env!("CARGO_BIN_EXE_bake-loose"))
         .env_clear()

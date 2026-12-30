@@ -1,5 +1,3 @@
-//! サーバーのライフサイクルで持つもの
-
 pub mod env;
 mod resources;
 
@@ -17,7 +15,6 @@ pub enum InitError {
     Database(sqlx::Error),
 }
 
-/// 環境変数を読み込み、DB の接続プールとトークン検証器を作る
 pub async fn init() -> Result<(), InitError> {
     load_env().map_err(InitError::Env)?;
     let pool = database::create_pool(&env().database_url)

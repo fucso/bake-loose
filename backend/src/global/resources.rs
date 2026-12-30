@@ -20,8 +20,9 @@ tokio::task_local! {
 }
 
 pub(super) fn set(resources: Resources) {
-    // 初期化済みなら、最初の値を使い続ける
-    let _ = RESOURCES.set(resources);
+    if RESOURCES.set(resources).is_err() {
+        panic!("Resources are already initialized. Call global::init() only once.");
+    }
 }
 
 pub fn pool() -> PgPool {

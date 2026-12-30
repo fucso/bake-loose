@@ -21,8 +21,7 @@ pub fn user_b() -> User {
     User::from_raw(UserId(USER_B_ID))
 }
 
-/// schema の実行はトークンを検証しないので、検証器は鍵を持たず、取得もしないものにする
-pub fn resources(pool: PgPool) -> Resources {
+pub fn resources_without_keys(pool: PgPool) -> Resources {
     let token_verifier =
         TokenVerifier::with_static_keys("test".into(), false, JwkSet { keys: vec![] });
     Resources {
@@ -73,5 +72,5 @@ pub async fn execute_graphql_with_errors_as(
     ensure_user(&pool, user).await;
     let schema = build_schema();
     let request = authenticated_request(query, user);
-    global::scope(resources(pool), schema.execute(request)).await
+    global::scope(resources_without_keys(pool), schema.execute(request)).await
 }

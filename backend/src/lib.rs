@@ -47,7 +47,6 @@ pub fn create_app() -> Router {
         .layer(cors)
 }
 
-/// テスト用。各リクエストを `resources` で処理する
 pub fn create_app_with(resources: global::Resources) -> Router {
     create_app().layer(middleware::from_fn(move |req: Request, next: Next| {
         global::scope(resources.clone(), next.run(req))

@@ -11,7 +11,7 @@ use sqlx::PgPool;
 use uuid::Uuid;
 
 use crate::graphql::schema::{
-    execute_graphql_as, execute_graphql_with_errors_as, resources, user_a, user_b,
+    execute_graphql_as, execute_graphql_with_errors_as, resources_without_keys, user_a, user_b,
 };
 
 struct Ids {
@@ -328,7 +328,7 @@ async fn every_operation_is_covered(pool: PgPool) {
             }
         }"#,
     );
-    let response = global::scope(resources(pool), schema.execute(request)).await;
+    let response = global::scope(resources_without_keys(pool), schema.execute(request)).await;
     assert!(response.errors.is_empty(), "{:?}", response.errors);
     let data = response.data.into_json().unwrap();
 
