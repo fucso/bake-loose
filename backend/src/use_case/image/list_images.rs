@@ -1,7 +1,7 @@
 use crate::domain::models::image::ImageTarget;
 use crate::domain::models::user::User;
 use crate::ports::image_repository::ImageRepository;
-use crate::ports::{ObjectStorage, RepositoryError, UnitOfWork};
+use crate::ports::{ImageStorage, RepositoryError, UnitOfWork};
 
 use super::{with_url, ImageWithUrl};
 
@@ -21,7 +21,7 @@ impl From<RepositoryError> for Error {
     }
 }
 
-pub async fn execute<U: UnitOfWork, S: ObjectStorage>(
+pub async fn execute<U: UnitOfWork, S: ImageStorage>(
     uow: &mut U,
     storage: &S,
     input: Input,
@@ -44,12 +44,12 @@ mod tests {
     use crate::domain::models::image::Image;
     use crate::domain::models::user::UserId;
     use crate::use_case::image::test_support::seed_completed_trial;
-    use crate::use_case::test::{test_user, FakeObjectStorage, MockUnitOfWork};
+    use crate::use_case::test::{test_user, FakeImageStorage, MockUnitOfWork};
 
     #[tokio::test]
     async fn test_execute_returns_images_of_the_target_in_order_only_to_the_owner() {
         let mut uow = MockUnitOfWork::default();
-        let storage = FakeObjectStorage::default();
+        let storage = FakeImageStorage::default();
         let (trial_id, step_id) = seed_completed_trial(&mut uow).await;
         let target = ImageTarget::Trial(trial_id.clone());
         let first = Image::new(target.clone());
@@ -72,10 +72,7 @@ mod tests {
 
         let images: Vec<&Image> = listed.iter().map(|l| &l.image).collect();
         assert_eq!(images, vec![&first, &second]);
-        assert_eq!(
-            listed[0].url,
-            format!("fake://images/{}.jpg?expires=3600", first.id().0)
-        );
+        assert_eq!(listed[0].url, FakeImageStorage::url_of(first.id()));
         assert!(listed_by_other.is_empty());
     }
 }

@@ -2,12 +2,8 @@ pub mod add_image;
 pub mod list_images;
 pub mod remove_image;
 
-use std::time::Duration;
-
-use crate::domain::models::image::{Image, ImageId};
-use crate::ports::{ObjectKey, ObjectStorage, RepositoryError};
-
-const URL_LIFETIME: Duration = Duration::from_secs(60 * 60);
+use crate::domain::models::image::Image;
+use crate::ports::{ImageStorage, RepositoryError};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ImageWithUrl {
@@ -15,17 +11,11 @@ pub struct ImageWithUrl {
     pub url: String,
 }
 
-fn object_key(id: &ImageId) -> ObjectKey {
-    ObjectKey::new(format!("images/{}.jpg", id.0))
-}
-
-async fn with_url<S: ObjectStorage>(
+async fn with_url<S: ImageStorage>(
     storage: &S,
     image: Image,
 ) -> Result<ImageWithUrl, RepositoryError> {
-    let url = storage
-        .presigned_get_url(&object_key(image.id()), URL_LIFETIME)
-        .await?;
+    let url = storage.url(image.id()).await?;
     Ok(ImageWithUrl { image, url })
 }
 

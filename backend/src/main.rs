@@ -5,8 +5,8 @@ use bake_loose::constant::{env, load_env, EnvLoadError};
 use bake_loose::create_app;
 use bake_loose::infrastructure::database;
 use bake_loose::infrastructure::firebase_auth::TokenVerifier;
-use bake_loose::infrastructure::object_storage;
-use bake_loose::repository::S3ObjectStorage;
+use bake_loose::infrastructure::object_storage::S3ObjectStorage;
+use bake_loose::repository::S3ImageStorage;
 
 fn env_load_error_message(e: &EnvLoadError) -> String {
     match e {
@@ -39,8 +39,8 @@ async fn main() {
         }
     };
 
-    let storage = match object_storage::connect(&env().object_storage) {
-        Ok(clients) => S3ObjectStorage::new(clients),
+    let storage = match S3ObjectStorage::connect(&env().object_storage) {
+        Ok(storage) => S3ImageStorage::new(storage),
         Err(e) => {
             tracing::error!("Failed to create the object storage client: {}", e);
             std::process::exit(1);

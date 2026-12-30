@@ -5,8 +5,8 @@
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use bake_loose::constant::env::load_object_storage;
-use bake_loose::infrastructure::object_storage::connect;
-use bake_loose::repository::S3ObjectStorage;
+use bake_loose::infrastructure::object_storage::S3ObjectStorage;
+use bake_loose::repository::S3ImageStorage;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use base64::Engine;
 use jsonwebtoken::jwk::JwkSet;
@@ -16,10 +16,12 @@ use serde_json::{json, Value};
 pub const PROJECT_ID: &str = "demo-bake-loose";
 
 /// テストは backend と同じ場所からストレージを読むので、期限付き URL も backend 用の接続先で署名する
-pub fn storage() -> S3ObjectStorage {
+pub fn storage() -> S3ImageStorage {
     let mut config = load_object_storage().expect("S3_* の環境変数を設定してください");
     config.public_endpoint = config.endpoint.clone();
-    S3ObjectStorage::new(connect(&config).expect("Failed to build the storage client"))
+    S3ImageStorage::new(
+        S3ObjectStorage::connect(&config).expect("Failed to build the storage client"),
+    )
 }
 
 pub fn jwks() -> JwkSet {

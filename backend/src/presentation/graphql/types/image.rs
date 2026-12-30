@@ -32,7 +32,7 @@ pub async fn images_of(ctx: &Context<'_>, target: ImageTarget) -> Result<Vec<Ima
         target,
     };
 
-    let images = list_images::execute(&mut uow, ctx.object_storage()?, input)
+    let images = list_images::execute(&mut uow, ctx.image_storage()?, input)
         .await
         .map_err(|e| e.to_user_facing().extend())?;
 

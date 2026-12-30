@@ -4,7 +4,7 @@ use sqlx::PgPool;
 use crate::presentation::graphql::mutation::image::ImageMutation;
 use crate::presentation::graphql::mutation::project::ProjectMutation;
 use crate::presentation::graphql::mutation::trial::TrialMutation;
-use crate::repository::S3ObjectStorage;
+use crate::repository::S3ImageStorage;
 
 use super::query::{ProjectQuery, TrialQuery};
 
@@ -16,7 +16,7 @@ pub struct MutationRoot(ProjectMutation, TrialMutation, ImageMutation);
 
 pub type AppSchema = Schema<QueryRoot, MutationRoot, EmptySubscription>;
 
-pub fn build_schema(pool: PgPool, storage: S3ObjectStorage) -> AppSchema {
+pub fn build_schema(pool: PgPool, storage: S3ImageStorage) -> AppSchema {
     Schema::build(
         QueryRoot::default(),
         MutationRoot::default(),
