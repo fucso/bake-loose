@@ -1,10 +1,7 @@
 use std::net::SocketAddr;
-use std::sync::Arc;
 
 use bake_loose::create_app;
-use bake_loose::global::{env, load_env, EnvLoadError};
-use bake_loose::infrastructure::database;
-use bake_loose::infrastructure::firebase_auth::TokenVerifier;
+use bake_loose::global::{self, env, EnvLoadError, InitError};
 
 fn env_load_error_message(e: &EnvLoadError) -> String {
     match e {
@@ -21,32 +18,24 @@ fn env_load_error_message(e: &EnvLoadError) -> String {
 async fn main() {
     tracing_subscriber::fmt::init();
 
-    if let Err(e) = load_env() {
-        tracing::error!("Failed to load environment: {}", env_load_error_message(&e));
-        std::process::exit(1);
-    }
-
-    let pool = match database::create_pool(&env().database_url).await {
-        Ok(pool) => {
-            tracing::info!("Database connection pool created");
-            pool
+    match global::init().await {
+        Ok(()) => tracing::info!("Database connection pool created"),
+        Err(InitError::Env(e)) => {
+            tracing::error!("Failed to load environment: {}", env_load_error_message(&e));
+            std::process::exit(1);
         }
-        Err(e) => {
+        Err(InitError::Database(e)) => {
             tracing::error!("Failed to create database pool: {}", e);
             std::process::exit(1);
         }
-    };
+    }
 
-    let verifier = Arc::new(TokenVerifier::new(
-        env().firebase_project_id.clone(),
-        env().firebase_auth_emulator,
-    ));
     if env().firebase_auth_emulator && !env().firebase_project_id.starts_with("demo-") {
         tracing::warn!(
             "FIREBASE_AUTH_EMULATOR_HOST is set but the project ID does not start with 'demo-'; unsigned tokens are rejected"
         );
     }
-    let app = create_app(pool, verifier);
+    let app = create_app();
 
     let addr = SocketAddr::from(([0, 0, 0, 0], env().server_port));
     tracing::info!("Starting server on {}", addr);

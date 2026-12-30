@@ -35,10 +35,12 @@ const PORTS_FORBIDDEN: &[&str] = &["sqlx", "axum"];
 /// `ports::scope` は、presentation が組み立てて use_case に渡す scope 型（`TrialScope` など）の置き場。
 /// scope を増やしてもここは変えない。それ以外の個別のパスを足すときは、
 /// 層の境界の例外が増えることを意味する。
+/// `global` は、サーバーのライフサイクルで持つもの（接続プールなど）の置き場。
 const PRESENTATION_ALLOWED: &[&[&str]] = &[
     &["presentation"],
     &["use_case"],
     &["domain"],
+    &["global"],
     &["repository", "PgUnitOfWork"],
     &["ports", "scope"],
 ];
@@ -753,6 +755,12 @@ mod checker {
                         "use crate::repository::PgUnitOfWork;",
                         "use crate::ports::scope::trial_scope::TrialScope;",
                     ],
+                    error: None,
+                },
+                Case {
+                    name: "global の参照は許可",
+                    file: "presentation/graphql/context.rs",
+                    srcs: &["fn f() { let _ = crate::global::pool(); }"],
                     error: None,
                 },
                 Case {
