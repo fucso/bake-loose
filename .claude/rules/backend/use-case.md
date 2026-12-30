@@ -8,6 +8,12 @@ paths: backend/src/use_case/**/*.rs
 - ビジネスロジックと入力バリデーションは domain の Action に任せる。ここに書くのは、DB への問い合わせが要る検証（重複チェックなど。Action を呼ぶ前に行う）と、Action の呼び出しと、永続化の流れだけ。
 - リポジトリは `UnitOfWork` 経由で使う。個別のリポジトリを引数で受け取らない。
 
+## 認証
+
+- use_case は呼び出し元の `User` を受け取る。`ensure_user` は呼び出し元を特定する側なので受け取らない。
+- ログインが必要な use_case は、最初に `user.require_login()` を呼び、戻り値の `UserId` を使う。
+- ブラウザID が要る use_case は `user.require_browser_id()` を呼ぶ。
+
 ## トランザクション
 
 - 書き込みでは、`begin()` を `save` の直前に呼ぶ。find と Action はトランザクションの外で行う。読み取り専用では `begin()` を呼ばない。

@@ -1,3 +1,4 @@
+use crate::domain::errors::user_error;
 use std::slice;
 
 use uuid::Uuid;
@@ -12,6 +13,7 @@ use crate::use_case::trial_review::load_review_summaries;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Error {
+    User(user_error::Error),
     Infrastructure(String),
 }
 
@@ -22,16 +24,17 @@ pub async fn execute<U: UnitOfWork>(
     scope: TrialScope,
     summary: ReviewSummaryRequest,
 ) -> Result<Option<Trial>, Error> {
+    let user_id = user.require_login().map_err(Error::User)?;
     let found = uow
         .trial_repository()
-        .find_by_id(&TrialId(id), user.id(), scope)
+        .find_by_id(&TrialId(id), user_id, scope)
         .await
         .map_err(|e| Error::Infrastructure(format!("{:?}", e)))?;
     let Some(mut trial) = found else {
         return Ok(None);
     };
 
-    load_review_summaries(uow, user.id(), slice::from_mut(&mut trial), summary)
+    load_review_summaries(uow, user_id, slice::from_mut(&mut trial), summary)
         .await
         .map_err(|e| Error::Infrastructure(format!("{:?}", e)))?;
     Ok(Some(trial))

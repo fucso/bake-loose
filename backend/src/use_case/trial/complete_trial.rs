@@ -1,5 +1,4 @@
-use std::slice;
-
+use crate::domain::errors::user_error;
 use chrono::{DateTime, FixedOffset};
 use uuid::Uuid;
 
@@ -7,11 +6,9 @@ use crate::domain::actions::trial::complete_trial;
 use crate::domain::models::trial::{Trial, TrialId};
 use crate::domain::models::user::User;
 use crate::domain::timezone::JstDateTime;
-use crate::ports::scope::review_summary_request::ReviewSummaryRequest;
 use crate::ports::scope::trial_scope::TrialScope;
 use crate::ports::trial_repository::TrialRepository;
 use crate::ports::{RepositoryError, UnitOfWork};
-use crate::use_case::trial_review::load_review_summaries;
 
 use super::{read_scope_for_write, save_trial};
 
@@ -24,6 +21,7 @@ pub struct Input {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Error {
+    User(user_error::Error),
     NotFound,
     Domain(complete_trial::Error),
     ReferenceNotFound { entity: String },
@@ -46,14 +44,14 @@ pub async fn execute<U: UnitOfWork>(
     uow: &mut U,
     input: Input,
     return_scope: TrialScope,
-    summary: ReviewSummaryRequest,
 ) -> Result<Trial, Error> {
+    let user_id = input.user.require_login().map_err(Error::User)?;
     let trial_id = TrialId(input.trial_id);
     let trial = match uow
         .trial_repository()
         .find_by_id(
             &trial_id,
-            input.user.id(),
+            user_id,
             read_scope_for_write(TrialScope::Step, return_scope),
         )
         .await
@@ -66,7 +64,7 @@ pub async fn execute<U: UnitOfWork>(
     let command = complete_trial::Command {
         completed_at: input.completed_at.map(JstDateTime::from_fixed_offset),
     };
-    let mut completed = complete_trial::run(trial, command).map_err(Error::Domain)?;
+    let completed = complete_trial::run(trial, command).map_err(Error::Domain)?;
 
     uow.begin()
         .await
@@ -78,21 +76,12 @@ pub async fn execute<U: UnitOfWork>(
         .await
         .map_err(|e| Error::Infrastructure(format!("{:?}", e)))?;
 
-    load_review_summaries(
-        uow,
-        input.user.id(),
-        slice::from_mut(&mut completed),
-        summary,
-    )
-    .await
-    .map_err(|e| Error::Infrastructure(format!("{:?}", e)))?;
     Ok(completed)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::domain::models::trial::Trial;
     use crate::domain::models::trial::TrialStatus;
     use crate::use_case::test::{test_owner, test_user, MockUnitOfWork};
 
@@ -123,13 +112,7 @@ mod tests {
             completed_at: None,
         };
 
-        let result = execute(
-            &mut uow,
-            input,
-            TrialScope::Trial,
-            ReviewSummaryRequest::Skip,
-        )
-        .await;
+        let result = execute(&mut uow, input, TrialScope::Trial).await;
 
         assert!(result.is_ok());
         let completed = result.unwrap();
@@ -170,14 +153,9 @@ mod tests {
             completed_at: None,
         };
 
-        let completed = execute(
-            &mut uow,
-            input,
-            TrialScope::Parameter,
-            ReviewSummaryRequest::Skip,
-        )
-        .await
-        .unwrap();
+        let completed = execute(&mut uow, input, TrialScope::Parameter)
+            .await
+            .unwrap();
 
         assert_eq!(completed.status(), &TrialStatus::Completed);
         assert_eq!(completed.steps().len(), 1);
@@ -198,13 +176,7 @@ mod tests {
             completed_at: Some(completed_at),
         };
 
-        let result = execute(
-            &mut uow,
-            input,
-            TrialScope::Trial,
-            ReviewSummaryRequest::Skip,
-        )
-        .await;
+        let result = execute(&mut uow, input, TrialScope::Trial).await;
 
         assert!(result.is_ok());
         let completed = result.unwrap();
@@ -223,13 +195,7 @@ mod tests {
             completed_at: None,
         };
 
-        let result = execute(
-            &mut uow,
-            input,
-            TrialScope::Trial,
-            ReviewSummaryRequest::Skip,
-        )
-        .await;
+        let result = execute(&mut uow, input, TrialScope::Trial).await;
 
         assert_eq!(result.unwrap_err(), Error::NotFound);
     }
@@ -248,13 +214,7 @@ mod tests {
             completed_at: None,
         };
 
-        let result = execute(
-            &mut uow,
-            input,
-            TrialScope::Trial,
-            ReviewSummaryRequest::Skip,
-        )
-        .await;
+        let result = execute(&mut uow, input, TrialScope::Trial).await;
 
         assert_eq!(
             result.unwrap_err(),
@@ -274,13 +234,7 @@ mod tests {
             trial_id: trial_id.0,
             completed_at: None,
         };
-        let result = execute(
-            &mut uow,
-            input,
-            TrialScope::Trial,
-            ReviewSummaryRequest::Skip,
-        )
-        .await;
+        let result = execute(&mut uow, input, TrialScope::Trial).await;
 
         assert_eq!(
             result.unwrap_err(),
@@ -308,13 +262,7 @@ mod tests {
             trial_id: trial_id.0,
             completed_at: None,
         };
-        let result = execute(
-            &mut uow,
-            input,
-            TrialScope::Trial,
-            ReviewSummaryRequest::Skip,
-        )
-        .await;
+        let result = execute(&mut uow, input, TrialScope::Trial).await;
 
         assert_eq!(
             result.unwrap_err(),
@@ -337,13 +285,7 @@ mod tests {
             completed_at: None,
         };
 
-        let result = execute(
-            &mut uow,
-            input,
-            TrialScope::Trial,
-            ReviewSummaryRequest::Skip,
-        )
-        .await;
+        let result = execute(&mut uow, input, TrialScope::Trial).await;
 
         assert!(matches!(result, Err(Error::Infrastructure(_))));
         assert_eq!(uow.rollback_count(), 1);

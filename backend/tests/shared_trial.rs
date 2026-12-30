@@ -1,6 +1,6 @@
 mod support;
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use axum::body::Body;
@@ -8,7 +8,6 @@ use axum::http::{header, Request, StatusCode};
 use axum::Router;
 use bake_loose::create_app;
 use bake_loose::infrastructure::firebase_auth::TokenVerifier;
-use bake_loose::presentation::graphql::public_operations::PUBLIC_ROOT_FIELDS;
 use http_body_util::BodyExt;
 use serde_json::{json, Value};
 use sqlx::PgPool;
@@ -19,6 +18,8 @@ use support::{jwks, signed_token, valid_claims, PROJECT_ID};
 
 const OWNER: &str = "uid-owner";
 const REVIEWER: &str = "uid-reviewer";
+
+const PUBLIC_OPERATIONS: &[&str] = &["sharedTrial", "rateSharedTrial"];
 
 fn app(pool: PgPool) -> Router {
     let verifier = TokenVerifier::with_static_keys(PROJECT_ID.to_string(), true, jwks());
@@ -269,81 +270,176 @@ async fn guest_needs_a_browser_id_and_a_valid_rating(pool: PgPool) {
 
     let (_, no_browser) = call(&app, None, None, &rate(trial_id, 3)).await;
     let (_, out_of_range) = call(&app, None, Some(Uuid::new_v4()), &rate(trial_id, 6)).await;
+    let (_, view_without_browser) = call(&app, None, None, &view(trial_id)).await;
 
     assert_eq!(code(&no_browser), "VALIDATION_ERROR");
+    assert_eq!(code(&view_without_browser), "VALIDATION_ERROR");
     assert_eq!(code(&out_of_range), "VALIDATION_ERROR");
     assert_eq!(review_count(&pool).await, 0);
+}
+
+const SCHEMA: &str = r#"
+    {
+        __schema {
+            subscriptionType { name }
+            queryType { fields { name args { ...Input } type { ...TypeRef } } }
+            mutationType { fields { name args { ...Input } type { ...TypeRef } } }
+            types { name enumValues { name } inputFields { ...Input } }
+        }
+    }
+    fragment Input on __InputValue { name defaultValue type { ...TypeRef } }
+    fragment TypeRef on __Type {
+        kind name ofType { kind name ofType { kind name ofType { kind name } } }
+    }
+"#;
+
+fn required_arguments_with_dummy_values(
+    inputs: &Value,
+    types: &BTreeMap<&str, &Value>,
+) -> Vec<String> {
+    inputs
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|input| input["type"]["kind"] == "NON_NULL" && input["defaultValue"].is_null())
+        .map(|input| {
+            let name = input["name"].as_str().unwrap();
+            format!("{name}: {}", dummy_value(&input["type"], types))
+        })
+        .collect()
+}
+
+fn dummy_value(ty: &Value, types: &BTreeMap<&str, &Value>) -> String {
+    let name = || ty["name"].as_str().unwrap();
+    match ty["kind"].as_str().unwrap() {
+        "NON_NULL" => dummy_value(&ty["ofType"], types),
+        "LIST" => format!("[{}]", dummy_value(&ty["ofType"], types)),
+        "ENUM" => types[name()]["enumValues"][0]["name"]
+            .as_str()
+            .unwrap()
+            .to_string(),
+        "INPUT_OBJECT" => format!(
+            "{{ {} }}",
+            required_arguments_with_dummy_values(&types[name()]["inputFields"], types).join(", ")
+        ),
+        _ => match name() {
+            "ID" => format!(r#""{}""#, Uuid::new_v4()),
+            "String" => r#""x""#.to_string(),
+            "Int" => "1".to_string(),
+            "Float" => "1.0".to_string(),
+            "Boolean" => "true".to_string(),
+            "JSON" => r#"{ type: "text", value: "x" }"#.to_string(),
+            other => panic!("スカラー {other} の仮の値を dummy_value に足すこと"),
+        },
+    }
+}
+
+fn named_kind(ty: &Value) -> &str {
+    if ty["ofType"].is_null() {
+        ty["kind"].as_str().unwrap()
+    } else {
+        named_kind(&ty["ofType"])
+    }
+}
+
+async fn row_counts(pool: &PgPool) -> Vec<i64> {
+    let mut counts = Vec::new();
+    for table in [
+        "users",
+        "projects",
+        "trials",
+        "steps",
+        "parameters",
+        "trial_reviews",
+    ] {
+        let count = sqlx::query_scalar(&format!("SELECT COUNT(*) FROM {table}"))
+            .fetch_one(pool)
+            .await
+            .unwrap();
+        counts.push(count);
+    }
+    counts
 }
 
 #[sqlx::test(migrations = "./migrations")]
 async fn guest_can_call_only_the_shared_link_operations(pool: PgPool) {
     let app = app(pool.clone());
-    let trial_id = seed_trial(&app, &pool, "completed").await;
+    seed_trial(&app, &pool, "completed").await;
+    let before = row_counts(&pool).await;
 
-    assert_eq!(PUBLIC_ROOT_FIELDS, ["sharedTrial", "rateSharedTrial"]);
-
-    let (_, schema) = call(
-        &app,
-        None,
-        None,
-        r#"{ __schema { queryType { fields { name } } mutationType { fields { name } } } }"#,
-    )
-    .await;
-    let names = |root: &str| -> Vec<String> {
-        schema["data"]["__schema"][root]["fields"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .map(|f| f["name"].as_str().unwrap().to_string())
-            .collect()
-    };
-    let (queries, mutations) = (names("queryType"), names("mutationType"));
-    for public in PUBLIC_ROOT_FIELDS {
+    let (_, body) = call(&app, None, None, SCHEMA).await;
+    let schema = &body["data"]["__schema"];
+    assert!(
+        schema["subscriptionType"].is_null(),
+        "subscription を足したら、このテストの対象に含めること"
+    );
+    let types: BTreeMap<&str, &Value> = schema["types"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|ty| (ty["name"].as_str().unwrap(), ty))
+        .collect();
+    let operations: Vec<(&str, &Value)> = [("query", "queryType"), ("mutation", "mutationType")]
+        .into_iter()
+        .flat_map(|(kind, root)| {
+            let fields = schema[root]["fields"].as_array().unwrap();
+            fields.iter().map(move |field| (kind, field))
+        })
+        .collect();
+    for public in PUBLIC_OPERATIONS {
         assert!(
-            queries.iter().chain(&mutations).any(|n| n == public),
+            operations.iter().any(|(_, field)| field["name"] == *public),
             "許可リストの {public} がスキーマにない"
         );
     }
 
-    let guarded = queries
-        .iter()
-        .map(|n| ("query", n))
-        .chain(mutations.iter().map(|n| ("mutation", n)))
-        .filter(|(_, n)| !PUBLIC_ROOT_FIELDS.contains(&n.as_str()));
-    for (kind, name) in guarded {
-        // 引数が足りなくても、入口で先に拒否される
-        let (status, body) = call(
-            &app,
-            None,
-            Some(Uuid::new_v4()),
-            &format!("{kind} {{ {name} }}"),
-        )
-        .await;
-        assert_eq!(status, StatusCode::OK, "{name}");
-        assert_eq!(code(&body), "UNAUTHENTICATED", "{name}: {body}");
-        assert!(body["data"].is_null(), "{name}: {body}");
-    }
+    for (kind, field) in operations {
+        let name = field["name"].as_str().unwrap();
+        if PUBLIC_OPERATIONS.contains(&name) {
+            continue;
+        }
+        let arguments = required_arguments_with_dummy_values(&field["args"], &types);
+        let arguments = if arguments.is_empty() {
+            String::new()
+        } else {
+            format!("({})", arguments.join(", "))
+        };
+        let selection = match named_kind(&field["type"]) {
+            "OBJECT" | "INTERFACE" | "UNION" => " { __typename }",
+            _ => "",
+        };
+        let document = format!("{kind} {{ {name}{arguments}{selection} }}");
 
-    // 共有リンク用の操作と同じリクエストに混ぜても拒否する（共有リンク用の操作も実行しない）
-    let mixed = [
-        format!(
-            r#"mutation {{ rateSharedTrial(trialId: "{trial_id}", rating: 3) {{ myRating }} projects: createProject(input: {{ name: "x" }}) {{ id }} }}"#
-        ),
-        format!(
-            r#"mutation {{ ...F }} fragment F on Mutation {{ rateSharedTrial(trialId: "{trial_id}", rating: 3) {{ myRating }} createProject(input: {{ name: "x" }}) {{ id }} }}"#
-        ),
-    ];
-    for query in mixed {
-        let (_, body) = call(&app, None, Some(Uuid::new_v4()), &query).await;
-        assert_eq!(code(&body), "UNAUTHENTICATED", "{body}");
-        assert!(body["data"].is_null(), "{body}");
+        let (status, body) = call(&app, None, Some(Uuid::new_v4()), &document).await;
+
+        assert_eq!(status, StatusCode::OK, "{document}");
+        assert_eq!(code(&body), "UNAUTHENTICATED", "{document}: {body}");
+        assert!(body["data"][name].is_null(), "{document}: {body}");
     }
-    assert_eq!(review_count(&pool).await, 0);
+    assert_eq!(row_counts(&pool).await, before, "未ログインで書き込まれた");
+}
+
+/// mutation の項目は先頭から順に実行され、ログインは項目ごとに検証される。
+/// 先に書いた共有リンク用の操作は保存され、応答の data は null になる
+#[sqlx::test(migrations = "./migrations")]
+async fn login_only_field_in_a_shared_link_request_is_rejected(pool: PgPool) {
+    let app = app(pool.clone());
+    let trial_id = seed_trial(&app, &pool, "completed").await;
+    let query = format!(
+        r#"mutation {{ rateSharedTrial(trialId: "{trial_id}", rating: 3) {{ myRating }} createProject(input: {{ name: "x" }}) {{ id }} }}"#
+    );
+
+    let (_, body) = call(&app, None, Some(Uuid::new_v4()), &query).await;
+
+    assert_eq!(code(&body), "UNAUTHENTICATED", "{body}");
+    assert_eq!(body["errors"][0]["path"], json!(["createProject"]));
+    assert!(body["data"].is_null(), "{body}");
     let projects: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM projects")
         .fetch_one(&pool)
         .await
         .unwrap();
     assert_eq!(projects, 1, "未ログインで Project が作られた");
+    assert_eq!(review_count(&pool).await, 1);
 }
 
 #[sqlx::test(migrations = "./migrations")]

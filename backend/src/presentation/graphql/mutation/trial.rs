@@ -2,7 +2,6 @@ use async_graphql::{Context, ErrorExtensions, Json, MaybeUndefined, Object, Resu
 use chrono::{DateTime, FixedOffset};
 use uuid::Uuid;
 
-use crate::domain::errors::trial_review_error;
 // ParameterContent は Json スカラーの入出力形状そのものなので分解せずそのまま使う。
 use crate::domain::models::parameter::{Parameter as DomainParameter, ParameterContent};
 use crate::domain::models::step::Step as DomainStep;
@@ -74,15 +73,13 @@ impl TrialMutation {
         let project_id = parse_uuid(&input.project_id)?;
 
         let use_case_input = create_trial::Input {
-            user: ctx.current_user()?.clone(),
+            user: ctx.user()?.clone(),
             project_id,
             name: input.name,
             memo: input.memo,
         };
 
-        let summary = review_summary_request_from_look_ahead(ctx.look_ahead());
-
-        let trial = create_trial::execute(&mut uow, use_case_input, summary)
+        let trial = create_trial::execute(&mut uow, use_case_input)
             .await
             .map_err(|e| e.to_user_facing().extend())?;
 
@@ -99,7 +96,7 @@ impl TrialMutation {
         let trial_id = parse_uuid(&id)?;
 
         let use_case_input = update_trial::Input {
-            user: ctx.current_user()?.clone(),
+            user: ctx.user()?.clone(),
             trial_id,
             name: to_double_option(input.name),
             memo: to_double_option(input.memo),
@@ -109,9 +106,7 @@ impl TrialMutation {
         // あってもレスポンスが空配列になる
         let return_scope = trial_scope_from_look_ahead(ctx.look_ahead());
 
-        let summary = review_summary_request_from_look_ahead(ctx.look_ahead());
-
-        let trial = update_trial::execute(&mut uow, use_case_input, return_scope, summary)
+        let trial = update_trial::execute(&mut uow, use_case_input, return_scope)
             .await
             .map_err(|e| e.to_user_facing().extend())?;
 
@@ -128,16 +123,14 @@ impl TrialMutation {
         let trial_id = parse_uuid(&id)?;
 
         let use_case_input = complete_trial::Input {
-            user: ctx.current_user()?.clone(),
+            user: ctx.user()?.clone(),
             trial_id,
             completed_at,
         };
 
         let return_scope = trial_scope_from_look_ahead(ctx.look_ahead());
 
-        let summary = review_summary_request_from_look_ahead(ctx.look_ahead());
-
-        let trial = complete_trial::execute(&mut uow, use_case_input, return_scope, summary)
+        let trial = complete_trial::execute(&mut uow, use_case_input, return_scope)
             .await
             .map_err(|e| e.to_user_facing().extend())?;
 
@@ -147,16 +140,9 @@ impl TrialMutation {
     async fn rate_trial(&self, ctx: &Context<'_>, trial_id: ID, rating: i32) -> Result<Trial> {
         let mut uow = ctx.create_unit_of_work()?;
         let trial_id = parse_uuid(&trial_id)?;
-        let rating = u8::try_from(rating).map_err(|_| {
-            trial_review_error::Error::RatingOutOfRange
-                .to_user_facing()
-                .extend()
-        })?;
-
         let use_case_input = rate_trial::Input {
-            owner_id: ctx.current_user()?.id().clone(),
+            user: ctx.user()?.clone(),
             trial_id,
-            browser_id: ctx.browser_id()?,
             rating,
         };
 
@@ -176,7 +162,7 @@ impl TrialMutation {
         let trial_id = parse_uuid(&trial_id)?;
 
         let use_case_input = add_step::Input {
-            user: ctx.current_user()?.clone(),
+            user: ctx.user()?.clone(),
             trial_id,
             name: input.name,
             started_at: input.started_at,
@@ -201,7 +187,7 @@ impl TrialMutation {
         let step_id = parse_uuid(&step_id)?;
 
         let use_case_input = update_step::Input {
-            user: ctx.current_user()?.clone(),
+            user: ctx.user()?.clone(),
             trial_id,
             step_id,
             name: input.name,
@@ -229,7 +215,7 @@ impl TrialMutation {
         let step_id = parse_uuid(&step_id)?;
 
         let use_case_input = add_parameter::Input {
-            user: ctx.current_user()?.clone(),
+            user: ctx.user()?.clone(),
             trial_id,
             step_id,
             content: content.0,
@@ -261,7 +247,7 @@ impl TrialMutation {
         let parameter_id = parse_uuid(&parameter_id)?;
 
         let use_case_input = remove_parameter::Input {
-            user: ctx.current_user()?.clone(),
+            user: ctx.user()?.clone(),
             trial_id,
             step_id,
             parameter_id,
@@ -288,7 +274,7 @@ impl TrialMutation {
         let parameter_id = parse_uuid(&parameter_id)?;
 
         let use_case_input = update_parameter::Input {
-            user: ctx.current_user()?.clone(),
+            user: ctx.user()?.clone(),
             trial_id,
             step_id,
             parameter_id,
@@ -314,7 +300,7 @@ impl TrialMutation {
         let step_id = parse_uuid(&step_id)?;
 
         let use_case_input = complete_step::Input {
-            user: ctx.current_user()?.clone(),
+            user: ctx.user()?.clone(),
             trial_id,
             step_id,
             completed_at,

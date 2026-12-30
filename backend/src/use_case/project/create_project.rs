@@ -1,4 +1,5 @@
 use crate::domain::actions::project::create_project;
+use crate::domain::errors::user_error;
 use crate::domain::models::project::Project;
 use crate::domain::models::user::User;
 use crate::ports::error::RepositoryError;
@@ -14,6 +15,7 @@ pub struct Input {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Error {
+    User(user_error::Error),
     Domain(create_project::Error),
     DuplicateName,
     Conflict { entity: String, field: String },
@@ -40,9 +42,10 @@ impl From<RepositoryError> for Error {
 }
 
 pub async fn execute<U: UnitOfWork>(uow: &mut U, input: Input) -> Result<Project, Error> {
+    let user_id = input.user.require_login().map_err(Error::User)?;
     if uow
         .project_repository()
-        .exists_by_name(input.user.id(), &input.name)
+        .exists_by_name(user_id, &input.name)
         .await
         .map_err(|e| Error::Infrastructure(format!("{:?}", e)))?
     {
@@ -50,7 +53,7 @@ pub async fn execute<U: UnitOfWork>(uow: &mut U, input: Input) -> Result<Project
     }
 
     let command = create_project::Command {
-        owner_id: input.user.id().clone(),
+        owner_id: user_id.clone(),
         name: input.name,
     };
     let project = create_project::run(command).map_err(Error::Domain)?;

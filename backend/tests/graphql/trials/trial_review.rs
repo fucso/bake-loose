@@ -1,10 +1,11 @@
+use bake_loose::domain::models::user::{User, UserId};
 use serde_json::{json, Value};
 use sqlx::PgPool;
 use uuid::Uuid;
 
 use crate::graphql::schema::{
-    execute_graphql, execute_graphql_with_browser_id, execute_graphql_with_errors,
-    execute_graphql_with_errors_as, user_a, user_b, TEST_BROWSER_ID, USER_A_ID,
+    execute_graphql, execute_graphql_with_errors, execute_graphql_with_errors_as, user_b,
+    TEST_BROWSER_ID, USER_A_ID,
 };
 
 const TRIAL_ID: &str = "33333333-3333-3333-3333-333333333333";
@@ -176,8 +177,10 @@ async fn other_users_trial_looks_like_a_missing_trial(pool: PgPool) {
 )]
 async fn rejects_a_missing_browser_id(pool: PgPool) {
     let query = rate(COMPLETED_TRIAL_ID, 3);
+    let user_without_browser_id = User::logged_in(UserId(USER_A_ID), None);
 
-    let response = execute_graphql_with_browser_id(pool.clone(), &user_a(), None, &query).await;
+    let response =
+        execute_graphql_with_errors_as(pool.clone(), &user_without_browser_id, &query).await;
 
     assert_eq!(
         error_code(&response).as_deref(),
@@ -247,6 +250,54 @@ async fn summary_without_reviews_is_null(pool: PgPool) {
     assert_eq!(
         data,
         json!({ "trial": { "myRating": null, "otherReviewCount": 0, "weightedAverageRating": null } })
+    );
+}
+
+#[sqlx::test(
+    migrations = "./migrations",
+    fixtures(
+        "../../fixtures/projects.sql",
+        "../../fixtures/trials.sql",
+        "../../fixtures/steps.sql"
+    )
+)]
+async fn completing_a_trial_returns_an_empty_summary(pool: PgPool) {
+    sqlx::query("UPDATE steps SET completed_at = NOW() WHERE completed_at IS NULL")
+        .execute(&pool)
+        .await
+        .unwrap();
+    let data = execute_graphql(
+        pool,
+        &format!(
+            r#"mutation {{ completeTrial(id: "{TRIAL_ID}") {{
+                myRating otherReviewCount weightedAverageRating
+            }} }}"#
+        ),
+    )
+    .await;
+
+    assert_eq!(
+        data,
+        json!({ "completeTrial": { "myRating": null, "otherReviewCount": 0, "weightedAverageRating": null } })
+    );
+}
+
+#[sqlx::test(
+    migrations = "./migrations",
+    fixtures("../../fixtures/projects.sql", "../../fixtures/trials.sql")
+)]
+async fn creating_a_trial_returns_an_empty_summary(pool: PgPool) {
+    let data = execute_graphql(
+        pool,
+        r#"mutation { createTrial(input: { projectId: "11111111-1111-1111-1111-111111111111" }) {
+            myRating otherReviewCount weightedAverageRating
+        } }"#,
+    )
+    .await;
+
+    assert_eq!(
+        data,
+        json!({ "createTrial": { "myRating": null, "otherReviewCount": 0, "weightedAverageRating": null } })
     );
 }
 
