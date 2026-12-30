@@ -1,11 +1,10 @@
-use async_graphql::{Enum, InputObject, Json, MaybeUndefined, Object, Result, ID};
+use async_graphql::{Enum, InputObject, Json, MaybeUndefined, Object, ID};
 use chrono::{DateTime, FixedOffset};
 
 use crate::domain::models::parameter::{Parameter as DomainParameter, ParameterContent};
 use crate::domain::models::step::Step as DomainStep;
 use crate::domain::models::trial::review_summary::ReviewSummary;
 use crate::domain::models::trial::{Trial as DomainTrial, TrialStatus as DomainTrialStatus};
-use crate::presentation::graphql::error::common::missing_after_use_case;
 
 #[derive(Enum, Copy, Clone, Eq, PartialEq)]
 pub enum TrialStatus {
@@ -117,10 +116,9 @@ impl From<DomainStep> for Step {
 pub struct Trial(pub DomainTrial);
 
 impl Trial {
-    fn review_summary(&self) -> Result<ReviewSummary> {
-        self.0.review_summary().ok_or_else(|| {
-            missing_after_use_case("review summary was selected but not requested from use case")
-        })
+    /// 集計を載せるのは get 系と rate_trial の use_case だけ。ほかの mutation が返す Trial はまだレビューがつかないため、未ロードはレビューなしとして扱う。
+    fn review_summary(&self) -> ReviewSummary {
+        self.0.review_summary().unwrap_or_default()
     }
 }
 
@@ -159,17 +157,17 @@ impl Trial {
     }
 
     /// ログイン中のユーザー自身の星（0〜5）。未レビューなら null で、星0とは区別する
-    async fn my_rating(&self) -> Result<Option<i32>> {
-        Ok(self.review_summary()?.my_rating.map(i32::from))
+    async fn my_rating(&self) -> Option<i32> {
+        self.review_summary().my_rating.map(i32::from)
     }
 
     /// 他の人のレビューの件数。未ログインの人のレビューも含む
-    async fn other_review_count(&self) -> Result<i32> {
-        Ok(self.review_summary()?.others_count as i32)
+    async fn other_review_count(&self) -> i32 {
+        self.review_summary().others_count as i32
     }
 
-    async fn weighted_average_rating(&self) -> Result<Option<f64>> {
-        Ok(self.review_summary()?.weighted_average)
+    async fn weighted_average_rating(&self) -> Option<f64> {
+        self.review_summary().weighted_average
     }
 }
 
