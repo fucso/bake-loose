@@ -252,6 +252,54 @@ async fn summary_without_reviews_is_null(pool: PgPool) {
 
 #[sqlx::test(
     migrations = "./migrations",
+    fixtures(
+        "../../fixtures/projects.sql",
+        "../../fixtures/trials.sql",
+        "../../fixtures/steps.sql"
+    )
+)]
+async fn completing_a_trial_returns_an_empty_summary(pool: PgPool) {
+    sqlx::query("UPDATE steps SET completed_at = NOW() WHERE completed_at IS NULL")
+        .execute(&pool)
+        .await
+        .unwrap();
+    let data = execute_graphql(
+        pool,
+        &format!(
+            r#"mutation {{ completeTrial(id: "{TRIAL_ID}") {{
+                myRating otherReviewCount weightedAverageRating
+            }} }}"#
+        ),
+    )
+    .await;
+
+    assert_eq!(
+        data,
+        json!({ "completeTrial": { "myRating": null, "otherReviewCount": 0, "weightedAverageRating": null } })
+    );
+}
+
+#[sqlx::test(
+    migrations = "./migrations",
+    fixtures("../../fixtures/projects.sql", "../../fixtures/trials.sql")
+)]
+async fn creating_a_trial_returns_an_empty_summary(pool: PgPool) {
+    let data = execute_graphql(
+        pool,
+        r#"mutation { createTrial(input: { projectId: "11111111-1111-1111-1111-111111111111" }) {
+            myRating otherReviewCount weightedAverageRating
+        } }"#,
+    )
+    .await;
+
+    assert_eq!(
+        data,
+        json!({ "createTrial": { "myRating": null, "otherReviewCount": 0, "weightedAverageRating": null } })
+    );
+}
+
+#[sqlx::test(
+    migrations = "./migrations",
     fixtures("../../fixtures/projects.sql", "../../fixtures/trials.sql")
 )]
 async fn own_zero_stars_is_distinct_from_unreviewed(pool: PgPool) {
