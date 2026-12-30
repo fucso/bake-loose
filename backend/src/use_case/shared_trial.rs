@@ -1,4 +1,4 @@
-use crate::domain::errors::user_error;
+use crate::domain::errors::accessor_error;
 pub mod rate_shared_trial;
 pub mod view_shared_trial;
 
@@ -16,7 +16,7 @@ pub struct SharedTrialView {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Error {
-    User(user_error::Error),
+    Accessor(accessor_error::Error),
     NotFound,
     Domain(trial_review_error::Error),
     LoginRequired,

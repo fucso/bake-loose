@@ -17,7 +17,7 @@ impl ProjectMutation {
     ) -> Result<Project> {
         let mut uow = ctx.create_unit_of_work()?;
         let input = create_project::Input {
-            user: ctx.user()?.clone(),
+            accessor: ctx.accessor()?.clone(),
             name: input.name,
         };
 

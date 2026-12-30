@@ -23,7 +23,7 @@ impl UserFacingError for trial_review_error::Error {
 impl UserFacingError for rate_trial::Error {
     fn to_user_facing(&self) -> GraphQLError {
         match self {
-            rate_trial::Error::User(e) => e.to_user_facing(),
+            rate_trial::Error::Accessor(e) => e.to_user_facing(),
             rate_trial::Error::NotFound => not_found("Trial"),
             rate_trial::Error::Domain(e) => e.to_user_facing(),
             rate_trial::Error::Conflict { entity, field } => conflict_error(entity, field),
