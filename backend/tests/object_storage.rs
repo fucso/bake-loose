@@ -6,9 +6,7 @@
 use std::time::Duration;
 
 use bake_loose::constant::env::load_object_storage;
-use bake_loose::infrastructure::object_storage::connect;
-use bake_loose::ports::{ObjectKey, ObjectStorage};
-use bake_loose::repository::S3ObjectStorage;
+use bake_loose::infrastructure::object_storage::{ObjectKey, S3ObjectStorage};
 use reqwest::StatusCode;
 use uuid::Uuid;
 
@@ -17,7 +15,7 @@ const PNG: &[u8] = b"\x89PNG\r\n\x1a\nnot-really-a-png";
 fn storage() -> S3ObjectStorage {
     let mut config = load_object_storage().expect("S3_* の環境変数を設定してください");
     config.public_endpoint = config.endpoint.clone();
-    S3ObjectStorage::new(connect(&config).expect("Failed to build the storage client"))
+    S3ObjectStorage::connect(&config).expect("Failed to build the storage client")
 }
 
 fn unique_key() -> ObjectKey {
@@ -96,7 +94,7 @@ async fn deleting_missing_object_succeeds() {
 async fn deleting_in_missing_bucket_fails() {
     let mut config = load_object_storage().expect("S3_* の環境変数を設定してください");
     config.bucket = format!("missing-{}", Uuid::new_v4());
-    let storage = S3ObjectStorage::new(connect(&config).unwrap());
+    let storage = S3ObjectStorage::connect(&config).unwrap();
 
     assert!(storage.delete(&unique_key()).await.is_err());
 }
