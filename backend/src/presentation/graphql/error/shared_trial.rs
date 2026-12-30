@@ -5,7 +5,7 @@ use crate::use_case::shared_trial::Error;
 impl UserFacingError for Error {
     fn to_user_facing(&self) -> GraphQLError {
         match self {
-            Error::User(e) => e.to_user_facing(),
+            Error::Accessor(e) => e.to_user_facing(),
             Error::NotFound => not_found("Trial"),
             Error::Domain(e) => e.to_user_facing(),
             Error::LoginRequired => GraphQLError::new(

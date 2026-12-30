@@ -47,7 +47,7 @@ pub(crate) async fn load_review_summaries<U: UnitOfWork>(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::domain::models::user::BrowserId;
+    use crate::domain::models::accessor::BrowserId;
     use crate::ports::TrialRepository;
     use crate::use_case::test::{test_owner, MockUnitOfWork};
     use std::slice;

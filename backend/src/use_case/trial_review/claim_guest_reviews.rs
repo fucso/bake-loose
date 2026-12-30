@@ -1,4 +1,4 @@
-use crate::domain::models::user::BrowserId;
+use crate::domain::models::accessor::BrowserId;
 use crate::domain::models::user::UserId;
 use crate::ports::trial_review_repository::TrialReviewRepository;
 use crate::ports::{RepositoryError, UnitOfWork};

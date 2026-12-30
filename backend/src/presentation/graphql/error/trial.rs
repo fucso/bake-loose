@@ -64,7 +64,7 @@ impl UserFacingError for trial_error::Error {
 impl UserFacingError for create_trial::Error {
     fn to_user_facing(&self) -> GraphQLError {
         match self {
-            create_trial::Error::User(e) => e.to_user_facing(),
+            create_trial::Error::Accessor(e) => e.to_user_facing(),
             create_trial::Error::ProjectNotFound => not_found("Project"),
             create_trial::Error::Domain(e) => e.to_user_facing(),
             create_trial::Error::Conflict { entity, field } => conflict_error(entity, field),
@@ -82,7 +82,7 @@ impl From<create_trial::Error> for async_graphql::Error {
 impl UserFacingError for update_trial::Error {
     fn to_user_facing(&self) -> GraphQLError {
         match self {
-            update_trial::Error::User(e) => e.to_user_facing(),
+            update_trial::Error::Accessor(e) => e.to_user_facing(),
             update_trial::Error::NotFound => not_found("Trial"),
             update_trial::Error::Domain(e) => e.to_user_facing(),
             update_trial::Error::ReferenceNotFound { entity } => reference_not_found(entity),
@@ -101,7 +101,7 @@ impl From<update_trial::Error> for async_graphql::Error {
 impl UserFacingError for complete_trial::Error {
     fn to_user_facing(&self) -> GraphQLError {
         match self {
-            complete_trial::Error::User(e) => e.to_user_facing(),
+            complete_trial::Error::Accessor(e) => e.to_user_facing(),
             complete_trial::Error::NotFound => not_found("Trial"),
             complete_trial::Error::Domain(e) => e.to_user_facing(),
             complete_trial::Error::ReferenceNotFound { entity } => reference_not_found(entity),
@@ -120,7 +120,7 @@ impl From<complete_trial::Error> for async_graphql::Error {
 impl UserFacingError for add_step::Error {
     fn to_user_facing(&self) -> GraphQLError {
         match self {
-            add_step::Error::User(e) => e.to_user_facing(),
+            add_step::Error::Accessor(e) => e.to_user_facing(),
             add_step::Error::NotFound => not_found("Trial"),
             add_step::Error::Domain(e) => e.to_user_facing(),
             add_step::Error::ReferenceNotFound { entity } => reference_not_found(entity),
@@ -139,7 +139,7 @@ impl From<add_step::Error> for async_graphql::Error {
 impl UserFacingError for update_step::Error {
     fn to_user_facing(&self) -> GraphQLError {
         match self {
-            update_step::Error::User(e) => e.to_user_facing(),
+            update_step::Error::Accessor(e) => e.to_user_facing(),
             update_step::Error::NotFound => not_found("Trial"),
             update_step::Error::Domain(e) => e.to_user_facing(),
             update_step::Error::ReferenceNotFound { entity } => reference_not_found(entity),
@@ -158,7 +158,7 @@ impl From<update_step::Error> for async_graphql::Error {
 impl UserFacingError for add_parameter::Error {
     fn to_user_facing(&self) -> GraphQLError {
         match self {
-            add_parameter::Error::User(e) => e.to_user_facing(),
+            add_parameter::Error::Accessor(e) => e.to_user_facing(),
             add_parameter::Error::NotFound => not_found("Trial"),
             add_parameter::Error::Domain(e) => e.to_user_facing(),
             add_parameter::Error::ReferenceNotFound { entity } => reference_not_found(entity),
@@ -177,7 +177,7 @@ impl From<add_parameter::Error> for async_graphql::Error {
 impl UserFacingError for remove_parameter::Error {
     fn to_user_facing(&self) -> GraphQLError {
         match self {
-            remove_parameter::Error::User(e) => e.to_user_facing(),
+            remove_parameter::Error::Accessor(e) => e.to_user_facing(),
             remove_parameter::Error::NotFound => not_found("Trial"),
             remove_parameter::Error::Domain(e) => e.to_user_facing(),
             remove_parameter::Error::ReferenceNotFound { entity } => reference_not_found(entity),
@@ -196,7 +196,7 @@ impl From<remove_parameter::Error> for async_graphql::Error {
 impl UserFacingError for update_parameter::Error {
     fn to_user_facing(&self) -> GraphQLError {
         match self {
-            update_parameter::Error::User(e) => e.to_user_facing(),
+            update_parameter::Error::Accessor(e) => e.to_user_facing(),
             update_parameter::Error::NotFound => not_found("Trial"),
             update_parameter::Error::Domain(e) => e.to_user_facing(),
             update_parameter::Error::ReferenceNotFound { entity } => reference_not_found(entity),
@@ -215,7 +215,7 @@ impl From<update_parameter::Error> for async_graphql::Error {
 impl UserFacingError for complete_step::Error {
     fn to_user_facing(&self) -> GraphQLError {
         match self {
-            complete_step::Error::User(e) => e.to_user_facing(),
+            complete_step::Error::Accessor(e) => e.to_user_facing(),
             complete_step::Error::NotFound => not_found("Trial"),
             complete_step::Error::Domain(e) => e.to_user_facing(),
             complete_step::Error::ReferenceNotFound { entity } => reference_not_found(entity),
@@ -234,7 +234,7 @@ impl From<complete_step::Error> for async_graphql::Error {
 impl UserFacingError for get_trial::Error {
     fn to_user_facing(&self) -> GraphQLError {
         match self {
-            get_trial::Error::User(e) => e.to_user_facing(),
+            get_trial::Error::Accessor(e) => e.to_user_facing(),
             get_trial::Error::Infrastructure(e) => internal_error(e),
         }
     }
@@ -249,7 +249,7 @@ impl From<get_trial::Error> for async_graphql::Error {
 impl UserFacingError for list_trials_by_project::Error {
     fn to_user_facing(&self) -> GraphQLError {
         match self {
-            list_trials_by_project::Error::User(e) => e.to_user_facing(),
+            list_trials_by_project::Error::Accessor(e) => e.to_user_facing(),
             list_trials_by_project::Error::Infrastructure(e) => internal_error(e),
         }
     }

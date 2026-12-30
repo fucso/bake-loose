@@ -8,7 +8,7 @@ use crate::use_case::project::{create_project, get_project, list_projects};
 impl UserFacingError for get_project::Error {
     fn to_user_facing(&self) -> GraphQLError {
         match self {
-            get_project::Error::User(e) => e.to_user_facing(),
+            get_project::Error::Accessor(e) => e.to_user_facing(),
             get_project::Error::Infrastructure(e) => {
                 // インフラエラーの詳細は隠蔽
                 log::error!("Infrastructure error: {}", e);
@@ -38,7 +38,7 @@ impl UserFacingError for project_error::Error {
 impl UserFacingError for create_project::Error {
     fn to_user_facing(&self) -> GraphQLError {
         match self {
-            create_project::Error::User(e) => e.to_user_facing(),
+            create_project::Error::Accessor(e) => e.to_user_facing(),
             create_project::Error::Domain(e) => e.to_user_facing(),
             create_project::Error::DuplicateName => {
                 GraphQLError::new("同じ名前のプロジェクトが既に存在します", "DUPLICATE_ERROR")
@@ -61,7 +61,7 @@ impl From<create_project::Error> for async_graphql::Error {
 impl UserFacingError for list_projects::Error {
     fn to_user_facing(&self) -> GraphQLError {
         match self {
-            list_projects::Error::User(e) => e.to_user_facing(),
+            list_projects::Error::Accessor(e) => e.to_user_facing(),
             list_projects::Error::Infrastructure(e) => {
                 log::error!("Infrastructure error: {}", e);
                 GraphQLError::new("内部エラーが発生しました", "INTERNAL_ERROR")

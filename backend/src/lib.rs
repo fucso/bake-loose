@@ -19,7 +19,7 @@ use serde::{Deserialize, Serialize};
 use sqlx::PgPool;
 use tower_http::cors::{Any, CorsLayer};
 
-use crate::domain::models::user::{BrowserId, User};
+use crate::domain::models::accessor::{Accessor, BrowserId};
 use crate::infrastructure::firebase_auth::TokenVerifier;
 use crate::presentation::graphql::{build_schema, AppSchema};
 use crate::repository::PgUnitOfWork;
@@ -69,7 +69,7 @@ struct AuthState {
 async fn authenticate(State(auth): State<AuthState>, mut req: Request, next: Next) -> Response {
     let browser_id = browser_id(req.headers());
     if !req.headers().contains_key(header::AUTHORIZATION) {
-        req.extensions_mut().insert(User::guest(browser_id));
+        req.extensions_mut().insert(Accessor::guest(browser_id));
         return next.run(req).await;
     }
     let Some(token) = bearer_token(&req) else {
@@ -84,8 +84,8 @@ async fn authenticate(State(auth): State<AuthState>, mut req: Request, next: Nex
     };
 
     let mut uow = PgUnitOfWork::new(auth.pool.clone());
-    let user_id = match ensure_user::execute(&mut uow, &firebase_uid).await {
-        Ok(user_id) => user_id,
+    let user = match ensure_user::execute(&mut uow, &firebase_uid).await {
+        Ok(user) => user,
         Err(e) => {
             tracing::error!("Failed to resolve user: {:?}", e);
             return StatusCode::INTERNAL_SERVER_ERROR.into_response();
@@ -94,14 +94,14 @@ async fn authenticate(State(auth): State<AuthState>, mut req: Request, next: Nex
 
     // ログイン後の画面が最初に表示するデータに反映するため、GraphQL を実行する前に紐づける
     if let Some(browser_id) = browser_id {
-        if let Err(e) = claim_guest_reviews::execute(&mut uow, &user_id, &browser_id).await {
+        if let Err(e) = claim_guest_reviews::execute(&mut uow, user.id(), &browser_id).await {
             tracing::error!("Failed to claim guest reviews: {:?}", e);
             return StatusCode::INTERNAL_SERVER_ERROR.into_response();
         }
     }
 
     req.extensions_mut()
-        .insert(User::logged_in(user_id, browser_id));
+        .insert(Accessor::logged_in(user, browser_id));
     next.run(req).await
 }
 
@@ -123,10 +123,10 @@ fn unauthenticated() -> Response {
 
 async fn graphql_handler(
     schema: axum::extract::Extension<AppSchema>,
-    axum::extract::Extension(user): axum::extract::Extension<User>,
+    axum::extract::Extension(accessor): axum::extract::Extension<Accessor>,
     req: GraphQLRequest,
 ) -> GraphQLResponse {
-    schema.execute(req.into_inner().data(user)).await.into()
+    schema.execute(req.into_inner().data(accessor)).await.into()
 }
 
 pub const BROWSER_ID_HEADER: &str = "x-browser-id";

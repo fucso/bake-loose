@@ -1,8 +1,9 @@
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
+use crate::domain::models::accessor::BrowserId;
 use crate::domain::models::trial::TrialId;
-use crate::domain::models::user::{BrowserId, UserId};
+use crate::domain::models::user::UserId;
 
 pub const MIN_RATING: u8 = 0;
 pub const MAX_RATING: u8 = 5;

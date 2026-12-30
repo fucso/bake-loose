@@ -1,6 +1,7 @@
+use crate::domain::models::accessor::BrowserId;
 use crate::domain::models::trial::Trial;
 use crate::domain::models::trial_review::TrialReview;
-use crate::domain::models::user::{BrowserId, UserId};
+use crate::domain::models::user::UserId;
 use crate::domain::validators::trial_review::{rating_validator, trial_status_validator};
 
 pub use crate::domain::errors::trial_review_error::Error;

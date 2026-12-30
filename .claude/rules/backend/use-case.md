@@ -10,9 +10,9 @@ paths: backend/src/use_case/**/*.rs
 
 ## 認証
 
-- use_case は呼び出し元の `User` を受け取る。`ensure_user` は呼び出し元を特定する側なので受け取らない。
-- ログインが必要な use_case は、最初に `user.require_login()` を呼び、戻り値の `UserId` を使う。
-- ブラウザID が要る use_case は `user.require_browser_id()` を呼ぶ。
+- use_case は呼び出し元の `Accessor` を受け取る。`ensure_user` は呼び出し元を特定する側なので受け取らない。
+- ログインが必要な use_case は、最初に `accessor.require_login()` を呼び、戻り値の `User` の ID を使う。
+- ブラウザID が要る use_case は `accessor.require_browser_id()` を呼ぶ。
 
 ## トランザクション
 

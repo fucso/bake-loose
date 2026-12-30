@@ -1,4 +1,4 @@
-use crate::domain::models::user::UserId;
+use crate::domain::models::user::User;
 use crate::ports::user_repository::UserRepository;
 use crate::ports::UnitOfWork;
 use crate::use_case::user::save_user_if_absent;
@@ -12,18 +12,18 @@ fn infrastructure(e: impl std::fmt::Debug) -> Error {
     Error::Infrastructure(format!("{:?}", e))
 }
 
-pub async fn execute<U: UnitOfWork>(uow: &mut U, firebase_uid: &str) -> Result<UserId, Error> {
-    if let Some(user_id) = uow
+pub async fn execute<U: UnitOfWork>(uow: &mut U, firebase_uid: &str) -> Result<User, Error> {
+    if let Some(user) = uow
         .user_repository()
         .find_by_firebase_uid(firebase_uid)
         .await
         .map_err(infrastructure)?
     {
-        return Ok(user_id);
+        return Ok(user);
     }
 
     uow.begin().await.map_err(infrastructure)?;
-    save_user_if_absent(uow, &UserId::new(), firebase_uid)
+    save_user_if_absent(uow, &User::new(), firebase_uid)
         .await
         .map_err(infrastructure)?;
     uow.commit().await.map_err(infrastructure)?;
@@ -45,14 +45,14 @@ mod tests {
     async fn test_creates_user_when_absent() {
         let mut uow = MockUnitOfWork::default();
 
-        let user_id = execute(&mut uow, "firebase-uid-1").await.unwrap();
+        let user = execute(&mut uow, "firebase-uid-1").await.unwrap();
 
         assert!(uow
             .user_repository()
             .find_by_firebase_uid("firebase-uid-1")
             .await
             .unwrap()
-            .is_some_and(|stored| stored == user_id));
+            .is_some_and(|stored| stored == user));
         assert_eq!(uow.commit_count(), 1);
     }
 

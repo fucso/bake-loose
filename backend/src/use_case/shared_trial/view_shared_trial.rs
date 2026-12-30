@@ -1,7 +1,7 @@
 use uuid::Uuid;
 
+use crate::domain::models::accessor::Accessor;
 use crate::domain::models::trial::TrialId;
-use crate::domain::models::user::User;
 use crate::ports::trial_review_repository::TrialReviewRepository;
 use crate::ports::UnitOfWork;
 
@@ -10,13 +10,13 @@ use super::{find_completed, Error, SharedTrialView};
 pub async fn execute<U: UnitOfWork>(
     uow: &mut U,
     trial_id: Uuid,
-    user: &User,
+    accessor: &Accessor,
 ) -> Result<SharedTrialView, Error> {
-    user.require_browser_id().map_err(Error::User)?;
+    accessor.require_browser_id().map_err(Error::Accessor)?;
     let trial = find_completed(uow, &TrialId(trial_id)).await?;
     let standing = uow
         .trial_review_repository()
-        .standing(trial.id(), user)
+        .standing(trial.id(), accessor)
         .await?;
     Ok(SharedTrialView { trial, standing })
 }
@@ -24,9 +24,10 @@ pub async fn execute<U: UnitOfWork>(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::domain::models::accessor::BrowserId;
     use crate::domain::models::trial::Trial;
     use crate::domain::models::trial_review::ReviewerStanding;
-    use crate::domain::models::user::{BrowserId, UserId};
+    use crate::domain::models::user::User;
     use crate::ports::TrialRepository;
     use crate::use_case::shared_trial::rate_shared_trial;
     use crate::use_case::test::{test_owner, MockUnitOfWork};
@@ -42,8 +43,8 @@ mod tests {
         id
     }
 
-    fn guest() -> User {
-        User::guest(Some(BrowserId(Uuid::new_v4())))
+    fn guest() -> Accessor {
+        Accessor::guest(Some(BrowserId(Uuid::new_v4())))
     }
 
     #[tokio::test]
@@ -75,19 +76,19 @@ mod tests {
     async fn test_returns_the_reviewers_own_rating() {
         let mut uow = MockUnitOfWork::default();
         let trial_id = seed_trial(&mut uow, true).await;
-        let user = User::logged_in(UserId::new(), Some(BrowserId(Uuid::new_v4())));
+        let accessor = Accessor::logged_in(User::new(), Some(BrowserId(Uuid::new_v4())));
         rate_shared_trial::execute(
             &mut uow,
             rate_shared_trial::Input {
                 trial_id,
-                user: user.clone(),
+                accessor: accessor.clone(),
                 rating: 0,
             },
         )
         .await
         .unwrap();
 
-        let view = execute(&mut uow, trial_id, &user).await.unwrap();
+        let view = execute(&mut uow, trial_id, &accessor).await.unwrap();
 
         assert_eq!(view.standing.my_rating, Some(0));
     }
