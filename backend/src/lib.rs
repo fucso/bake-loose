@@ -23,7 +23,6 @@ use crate::domain::models::accessor::{Accessor, BrowserId};
 use crate::infrastructure::firebase_auth::TokenVerifier;
 use crate::presentation::graphql::{build_schema, AppSchema};
 use crate::repository::PgUnitOfWork;
-use crate::use_case::trial_review::claim_guest_reviews;
 use crate::use_case::user::ensure_user;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -84,25 +83,17 @@ async fn authenticate(State(auth): State<AuthState>, mut req: Request, next: Nex
     };
 
     let mut uow = PgUnitOfWork::new(auth.pool.clone());
-    let user = match ensure_user::execute(&mut uow, &firebase_uid).await {
-        Ok(user) => user,
+    match ensure_user::execute(&mut uow, &firebase_uid).await {
+        Ok(user) => {
+            req.extensions_mut()
+                .insert(Accessor::logged_in(user, browser_id));
+            next.run(req).await
+        }
         Err(e) => {
             tracing::error!("Failed to resolve user: {:?}", e);
-            return StatusCode::INTERNAL_SERVER_ERROR.into_response();
-        }
-    };
-
-    // ログイン後の画面が最初に表示するデータに反映するため、GraphQL を実行する前に紐づける
-    if let Some(browser_id) = browser_id {
-        if let Err(e) = claim_guest_reviews::execute(&mut uow, user.id(), &browser_id).await {
-            tracing::error!("Failed to claim guest reviews: {:?}", e);
-            return StatusCode::INTERNAL_SERVER_ERROR.into_response();
+            StatusCode::INTERNAL_SERVER_ERROR.into_response()
         }
     }
-
-    req.extensions_mut()
-        .insert(Accessor::logged_in(user, browser_id));
-    next.run(req).await
 }
 
 fn bearer_token(req: &Request) -> Option<&str> {

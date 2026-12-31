@@ -8,7 +8,7 @@ use crate::ports::trial_review_repository::{
     GuestSaveOutcome, ReviewerStanding, TrialReviewRepository,
 };
 use crate::ports::UnitOfWork;
-use crate::use_case::trial_review::save_review;
+use crate::use_case::trial_review::{claim_guest_reviews, save_review};
 
 use super::{find_completed, Error, SharedTrialView};
 
@@ -33,6 +33,9 @@ pub async fn execute<U: UnitOfWork>(uow: &mut U, input: Input) -> Result<SharedT
     )
     .map_err(Error::Domain)?;
 
+    if let Some(user_id) = input.accessor.user_id() {
+        claim_guest_reviews::execute(uow, user_id, input.accessor.browser_id()).await?;
+    }
     uow.begin()
         .await
         .map_err(|e| Error::Infrastructure(format!("{:?}", e)))?;
@@ -220,5 +223,27 @@ mod tests {
             );
             assert_eq!(uow.commit_count(), 0);
         }
+    }
+
+    #[tokio::test]
+    async fn test_logged_in_rating_claims_guest_review_of_the_browser() {
+        let mut uow = MockUnitOfWork::default();
+        let trial_id = seed_trial(&mut uow, true).await;
+        let browser = BrowserId(Uuid::new_v4());
+        execute(&mut uow, input(trial_id, &guest(browser), 2))
+            .await
+            .unwrap();
+
+        execute(&mut uow, input(trial_id, &logged_in(browser), 5))
+            .await
+            .unwrap();
+
+        let tally = uow
+            .trial_review_repository()
+            .tally_by_trials(&[TrialId(trial_id)], &test_owner())
+            .await
+            .unwrap();
+        assert_eq!(tally[&TrialId(trial_id)].others_count, 1);
+        assert_eq!(tally[&TrialId(trial_id)].others_rating_sum, 5);
     }
 }

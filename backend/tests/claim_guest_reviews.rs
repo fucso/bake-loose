@@ -166,7 +166,7 @@ async fn an_existing_user_gets_every_guest_review_of_the_browser(pool: PgPool) {
     let browser = Uuid::new_v4();
     guest_rates(&app, browser, &trials, &[2, 5]).await;
 
-    call(&app, Some(REVIEWER), Some(browser), "{ projects { id } }").await;
+    call(&app, Some(REVIEWER), Some(browser), &view(trials[0])).await;
 
     assert_eq!(
         reviews(&pool).await,
@@ -188,7 +188,7 @@ async fn the_users_own_review_wins_and_the_summary_counts_it_once(pool: PgPool) 
     let browser = Uuid::new_v4();
     guest_rates(&app, browser, &trials, &[1, 3]).await;
 
-    call(&app, Some(REVIEWER), Some(browser), "{ projects { id } }").await;
+    call(&app, Some(REVIEWER), Some(browser), &view(trials[0])).await;
 
     assert_eq!(
         reviews(&pool).await,
@@ -211,8 +211,8 @@ async fn reviews_already_linked_to_a_user_stay_when_another_user_logs_in(pool: P
     call(&app, Some(REVIEWER), Some(browser), &rate(trials[0], 4)).await;
     guest_rates(&app, browser, &trials[1..], &[2]).await;
 
-    call(&app, Some(OTHER), Some(browser), "{ projects { id } }").await;
-    call(&app, Some(OWNER), Some(browser), "{ projects { id } }").await;
+    call(&app, Some(OTHER), Some(browser), &view(trials[0])).await;
+    call(&app, Some(OWNER), Some(browser), &view(trials[0])).await;
 
     let mut expected = owned_by(REVIEWER, &[(trials[0], 4)]);
     expected.extend(owned_by(OTHER, &[(trials[1], 2)]));
@@ -227,14 +227,8 @@ async fn other_browsers_reviews_are_not_linked(pool: PgPool) {
     let other_browser = Uuid::new_v4();
     guest_rates(&app, other_browser, &trials, &[2]).await;
 
-    call(
-        &app,
-        Some(REVIEWER),
-        Some(Uuid::new_v4()),
-        "{ projects { id } }",
-    )
-    .await;
-    call(&app, Some(REVIEWER), None, "{ projects { id } }").await;
+    call(&app, Some(REVIEWER), Some(Uuid::new_v4()), &view(trials[0])).await;
+    call(&app, Some(REVIEWER), None, &view(trials[0])).await;
 
     assert_eq!(reviews(&pool).await, vec![(trials[0], None, 2)]);
 }
@@ -301,9 +295,8 @@ async fn concurrent_logins_of_two_users_give_the_reviews_to_one_of_them(pool: Pg
         .map(|index| {
             let app = app.clone();
             let uid = if index % 2 == 0 { REVIEWER } else { OTHER };
-            tokio::spawn(async move {
-                call(&app, Some(uid), Some(browser), "{ projects { id } }").await
-            })
+            let trial_id = trials[0];
+            tokio::spawn(async move { call(&app, Some(uid), Some(browser), &view(trial_id)).await })
         })
         .collect();
     for request in requests {
