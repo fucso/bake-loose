@@ -4,6 +4,8 @@ pub mod infrastructure;
 pub mod ports;
 pub mod presentation;
 pub mod repository;
+#[cfg(feature = "testing")]
+pub mod testing;
 pub mod use_case;
 
 use async_graphql::ErrorExtensions;
@@ -35,7 +37,6 @@ pub struct HealthResponse {
     pub message: String,
 }
 
-/// [`global::init`] で初期化した値でリクエストを処理する
 pub fn create_app() -> Router {
     let schema = build_schema();
 
@@ -58,12 +59,6 @@ pub fn create_app() -> Router {
         .layer(cors)
         // async-graphql は、multipart ではないリクエストが Upload の変数にファイルの参照を書くと panic する
         .layer(CatchPanicLayer::new())
-}
-
-pub fn create_app_with(resources: global::Resources) -> Router {
-    create_app().layer(middleware::from_fn(move |req: Request, next: Next| {
-        global::scope(resources.clone(), next.run(req))
-    }))
 }
 
 async fn health_check() -> Json<HealthResponse> {
