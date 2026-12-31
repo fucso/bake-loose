@@ -5,7 +5,6 @@ use sqlx::PgPool;
 use super::helpers::{added_image, create_trial_with_step, jpeg};
 use crate::graphql::schema::execute_graphql;
 
-/// `image` は `id` と `url` を持つ
 async fn assert_readable(image: &Value, expected: &[u8]) {
     let url = image["url"].as_str().unwrap();
     let key = format!("/images/{}.jpg?", image["id"].as_str().unwrap());

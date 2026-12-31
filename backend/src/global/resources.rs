@@ -4,14 +4,13 @@ use std::sync::{Arc, OnceLock};
 use sqlx::PgPool;
 
 use crate::infrastructure::firebase_auth::TokenVerifier;
-use crate::infrastructure::object_storage::S3ObjectStorage;
+use crate::ports::ImageStorage;
 
 #[derive(Clone)]
 pub struct Resources {
     pub pool: PgPool,
     pub token_verifier: Arc<TokenVerifier>,
-    /// `ImageStorage` の実装は repository にある
-    pub image_storage: Arc<S3ObjectStorage>,
+    pub image_storage: Arc<dyn ImageStorage>,
 }
 
 static RESOURCES: OnceLock<Resources> = OnceLock::new();
@@ -36,7 +35,7 @@ pub fn token_verifier() -> Arc<TokenVerifier> {
     current().token_verifier
 }
 
-pub fn image_storage() -> Arc<S3ObjectStorage> {
+pub fn image_storage() -> Arc<dyn ImageStorage> {
     current().image_storage
 }
 

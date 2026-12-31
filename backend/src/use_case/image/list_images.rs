@@ -21,7 +21,7 @@ impl From<RepositoryError> for Error {
     }
 }
 
-pub async fn execute<U: UnitOfWork, S: ImageStorage>(
+pub async fn execute<U: UnitOfWork, S: ImageStorage + ?Sized>(
     uow: &mut U,
     storage: &S,
     input: Input,

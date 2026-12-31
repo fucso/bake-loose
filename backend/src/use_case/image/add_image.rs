@@ -32,7 +32,7 @@ impl From<RepositoryError> for Error {
     }
 }
 
-pub async fn execute<U: UnitOfWork, S: ImageStorage>(
+pub async fn execute<U: UnitOfWork, S: ImageStorage + ?Sized>(
     uow: &mut U,
     storage: &S,
     input: Input,
@@ -56,7 +56,7 @@ pub async fn execute<U: UnitOfWork, S: ImageStorage>(
 
 /// 対象のロックを持ったまま実体を保存するので、同時の追加は直列になり、上限を超えない。
 /// 実体を保存してから行を作るので、取得できる画像には必ず実体がある（失敗すると実体だけが残り得る）
-async fn add_to_locked_target<U: UnitOfWork, S: ImageStorage>(
+async fn add_to_locked_target<U: UnitOfWork, S: ImageStorage + ?Sized>(
     uow: &mut U,
     storage: &S,
     target: ImageTarget,

@@ -11,7 +11,7 @@ pub struct ImageWithUrl {
     pub url: String,
 }
 
-async fn with_url<S: ImageStorage>(
+async fn with_url<S: ImageStorage + ?Sized>(
     storage: &S,
     image: Image,
 ) -> Result<ImageWithUrl, RepositoryError> {
