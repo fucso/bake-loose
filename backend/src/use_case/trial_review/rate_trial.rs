@@ -1,4 +1,5 @@
 use crate::domain::errors::accessor_error;
+use crate::domain::validators::accessor::accessor_validator;
 use std::slice;
 
 use uuid::Uuid;
@@ -46,13 +47,9 @@ pub async fn execute<U: UnitOfWork>(
     return_scope: TrialScope,
     summary: ReviewSummaryRequest,
 ) -> Result<Trial, Error> {
-    let user = input.accessor.require_login().map_err(Error::Accessor)?;
+    let user = accessor_validator::require_login(&input.accessor).map_err(Error::Accessor)?;
     let rating = u8::try_from(input.rating)
         .map_err(|_| Error::Domain(trial_review_error::Error::RatingOutOfRange))?;
-    let browser_id = input
-        .accessor
-        .require_browser_id()
-        .map_err(Error::Accessor)?;
     let mut trial = uow
         .trial_repository()
         .find_by_id(&TrialId(input.trial_id), user.id(), return_scope)
@@ -61,8 +58,7 @@ pub async fn execute<U: UnitOfWork>(
         .ok_or(Error::NotFound)?;
 
     let command = rate_trial::Command {
-        user_id: Some(user.id().clone()),
-        browser_id,
+        accessor: input.accessor.clone(),
         rating,
     };
     let review = rate_trial::run(&trial, command).map_err(Error::Domain)?;
@@ -186,34 +182,53 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn test_rejects_guest_and_missing_browser_id_before_finding_the_trial() {
-        for (accessor, expected) in [
-            (
-                Accessor::guest(Some(BrowserId(Uuid::new_v4()))),
-                accessor_error::Error::NotLoggedIn,
-            ),
-            (
-                Accessor::logged_in(User::from_raw(test_owner()), None),
-                accessor_error::Error::MissingBrowserId,
-            ),
-        ] {
-            let mut uow = MockUnitOfWork::default();
-            let input = Input {
-                accessor,
-                trial_id: Uuid::new_v4(),
-                rating: 3,
-            };
+    async fn test_rejects_guest_before_finding_the_trial() {
+        let mut uow = MockUnitOfWork::default();
+        let input = Input {
+            accessor: Accessor::guest(Some(BrowserId(Uuid::new_v4()))),
+            trial_id: Uuid::new_v4(),
+            rating: 3,
+        };
 
-            let result = execute(
-                &mut uow,
-                input,
-                TrialScope::Trial,
-                ReviewSummaryRequest::Skip,
-            )
-            .await;
+        let result = execute(
+            &mut uow,
+            input,
+            TrialScope::Trial,
+            ReviewSummaryRequest::Skip,
+        )
+        .await;
 
-            assert_eq!(result.unwrap_err(), Error::Accessor(expected));
-        }
+        assert_eq!(
+            result.unwrap_err(),
+            Error::Accessor(accessor_error::Error::NotLoggedIn)
+        );
+    }
+
+    #[tokio::test]
+    async fn test_rejects_missing_browser_id() {
+        let mut uow = MockUnitOfWork::default();
+        let trial_id = seed_trial(&mut uow, &test_owner(), true).await;
+        let input = Input {
+            accessor: Accessor::logged_in(User::from_raw(test_owner()), None),
+            trial_id,
+            rating: 3,
+        };
+
+        let result = execute(
+            &mut uow,
+            input,
+            TrialScope::Trial,
+            ReviewSummaryRequest::Skip,
+        )
+        .await;
+
+        assert_eq!(
+            result.unwrap_err(),
+            Error::Domain(rate_trial::Error::Accessor(
+                accessor_error::Error::MissingBrowserId
+            ))
+        );
+        assert_eq!(uow.commit_count(), 0);
     }
 
     #[tokio::test]

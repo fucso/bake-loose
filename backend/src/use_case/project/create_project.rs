@@ -2,6 +2,7 @@ use crate::domain::actions::project::create_project;
 use crate::domain::errors::accessor_error;
 use crate::domain::models::accessor::Accessor;
 use crate::domain::models::project::Project;
+use crate::domain::validators::accessor::accessor_validator;
 use crate::ports::error::RepositoryError;
 use crate::ports::project_repository::ProjectRepository;
 use crate::ports::unit_of_work::UnitOfWork;
@@ -42,7 +43,7 @@ impl From<RepositoryError> for Error {
 }
 
 pub async fn execute<U: UnitOfWork>(uow: &mut U, input: Input) -> Result<Project, Error> {
-    let user = input.accessor.require_login().map_err(Error::Accessor)?;
+    let user = accessor_validator::require_login(&input.accessor).map_err(Error::Accessor)?;
     if uow
         .project_repository()
         .exists_by_name(user.id(), &input.name)

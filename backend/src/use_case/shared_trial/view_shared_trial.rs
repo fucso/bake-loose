@@ -2,6 +2,7 @@ use uuid::Uuid;
 
 use crate::domain::models::accessor::Accessor;
 use crate::domain::models::trial::TrialId;
+use crate::domain::validators::accessor::accessor_validator;
 use crate::ports::trial_review_repository::TrialReviewRepository;
 use crate::ports::UnitOfWork;
 
@@ -12,7 +13,7 @@ pub async fn execute<U: UnitOfWork>(
     trial_id: Uuid,
     accessor: &Accessor,
 ) -> Result<SharedTrialView, Error> {
-    accessor.require_browser_id().map_err(Error::Accessor)?;
+    accessor_validator::require_browser_id(accessor).map_err(Error::Accessor)?;
     let trial = find_completed(uow, &TrialId(trial_id)).await?;
     let standing = uow
         .trial_review_repository()
@@ -26,8 +27,8 @@ mod tests {
     use super::*;
     use crate::domain::models::accessor::BrowserId;
     use crate::domain::models::trial::Trial;
-    use crate::domain::models::trial_review::ReviewerStanding;
     use crate::domain::models::user::User;
+    use crate::ports::ReviewerStanding;
     use crate::ports::TrialRepository;
     use crate::use_case::shared_trial::rate_shared_trial;
     use crate::use_case::test::{test_owner, MockUnitOfWork};

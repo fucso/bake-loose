@@ -1,6 +1,7 @@
 use crate::domain::errors::accessor_error;
 use crate::domain::models::accessor::Accessor;
 use crate::domain::models::project::Project;
+use crate::domain::validators::accessor::accessor_validator;
 use crate::ports::project_repository::ProjectRepository;
 use crate::ports::{ProjectSort, UnitOfWork};
 
@@ -14,7 +15,7 @@ pub async fn execute<U: UnitOfWork>(
     uow: &mut U,
     accessor: &Accessor,
 ) -> Result<Vec<Project>, Error> {
-    let user = accessor.require_login().map_err(Error::Accessor)?;
+    let user = accessor_validator::require_login(accessor).map_err(Error::Accessor)?;
     uow.project_repository()
         .find_all(user.id(), ProjectSort::default())
         .await

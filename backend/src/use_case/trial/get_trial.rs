@@ -1,4 +1,5 @@
 use crate::domain::errors::accessor_error;
+use crate::domain::validators::accessor::accessor_validator;
 use std::slice;
 
 use uuid::Uuid;
@@ -24,7 +25,7 @@ pub async fn execute<U: UnitOfWork>(
     scope: TrialScope,
     summary: ReviewSummaryRequest,
 ) -> Result<Option<Trial>, Error> {
-    let user = accessor.require_login().map_err(Error::Accessor)?;
+    let user = accessor_validator::require_login(accessor).map_err(Error::Accessor)?;
     let found = uow
         .trial_repository()
         .find_by_id(&TrialId(id), user.id(), scope)
