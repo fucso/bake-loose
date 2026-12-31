@@ -20,6 +20,14 @@ The input/output is a string in RFC3339 format.
 """
 scalar DateTime
 
+type Image {
+	id: ID!
+	"""
+	画像を読める期限付きの URL
+	"""
+	url: String!
+}
+
 """
 A scalar that can represent any JSON value.
 """
@@ -36,6 +44,9 @@ type MutationRoot {
 	removeParameter(trialId: ID!, stepId: ID!, parameterId: ID!): Step!
 	updateParameter(trialId: ID!, stepId: ID!, parameterId: ID!, content: JSON!): Parameter!
 	completeStep(trialId: ID!, stepId: ID!, completedAt: DateTime): Step!
+	addTrialImage(trialId: ID!, image: Upload!): Image!
+	addStepImage(trialId: ID!, stepId: ID!, image: Upload!): Image!
+	removeImage(id: ID!): ID!
 }
 
 type Parameter {
@@ -77,6 +88,10 @@ type Step {
 	completedAt: DateTime
 	isCompleted: Boolean!
 	parameters: [Parameter!]!
+	"""
+	この工程の画像（追加した順）
+	"""
+	images: [Image!]!
 }
 
 type Trial {
@@ -90,6 +105,10 @@ type Trial {
 	"""
 	completedAt: DateTime
 	steps: [Step!]!
+	"""
+	Trial 本体の画像（追加した順）。工程の画像は含まない
+	"""
+	images: [Image!]!
 }
 
 enum TrialStatus {
@@ -112,6 +131,8 @@ input UpdateTrialInput {
 	name: String
 	memo: String
 }
+
+scalar Upload
 
 """
 Directs the executor to include this field or fragment only when the `if` argument is true.

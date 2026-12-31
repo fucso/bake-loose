@@ -1,5 +1,7 @@
 pub mod error;
 pub mod executor;
+pub mod image_repo;
+pub mod image_storage;
 pub mod models;
 pub mod naming_conventions;
 pub mod pg_unit_of_work;

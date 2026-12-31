@@ -3,6 +3,7 @@ use tokio::sync::Mutex;
 
 use uuid::Uuid;
 
+use crate::domain::models::image::Image;
 use crate::domain::models::parameter::{Parameter, ParameterId};
 use crate::domain::models::project::{Project, ProjectId};
 use crate::domain::models::step::{Step, StepId};
@@ -14,6 +15,8 @@ use crate::ports::scope::trial_scope::TrialScope;
 use crate::ports::trial_repository::TrialRepository;
 use crate::ports::user_repository::UserRepository;
 use crate::ports::{ProjectSort, ProjectSortColumn, RepositoryError, SortDirection, UnitOfWork};
+
+use super::mock_image_repository::MockImageRepository;
 
 /// モックは常に完全な Trial を持つため、PgTrialRepository と同じ観測結果になるよう scope 外のレイヤーを取り除く
 fn truncate_to_scope(trial: Trial, scope: TrialScope) -> Trial {
@@ -259,10 +262,10 @@ fn apply_changes(trials: &mut Vec<Trial>, incoming: &Trial) -> Result<(), Reposi
     Ok(())
 }
 
-type SaveFailure = Arc<StdMutex<Option<RepositoryError>>>;
+pub(super) type SaveFailure = Arc<StdMutex<Option<RepositoryError>>>;
 
 /// ロックを await をまたいで保持しないよう、同期関数として切り出している。
-fn save_failure(failure: &SaveFailure) -> Option<RepositoryError> {
+pub(super) fn save_failure(failure: &SaveFailure) -> Option<RepositoryError> {
     failure.lock().expect("save failure lock poisoned").clone()
 }
 
@@ -270,7 +273,7 @@ fn save_failure(failure: &SaveFailure) -> Option<RepositoryError> {
 /// commit/rollback は `Arc::try_unwrap` で取り出すため、リポジトリが生存していると失敗する
 /// （`repository/pg_unit_of_work.rs`）。同型のハンドルでこの制約をモデル化する。
 /// トランザクション外では pool を保持し Arc を掴まないため、リポジトリへ渡すハンドルは Option とする。
-type TxHandle = Arc<()>;
+pub(super) type TxHandle = Arc<()>;
 
 fn transaction_is_free(handle: &TxHandle) -> bool {
     Arc::strong_count(handle) == 1
@@ -367,7 +370,7 @@ pub fn test_user() -> User {
     User::from_raw(test_owner())
 }
 
-fn owned_by(projects: &[Project], project_id: &ProjectId, owner_id: &UserId) -> bool {
+pub(super) fn owned_by(projects: &[Project], project_id: &ProjectId, owner_id: &UserId) -> bool {
     projects
         .iter()
         .any(|p| p.id() == project_id && p.owner_id() == owner_id)
@@ -480,6 +483,7 @@ pub struct MockUnitOfWork {
     projects: Arc<Mutex<Vec<Project>>>,
     trials: Arc<Mutex<Vec<Trial>>>,
     users: Arc<Mutex<Vec<(String, User)>>>,
+    images: Arc<Mutex<Vec<Image>>>,
     save_failure: SaveFailure,
     commit_count: usize,
     rollback_count: usize,
@@ -493,6 +497,7 @@ impl Default for MockUnitOfWork {
             projects: Arc::new(Mutex::new(Vec::new())),
             trials: Arc::new(Mutex::new(Vec::new())),
             users: Arc::new(Mutex::new(Vec::new())),
+            images: Arc::new(Mutex::new(Vec::new())),
             save_failure: Arc::new(StdMutex::new(None)),
             commit_count: 0,
             rollback_count: 0,
@@ -543,6 +548,7 @@ impl UnitOfWork for MockUnitOfWork {
     type ProjectRepo = MockProjectRepository;
     type TrialRepo = MockTrialRepository;
     type UserRepo = MockUserRepository;
+    type ImageRepo = MockImageRepository;
 
     fn project_repository(&mut self) -> Self::ProjectRepo {
         MockProjectRepository::new(
@@ -566,6 +572,16 @@ impl UnitOfWork for MockUnitOfWork {
             users: self.users.clone(),
             save_failure: self.save_failure.clone(),
             _tx_handle: self.tx_handle.clone(),
+        }
+    }
+
+    fn image_repository(&mut self) -> Self::ImageRepo {
+        MockImageRepository {
+            images: self.images.clone(),
+            trials: self.trials.clone(),
+            projects: self.projects.clone(),
+            save_failure: self.save_failure.clone(),
+            tx_handle: self.tx_handle.clone(),
         }
     }
 

@@ -6,6 +6,7 @@ pub mod presentation;
 pub mod repository;
 pub mod use_case;
 
+use async_graphql::ErrorExtensions;
 use async_graphql_axum::{GraphQLRequest, GraphQLResponse};
 use axum::extract::Request;
 use axum::handler::Handler;
@@ -14,12 +15,19 @@ use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
 use axum::{routing::get, Json, Router};
 use serde::{Deserialize, Serialize};
+use tower_http::catch_panic::CatchPanicLayer;
 use tower_http::cors::{Any, CorsLayer};
+use tower_http::limit::RequestBodyLimitLayer;
 
+use crate::domain::errors::image_error;
 use crate::domain::models::user::User;
+use crate::presentation::graphql::error::UserFacingError;
 use crate::presentation::graphql::{build_schema, AppSchema};
 use crate::repository::PgUnitOfWork;
 use crate::use_case::user::ensure_user;
+
+/// async-graphql-axum は body を直接読むので、axum の `DefaultBodyLimit` は効かない
+const MAX_GRAPHQL_BODY_BYTES: usize = 6 * 1024 * 1024;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct HealthResponse {
@@ -41,10 +49,15 @@ pub fn create_app() -> Router {
         .route("/", get(health_check))
         .route(
             "/graphql",
-            get(graphql_playground).post(graphql_handler.layer(middleware::from_fn(authenticate))),
+            get(graphql_playground)
+                .post(graphql_handler.layer(middleware::from_fn(authenticate)))
+                .layer(RequestBodyLimitLayer::new(MAX_GRAPHQL_BODY_BYTES))
+                .layer(middleware::map_response(body_too_large_as_graphql_error)),
         )
         .layer(axum::extract::Extension(schema))
         .layer(cors)
+        // async-graphql は、multipart ではないリクエストが Upload の変数にファイルの参照を書くと panic する
+        .layer(CatchPanicLayer::new())
 }
 
 pub fn create_app_with(resources: global::Resources) -> Router {
@@ -99,6 +112,19 @@ fn unauthenticated() -> Response {
         }]
     });
     (StatusCode::UNAUTHORIZED, Json(body)).into_response()
+}
+
+/// `RequestBodyLimitLayer` の 413 は本文が平文なので、画像の容量超過と同じ GraphQL のエラーにする
+async fn body_too_large_as_graphql_error(response: Response) -> Response {
+    if response.status() != StatusCode::PAYLOAD_TOO_LARGE {
+        return response;
+    }
+    let error = image_error::Error::TooLarge
+        .to_user_facing()
+        .extend()
+        .into_server_error(Default::default());
+    let body = async_graphql::Response::from_errors(vec![error]);
+    (StatusCode::PAYLOAD_TOO_LARGE, Json(body)).into_response()
 }
 
 async fn graphql_handler(

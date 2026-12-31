@@ -28,6 +28,10 @@ async fn main() {
             tracing::error!("Failed to create database pool: {}", e);
             std::process::exit(1);
         }
+        Err(InitError::ObjectStorage(e)) => {
+            tracing::error!("Failed to create the object storage client: {}", e);
+            std::process::exit(1);
+        }
     }
 
     if env().firebase_auth_emulator && !env().firebase_project_id.starts_with("demo-") {

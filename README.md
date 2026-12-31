@@ -32,6 +32,7 @@ docker compose up --build
 | Backend | http://localhost:8080 | Axum API サーバー |
 | Database | localhost:5432 | PostgreSQL |
 | Firebase Auth Emulator | http://localhost:9099 | Firebase Authentication のエミュレーター（Google ログインを外部ネットワークなしで模擬） |
+| RustFS | http://localhost:9000 | 画像を置く S3 互換のストレージ。起動時にバケット `bake-loose` を作る（`docker/rustfs/bootstrap/buckets.json`） |
 
 ### 環境変数
 
@@ -45,6 +46,14 @@ docker compose up --build
 | `VITE_API_URL` | frontend | http://localhost:8080 | Backend API URL |
 | `FIREBASE_PROJECT_ID` | backend | demo-bake-loose | Firebase の project ID（`demo-` 始まりのエミュレーター専用の値） |
 | `FIREBASE_AUTH_EMULATOR_HOST` | backend | firebase-emulator:9099 | コンテナ内から見た Auth エミュレーターの接続先 |
+| `S3_ENDPOINT` | backend | http://rustfs:9000 | backend から見たストレージの接続先 |
+| `S3_PUBLIC_ENDPOINT` | backend | http://localhost:9000 | ブラウザから見たストレージの接続先。期限付き URL はこのホスト名で署名する。R2 では `S3_ENDPOINT` と同じ値 |
+| `S3_BUCKET` | backend | bake-loose | 画像を置くバケット |
+| `S3_ACCESS_KEY_ID` | backend | bakeloose | ストレージのアクセスキー（`RUSTFS_ACCESS_KEY` と同じ値） |
+| `S3_SECRET_ACCESS_KEY` | backend | bakeloose-secret | ストレージのシークレットキー（`RUSTFS_SECRET_KEY` と同じ値） |
+| `S3_REGION` | backend | （未設定時は `us-east-1`） | 署名に使うリージョン。R2 は `us-east-1` も受け付ける |
+| `RUSTFS_ACCESS_KEY` | rustfs | bakeloose | RustFS の管理者のアクセスキー |
+| `RUSTFS_SECRET_KEY` | rustfs | bakeloose-secret | RustFS の管理者のシークレットキー |
 | `VITE_FIREBASE_PROJECT_ID` | frontend | demo-bake-loose | Firebase の project ID（`demo-` 始まりのエミュレーター専用の値） |
 | `VITE_FIREBASE_AUTH_EMULATOR_HOST` | frontend | localhost:9099 | ブラウザから見た Auth エミュレーターの接続先。未設定なら実在の Firebase に接続する |
 | `VITE_FIREBASE_API_KEY` | frontend | （未設定時は `demo-api-key`） | Firebase Web の API キー。エミュレーター接続時は不要 |
