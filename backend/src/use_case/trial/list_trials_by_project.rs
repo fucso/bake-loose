@@ -1,4 +1,5 @@
 use crate::domain::errors::accessor_error;
+use crate::domain::validators::accessor::accessor_validator;
 use uuid::Uuid;
 
 use crate::domain::models::accessor::Accessor;
@@ -23,7 +24,7 @@ pub async fn execute<U: UnitOfWork>(
     scope: TrialScope,
     summary: ReviewSummaryRequest,
 ) -> Result<Vec<Trial>, Error> {
-    let user = accessor.require_login().map_err(Error::Accessor)?;
+    let user = accessor_validator::require_login(accessor).map_err(Error::Accessor)?;
     let mut trials = uow
         .trial_repository()
         .find_all_by_project(&ProjectId(project_id), user.id(), scope)

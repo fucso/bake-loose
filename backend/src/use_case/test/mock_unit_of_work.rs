@@ -11,12 +11,14 @@ use crate::domain::models::step::{Step, StepId};
 use crate::domain::models::trial::review_summary::ReviewTally;
 use crate::domain::models::trial::{Trial, TrialId};
 use crate::domain::models::trial_change::TrialChange;
-use crate::domain::models::trial_review::{ReviewerStanding, TrialReview};
+use crate::domain::models::trial_review::TrialReview;
 use crate::domain::models::user::{User, UserId};
 use crate::ports::project_repository::ProjectRepository;
 use crate::ports::scope::trial_scope::TrialScope;
 use crate::ports::trial_repository::TrialRepository;
-use crate::ports::trial_review_repository::{GuestSaveOutcome, TrialReviewRepository};
+use crate::ports::trial_review_repository::{
+    GuestSaveOutcome, ReviewerStanding, TrialReviewRepository,
+};
 use crate::ports::user_repository::UserRepository;
 use crate::ports::{ProjectSort, ProjectSortColumn, RepositoryError, SortDirection, UnitOfWork};
 

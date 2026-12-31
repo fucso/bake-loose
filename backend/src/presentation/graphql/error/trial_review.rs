@@ -10,6 +10,7 @@ use crate::use_case::trial_review::rate_trial;
 impl UserFacingError for trial_review_error::Error {
     fn to_user_facing(&self) -> GraphQLError {
         match self {
+            trial_review_error::Error::Accessor(e) => e.to_user_facing(),
             trial_review_error::Error::TrialNotCompleted => {
                 validation_error("完成していないTrialにはレビューできません")
             }

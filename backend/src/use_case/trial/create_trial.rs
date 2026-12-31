@@ -1,4 +1,5 @@
 use crate::domain::errors::accessor_error;
+use crate::domain::validators::accessor::accessor_validator;
 use uuid::Uuid;
 
 use crate::domain::actions::trial::create_trial;
@@ -39,7 +40,7 @@ impl From<RepositoryError> for Error {
 }
 
 pub async fn execute<U: UnitOfWork>(uow: &mut U, input: Input) -> Result<Trial, Error> {
-    let user = input.accessor.require_login().map_err(Error::Accessor)?;
+    let user = accessor_validator::require_login(&input.accessor).map_err(Error::Accessor)?;
     let project_id = ProjectId(input.project_id);
     match uow
         .project_repository()

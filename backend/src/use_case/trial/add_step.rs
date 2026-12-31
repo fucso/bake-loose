@@ -1,4 +1,5 @@
 use crate::domain::errors::accessor_error;
+use crate::domain::validators::accessor::accessor_validator;
 use chrono::{DateTime, FixedOffset};
 use uuid::Uuid;
 
@@ -41,7 +42,7 @@ impl From<RepositoryError> for Error {
 }
 
 pub async fn execute<U: UnitOfWork>(uow: &mut U, input: Input) -> Result<Trial, Error> {
-    let user = input.accessor.require_login().map_err(Error::Accessor)?;
+    let user = accessor_validator::require_login(&input.accessor).map_err(Error::Accessor)?;
     // position を既存 Step 数から採番するため Step まで取得する。
     // 戻り値は追加直後の Step なので return_scope は受け取らない（.claude/rules/backend/repository.md）
     let trial_id = TrialId(input.trial_id);
