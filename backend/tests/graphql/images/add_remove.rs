@@ -5,8 +5,14 @@ use sqlx::PgPool;
 use super::helpers::{added_image, create_trial_with_step, jpeg};
 use crate::graphql::schema::execute_graphql;
 
-async fn assert_readable(url: &Value, expected: &[u8]) {
-    let response = reqwest::get(url.as_str().unwrap()).await.unwrap();
+/// `image` は `id` と `url` を持つ
+async fn assert_readable(image: &Value, expected: &[u8]) {
+    let url = image["url"].as_str().unwrap();
+    let key = format!("/images/{}.jpg?", image["id"].as_str().unwrap());
+    assert!(url.contains(&key), "{url}");
+    assert!(url.contains("X-Amz-Expires=3600"), "{url}");
+
+    let response = reqwest::get(url).await.unwrap();
     assert_eq!(response.status(), StatusCode::OK);
     assert_eq!(response.headers()["content-type"], "image/jpeg");
     assert!(
@@ -66,17 +72,17 @@ async fn images_of_completed_trial_and_step_are_listed_in_order_readable_and_rem
     let listed = execute_graphql(
         pool.clone(),
         &format!(
-            r#"{{ trial(id: "{trial_id}") {{ images {{ url }} steps {{ images {{ url }} }} }} }}"#
+            r#"{{ trial(id: "{trial_id}") {{ images {{ id url }} steps {{ images {{ id url }} }} }} }}"#
         ),
     )
     .await;
     for (index, file) in trial_files.iter().enumerate() {
-        assert_readable(&on_trial[index]["url"], file).await;
-        assert_readable(&listed["trial"]["images"][index]["url"], file).await;
+        assert_readable(&on_trial[index], file).await;
+        assert_readable(&listed["trial"]["images"][index], file).await;
     }
     for (index, file) in step_files.iter().enumerate() {
-        assert_readable(&on_step[index]["url"], file).await;
-        assert_readable(&listed["trial"]["steps"][0]["images"][index]["url"], file).await;
+        assert_readable(&on_step[index], file).await;
+        assert_readable(&listed["trial"]["steps"][0]["images"][index], file).await;
     }
 
     for removed in [&on_trial[1], &on_step[0]] {
