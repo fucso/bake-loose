@@ -5,9 +5,9 @@ use std::sync::Arc;
 use axum::body::Body;
 use axum::http::{header, Request, StatusCode};
 use axum::Router;
-use bake_loose::create_app_with;
 use bake_loose::global::Resources;
 use bake_loose::infrastructure::firebase_auth::TokenVerifier;
+use bake_loose::testing;
 use http_body_util::BodyExt;
 use serde_json::{json, Value};
 use sqlx::PgPool;
@@ -23,7 +23,7 @@ fn app(pool: PgPool, project_id: &str, emulator: bool) -> Router {
 }
 
 fn app_with(pool: PgPool, verifier: TokenVerifier) -> Router {
-    create_app_with(Resources {
+    testing::create_app(Resources {
         pool,
         token_verifier: Arc::new(verifier),
     })
