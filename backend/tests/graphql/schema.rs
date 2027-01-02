@@ -1,7 +1,12 @@
+use std::sync::Arc;
+
 use async_graphql::Request;
 use bake_loose::domain::models::trial_review::BrowserId;
 use bake_loose::domain::models::user::{User, UserId};
+use bake_loose::global::{self, Resources};
+use bake_loose::infrastructure::firebase_auth::TokenVerifier;
 use bake_loose::presentation::graphql::build_schema;
+use jsonwebtoken::jwk::JwkSet;
 use sqlx::PgPool;
 use uuid::Uuid;
 
@@ -15,6 +20,15 @@ pub fn user_a() -> User {
 
 pub fn user_b() -> User {
     User::from_raw(UserId(USER_B_ID))
+}
+
+pub fn resources_without_keys(pool: PgPool) -> Resources {
+    let token_verifier =
+        TokenVerifier::with_static_keys("test".into(), false, JwkSet { keys: vec![] });
+    Resources {
+        pool,
+        token_verifier: Arc::new(token_verifier),
+    }
 }
 
 /// 認証ミドルウェアが初回リクエストで作るのと同じ状態にする
@@ -72,8 +86,7 @@ pub async fn execute_graphql_with_browser_id(
     query: &str,
 ) -> async_graphql::Response {
     ensure_user(&pool, user).await;
-    let schema = build_schema(pool);
-    schema
-        .execute(authenticated_request(query, user, browser_id))
-        .await
+    let schema = build_schema();
+    let request = authenticated_request(query, user, browser_id);
+    global::scope(resources_without_keys(pool), schema.execute(request)).await
 }

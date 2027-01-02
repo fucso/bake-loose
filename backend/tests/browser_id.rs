@@ -5,8 +5,9 @@ use std::sync::Arc;
 use axum::body::Body;
 use axum::http::{header, Request};
 use axum::Router;
-use bake_loose::create_app;
+use bake_loose::global::Resources;
 use bake_loose::infrastructure::firebase_auth::TokenVerifier;
+use bake_loose::testing;
 use http_body_util::BodyExt;
 use serde_json::{json, Value};
 use sqlx::PgPool;
@@ -19,7 +20,10 @@ const FIREBASE_UID: &str = "uid-browser-id";
 
 fn app(pool: PgPool) -> Router {
     let verifier = TokenVerifier::with_static_keys(PROJECT_ID.to_string(), true, jwks());
-    create_app(pool, Arc::new(verifier))
+    testing::create_app(Resources {
+        pool,
+        token_verifier: Arc::new(verifier),
+    })
 }
 
 async fn call(app: &Router, query: &str, browser_id: Option<&str>) -> Value {

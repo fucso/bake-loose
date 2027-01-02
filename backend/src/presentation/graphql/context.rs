@@ -1,5 +1,4 @@
 use async_graphql::{Context, ErrorExtensions, Result};
-use sqlx::PgPool;
 
 use crate::domain::models::trial_review::BrowserId;
 use crate::domain::models::user::User;
@@ -17,8 +16,7 @@ pub trait ContextExt {
 
 impl ContextExt for Context<'_> {
     fn create_unit_of_work(&self) -> Result<PgUnitOfWork> {
-        let pool = self.data::<PgPool>()?;
-        Ok(PgUnitOfWork::new(pool.clone()))
+        Ok(PgUnitOfWork::new(crate::global::pool()))
     }
 
     fn current_user(&self) -> Result<&User> {

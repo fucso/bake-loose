@@ -1,27 +1,25 @@
-pub mod constant;
 pub mod domain;
+pub mod global;
 pub mod infrastructure;
 pub mod ports;
 pub mod presentation;
 pub mod repository;
+#[cfg(feature = "testing")]
+pub mod testing;
 pub mod use_case;
 
-use std::sync::Arc;
-
 use async_graphql_axum::{GraphQLRequest, GraphQLResponse};
-use axum::extract::{Request, State};
+use axum::extract::Request;
 use axum::handler::Handler;
 use axum::http::{header, HeaderMap, StatusCode};
 use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
 use axum::{routing::get, Json, Router};
 use serde::{Deserialize, Serialize};
-use sqlx::PgPool;
 use tower_http::cors::{Any, CorsLayer};
 
 use crate::domain::models::trial_review::BrowserId;
 use crate::domain::models::user::User;
-use crate::infrastructure::firebase_auth::TokenVerifier;
 use crate::presentation::graphql::{build_schema, AppSchema};
 use crate::repository::PgUnitOfWork;
 use crate::use_case::user::ensure_user;
@@ -32,9 +30,8 @@ pub struct HealthResponse {
     pub message: String,
 }
 
-pub fn create_app(pool: PgPool, verifier: Arc<TokenVerifier>) -> Router {
-    let schema = build_schema(pool.clone());
-    let auth = AuthState { pool, verifier };
+pub fn create_app() -> Router {
+    let schema = build_schema();
 
     let cors = CorsLayer::new()
         .allow_origin(Any)
@@ -46,8 +43,7 @@ pub fn create_app(pool: PgPool, verifier: Arc<TokenVerifier>) -> Router {
         .route("/", get(health_check))
         .route(
             "/graphql",
-            get(graphql_playground)
-                .post(graphql_handler.layer(middleware::from_fn_with_state(auth, authenticate))),
+            get(graphql_playground).post(graphql_handler.layer(middleware::from_fn(authenticate))),
         )
         .layer(axum::extract::Extension(schema))
         .layer(cors)
@@ -60,17 +56,11 @@ async fn health_check() -> Json<HealthResponse> {
     })
 }
 
-#[derive(Clone)]
-struct AuthState {
-    pool: PgPool,
-    verifier: Arc<TokenVerifier>,
-}
-
-async fn authenticate(State(auth): State<AuthState>, mut req: Request, next: Next) -> Response {
+async fn authenticate(mut req: Request, next: Next) -> Response {
     let Some(token) = bearer_token(&req) else {
         return unauthenticated();
     };
-    let firebase_uid = match auth.verifier.verify(token).await {
+    let firebase_uid = match global::token_verifier().verify(token).await {
         Ok(uid) => uid,
         Err(e) => {
             tracing::warn!("ID token rejected: {:?}", e);
@@ -78,7 +68,7 @@ async fn authenticate(State(auth): State<AuthState>, mut req: Request, next: Nex
         }
     };
 
-    let mut uow = PgUnitOfWork::new(auth.pool.clone());
+    let mut uow = PgUnitOfWork::new(global::pool());
     match ensure_user::execute(&mut uow, &firebase_uid).await {
         Ok(user) => {
             req.extensions_mut().insert(user);
