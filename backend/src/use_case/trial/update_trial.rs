@@ -1,8 +1,10 @@
+use crate::domain::errors::accessor_error;
+use crate::domain::validators::accessor::accessor_validator;
 use uuid::Uuid;
 
 use crate::domain::actions::trial::update_trial;
+use crate::domain::models::accessor::Accessor;
 use crate::domain::models::trial::{Trial, TrialId};
-use crate::domain::models::user::User;
 use crate::ports::scope::trial_scope::TrialScope;
 use crate::ports::trial_repository::TrialRepository;
 use crate::ports::{RepositoryError, UnitOfWork};
@@ -11,7 +13,7 @@ use super::{read_scope_for_write, save_trial};
 
 /// name/memo は `None`: 変更なし / `Some(None)`: クリア / `Some(Some(v))`: 設定。
 pub struct Input {
-    pub user: User,
+    pub accessor: Accessor,
     pub trial_id: Uuid,
     pub name: Option<Option<String>>,
     pub memo: Option<Option<String>>,
@@ -19,6 +21,7 @@ pub struct Input {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Error {
+    Accessor(accessor_error::Error),
     NotFound,
     Domain(update_trial::Error),
     ReferenceNotFound { entity: String },
@@ -42,12 +45,13 @@ pub async fn execute<U: UnitOfWork>(
     input: Input,
     return_scope: TrialScope,
 ) -> Result<Trial, Error> {
+    let user = accessor_validator::require_login(&input.accessor).map_err(Error::Accessor)?;
     let trial_id = TrialId(input.trial_id);
     let trial = match uow
         .trial_repository()
         .find_by_id(
             &trial_id,
-            input.user.id(),
+            user.id(),
             read_scope_for_write(TrialScope::Trial, return_scope),
         )
         .await
@@ -79,7 +83,7 @@ pub async fn execute<U: UnitOfWork>(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::use_case::test::{test_owner, test_user, MockUnitOfWork};
+    use crate::use_case::test::{test_accessor, test_owner, MockUnitOfWork};
 
     async fn in_progress_trial(uow: &mut MockUnitOfWork) -> Trial {
         Trial::new(
@@ -97,7 +101,7 @@ mod tests {
         uow.trial_repository().save(&trial).await.unwrap();
 
         let input = Input {
-            user: test_user(),
+            accessor: test_accessor(),
             trial_id: trial_id.0,
             name: Some(Some("新しい名前".to_string())),
             memo: Some(Some("新しいメモ".to_string())),
@@ -142,7 +146,7 @@ mod tests {
         uow.trial_repository().save(&trial).await.unwrap();
 
         let input = Input {
-            user: test_user(),
+            accessor: test_accessor(),
             trial_id: trial_id.0,
             name: Some(Some("新しい名前".to_string())),
             memo: None,
@@ -184,7 +188,7 @@ mod tests {
         uow.trial_repository().save(&trial).await.unwrap();
 
         let input = Input {
-            user: test_user(),
+            accessor: test_accessor(),
             trial_id: trial_id.0,
             name: Some(Some("新しい名前".to_string())),
             memo: None,
@@ -203,7 +207,7 @@ mod tests {
     async fn test_execute_returns_not_found_when_trial_does_not_exist() {
         let mut uow = MockUnitOfWork::default();
         let input = Input {
-            user: test_user(),
+            accessor: test_accessor(),
             trial_id: Uuid::new_v4(),
             name: Some(Some("新しい名前".to_string())),
             memo: None,
@@ -223,7 +227,7 @@ mod tests {
         uow.trial_repository().save(&trial).await.unwrap();
 
         let input = Input {
-            user: test_user(),
+            accessor: test_accessor(),
             trial_id: trial_id.0,
             name: Some(Some("新しい名前".to_string())),
             memo: None,
@@ -247,7 +251,7 @@ mod tests {
         uow.fail_save();
 
         let input = Input {
-            user: test_user(),
+            accessor: test_accessor(),
             trial_id: trial_id.0,
             name: Some(Some("新しい名前".to_string())),
             memo: None,

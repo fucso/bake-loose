@@ -1,14 +1,21 @@
+use crate::domain::errors::accessor_error;
+use crate::domain::models::accessor::Accessor;
 use crate::domain::models::project::Project;
-use crate::domain::models::user::User;
+use crate::domain::validators::accessor::accessor_validator;
 use crate::ports::project_repository::ProjectRepository;
 use crate::ports::{ProjectSort, UnitOfWork};
 
 #[derive(Debug)]
 pub enum Error {
+    Accessor(accessor_error::Error),
     Infrastructure(String),
 }
 
-pub async fn execute<U: UnitOfWork>(uow: &mut U, user: &User) -> Result<Vec<Project>, Error> {
+pub async fn execute<U: UnitOfWork>(
+    uow: &mut U,
+    accessor: &Accessor,
+) -> Result<Vec<Project>, Error> {
+    let user = accessor_validator::require_login(accessor).map_err(Error::Accessor)?;
     uow.project_repository()
         .find_all(user.id(), ProjectSort::default())
         .await
@@ -20,7 +27,7 @@ mod tests {
     use super::*;
     use crate::domain::models::project::{Project, ProjectId};
     use crate::domain::models::user::UserId;
-    use crate::use_case::test::{test_owner, test_user, MockUnitOfWork};
+    use crate::use_case::test::{test_accessor, test_owner, MockUnitOfWork};
     use uuid::Uuid;
 
     #[tokio::test]
@@ -46,7 +53,7 @@ mod tests {
         uow.project_repository().save(&p2).await.unwrap();
         uow.project_repository().save(&p3).await.unwrap();
 
-        let result = execute(&mut uow, &test_user()).await;
+        let result = execute(&mut uow, &test_accessor()).await;
 
         assert!(result.is_ok());
         let projects = result.unwrap();
@@ -59,7 +66,7 @@ mod tests {
     #[tokio::test]
     async fn test_list_projects_empty() {
         let mut uow = MockUnitOfWork::default();
-        let result = execute(&mut uow, &test_user()).await;
+        let result = execute(&mut uow, &test_accessor()).await;
 
         assert!(result.is_ok());
         assert!(result.unwrap().is_empty());
@@ -74,7 +81,7 @@ mod tests {
         uow.project_repository().save(&mine).await.unwrap();
         uow.project_repository().save(&theirs).await.unwrap();
 
-        let projects = execute(&mut uow, &test_user()).await.unwrap();
+        let projects = execute(&mut uow, &test_accessor()).await.unwrap();
 
         assert_eq!(projects, vec![mine]);
     }

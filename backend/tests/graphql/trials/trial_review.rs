@@ -1,10 +1,12 @@
+use bake_loose::domain::models::accessor::Accessor;
+use bake_loose::domain::models::user::{User, UserId};
 use serde_json::{json, Value};
 use sqlx::PgPool;
 use uuid::Uuid;
 
 use crate::graphql::schema::{
-    execute_graphql, execute_graphql_with_browser_id, execute_graphql_with_errors,
-    execute_graphql_with_errors_as, user_a, user_b, TEST_BROWSER_ID, USER_A_ID,
+    execute_graphql, execute_graphql_with_errors, execute_graphql_with_errors_as, user_b,
+    TEST_BROWSER_ID, USER_A_ID,
 };
 
 const TRIAL_ID: &str = "33333333-3333-3333-3333-333333333333";
@@ -176,8 +178,10 @@ async fn other_users_trial_looks_like_a_missing_trial(pool: PgPool) {
 )]
 async fn rejects_a_missing_browser_id(pool: PgPool) {
     let query = rate(COMPLETED_TRIAL_ID, 3);
+    let accessor_without_browser_id = Accessor::logged_in(User::from_raw(UserId(USER_A_ID)), None);
 
-    let response = execute_graphql_with_browser_id(pool.clone(), &user_a(), None, &query).await;
+    let response =
+        execute_graphql_with_errors_as(pool.clone(), &accessor_without_browser_id, &query).await;
 
     assert_eq!(
         error_code(&response).as_deref(),

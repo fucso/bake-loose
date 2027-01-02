@@ -23,4 +23,13 @@ paths: backend/src/presentation/**/*.rs
 | `NOT_FOUND` | リソースが無い |
 | `DUPLICATE_ERROR` | 重複 |
 | `CONFLICT` | 並行操作との競合（リトライで解消し得る） |
+| `UNAUTHENTICATED` | 未ログインでログイン必須の操作を呼んだ |
+| `REVIEWED_LOGIN_REQUIRED` | 共有リンクで、同じブラウザからログイン中につけたレビューがあり、未ログインでは変更できない |
 | `INTERNAL_ERROR` | 内部エラー（詳細は隠す） |
+
+## 認証
+
+- presentation は認証情報（ID トークンと `X-Browser-Id`）を集めて `Accessor` を作るだけにする。どの操作が未ログインで呼べるかの知識を持たない。
+- トークンのないリクエストは未ログインの `Accessor` になる。不正なトークンは GraphQL に入る前に 401 で拒否する。
+- リゾルバーは `ctx.accessor()?` を use_case に渡す。ログインの検証は use_case が行う（`use-case.md`）。
+- 未ログインで呼べる操作が意図せず増えないことは、`backend/tests/shared_trial.rs` の `guest_can_call_only_the_shared_link_operations` が検査する。未ログインで呼べる操作を足すときは、同じファイルの `PUBLIC_OPERATIONS` に加える。

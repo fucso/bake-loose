@@ -4,6 +4,7 @@ use tokio::sync::Mutex;
 
 use uuid::Uuid;
 
+use crate::domain::models::accessor::Accessor;
 use crate::domain::models::parameter::{Parameter, ParameterId};
 use crate::domain::models::project::{Project, ProjectId};
 use crate::domain::models::step::{Step, StepId};
@@ -15,7 +16,9 @@ use crate::domain::models::user::{User, UserId};
 use crate::ports::project_repository::ProjectRepository;
 use crate::ports::scope::trial_scope::TrialScope;
 use crate::ports::trial_repository::TrialRepository;
-use crate::ports::trial_review_repository::TrialReviewRepository;
+use crate::ports::trial_review_repository::{
+    GuestSaveOutcome, ReviewerStanding, TrialReviewRepository,
+};
 use crate::ports::user_repository::UserRepository;
 use crate::ports::{ProjectSort, ProjectSortColumn, RepositoryError, SortDirection, UnitOfWork};
 
@@ -367,8 +370,8 @@ pub fn test_owner() -> UserId {
     UserId(uuid::Uuid::from_u128(1))
 }
 
-pub fn test_user() -> User {
-    User::from_raw(test_owner())
+pub fn test_accessor() -> Accessor {
+    Accessor::logged_in(User::from_raw(test_owner()), None)
 }
 
 fn owned_by(projects: &[Project], project_id: &ProjectId, owner_id: &UserId) -> bool {
@@ -416,6 +419,15 @@ impl TrialRepository for MockTrialRepository {
             .find(|t| t.id() == id && owned_by(&projects, t.project_id(), owner_id))
             .cloned()
             .map(|t| truncate_to_scope(t, scope)))
+    }
+
+    async fn find_for_sharing(&self, id: &TrialId) -> Result<Option<Trial>, RepositoryError> {
+        let trials = self.trials.lock().await;
+        Ok(trials
+            .iter()
+            .find(|t| t.id() == id)
+            .cloned()
+            .map(|t| truncate_to_scope(t, TrialScope::Trial)))
     }
 
     async fn find_all_by_project(
@@ -494,6 +506,72 @@ impl TrialReviewRepository for MockTrialReviewRepository {
             None => reviews.push(review.clone()),
         }
         Ok(())
+    }
+
+    async fn save_guest(&self, review: &TrialReview) -> Result<GuestSaveOutcome, RepositoryError> {
+        if let Some(error) = save_failure(&self.save_failure) {
+            return Err(error);
+        }
+        let mut reviews = self.reviews.lock().await;
+        let blocked = reviews.iter().any(|r| {
+            r.trial_id() == review.trial_id()
+                && r.browser_id() == review.browser_id()
+                && r.user_id().is_some()
+        });
+        if blocked {
+            return Ok(GuestSaveOutcome::BlockedByLoggedInReview);
+        }
+        let existing = reviews.iter().position(|r| {
+            r.trial_id() == review.trial_id()
+                && r.browser_id() == review.browser_id()
+                && r.user_id().is_none()
+        });
+        match existing {
+            Some(index) => {
+                let id = reviews[index].id().clone();
+                reviews[index] = TrialReview::from_raw(
+                    id,
+                    review.trial_id().clone(),
+                    None,
+                    *review.browser_id(),
+                    review.rating(),
+                );
+            }
+            None => reviews.push(review.clone()),
+        }
+        Ok(GuestSaveOutcome::Saved)
+    }
+
+    async fn standing(
+        &self,
+        trial_id: &TrialId,
+        accessor: &Accessor,
+    ) -> Result<ReviewerStanding, RepositoryError> {
+        let reviews = self.reviews.lock().await;
+        let of_trial = reviews.iter().filter(|r| r.trial_id() == trial_id);
+        Ok(match accessor.user_id() {
+            Some(user_id) => ReviewerStanding {
+                my_rating: of_trial
+                    .filter(|r| r.user_id() == Some(user_id))
+                    .map(|r| r.rating())
+                    .next(),
+                requires_login: false,
+            },
+            None => {
+                let same_browser: Vec<_> = of_trial
+                    .filter(|r| Some(*r.browser_id()) == accessor.browser_id())
+                    .collect();
+                let logged_in = same_browser.iter().any(|r| r.user_id().is_some());
+                ReviewerStanding {
+                    my_rating: if logged_in {
+                        None
+                    } else {
+                        same_browser.iter().map(|r| r.rating()).next()
+                    },
+                    requires_login: logged_in,
+                }
+            }
+        })
     }
 
     async fn tally_by_trials(

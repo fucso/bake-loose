@@ -1,9 +1,11 @@
+use crate::domain::errors::accessor_error;
+use crate::domain::validators::accessor::accessor_validator;
 use std::slice;
 
 use uuid::Uuid;
 
+use crate::domain::models::accessor::Accessor;
 use crate::domain::models::trial::{Trial, TrialId};
-use crate::domain::models::user::User;
 use crate::ports::scope::review_summary_request::ReviewSummaryRequest;
 use crate::ports::scope::trial_scope::TrialScope;
 use crate::ports::trial_repository::TrialRepository;
@@ -12,16 +14,18 @@ use crate::use_case::trial_review::load_review_summaries;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Error {
+    Accessor(accessor_error::Error),
     Infrastructure(String),
 }
 
 pub async fn execute<U: UnitOfWork>(
     uow: &mut U,
     id: Uuid,
-    user: &User,
+    accessor: &Accessor,
     scope: TrialScope,
     summary: ReviewSummaryRequest,
 ) -> Result<Option<Trial>, Error> {
+    let user = accessor_validator::require_login(accessor).map_err(Error::Accessor)?;
     let found = uow
         .trial_repository()
         .find_by_id(&TrialId(id), user.id(), scope)
@@ -42,7 +46,7 @@ mod tests {
     use super::*;
     use crate::domain::models::trial::Trial;
     use crate::domain::models::user::UserId;
-    use crate::use_case::test::{test_owner, test_user, MockUnitOfWork};
+    use crate::use_case::test::{test_accessor, test_owner, MockUnitOfWork};
 
     #[tokio::test]
     async fn test_get_trial_returns_specified_trial_from_multiple() {
@@ -58,7 +62,7 @@ mod tests {
         let result = execute(
             &mut uow,
             target_id.0,
-            &test_user(),
+            &test_accessor(),
             TrialScope::Parameter,
             ReviewSummaryRequest::Skip,
         )
@@ -80,7 +84,7 @@ mod tests {
         let result = execute(
             &mut uow,
             trial.id().0,
-            &test_user(),
+            &test_accessor(),
             TrialScope::Parameter,
             ReviewSummaryRequest::Skip,
         )
@@ -95,7 +99,7 @@ mod tests {
         let result = execute(
             &mut uow,
             Uuid::new_v4(),
-            &test_user(),
+            &test_accessor(),
             TrialScope::Parameter,
             ReviewSummaryRequest::Skip,
         )

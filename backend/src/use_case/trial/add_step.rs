@@ -1,9 +1,11 @@
+use crate::domain::errors::accessor_error;
+use crate::domain::validators::accessor::accessor_validator;
 use chrono::{DateTime, FixedOffset};
 use uuid::Uuid;
 
 use crate::domain::actions::trial::add_step;
+use crate::domain::models::accessor::Accessor;
 use crate::domain::models::trial::{Trial, TrialId};
-use crate::domain::models::user::User;
 use crate::domain::timezone::JstDateTime;
 use crate::ports::scope::trial_scope::TrialScope;
 use crate::ports::trial_repository::TrialRepository;
@@ -12,7 +14,7 @@ use crate::ports::{RepositoryError, UnitOfWork};
 use super::save_trial;
 
 pub struct Input {
-    pub user: User,
+    pub accessor: Accessor,
     pub trial_id: Uuid,
     pub name: String,
     pub started_at: Option<DateTime<FixedOffset>>,
@@ -20,6 +22,7 @@ pub struct Input {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Error {
+    Accessor(accessor_error::Error),
     NotFound,
     Domain(add_step::Error),
     ReferenceNotFound { entity: String },
@@ -39,12 +42,13 @@ impl From<RepositoryError> for Error {
 }
 
 pub async fn execute<U: UnitOfWork>(uow: &mut U, input: Input) -> Result<Trial, Error> {
+    let user = accessor_validator::require_login(&input.accessor).map_err(Error::Accessor)?;
     // position を既存 Step 数から採番するため Step まで取得する。
     // 戻り値は追加直後の Step なので return_scope は受け取らない（.claude/rules/backend/repository.md）
     let trial_id = TrialId(input.trial_id);
     let trial = match uow
         .trial_repository()
-        .find_by_id(&trial_id, input.user.id(), TrialScope::Step)
+        .find_by_id(&trial_id, user.id(), TrialScope::Step)
         .await
     {
         Ok(Some(trial)) => trial,
@@ -76,11 +80,11 @@ mod tests {
     use super::*;
     use crate::domain::actions::trial::add_step;
     use crate::domain::models::trial::Trial;
-    use crate::use_case::test::{test_owner, test_user, MockUnitOfWork};
+    use crate::use_case::test::{test_accessor, test_owner, MockUnitOfWork};
 
     fn input(trial_id: Uuid, name: &str) -> Input {
         Input {
-            user: test_user(),
+            accessor: test_accessor(),
             trial_id,
             name: name.to_string(),
             started_at: None,

@@ -1,6 +1,7 @@
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
+use crate::domain::models::accessor::BrowserId;
 use crate::domain::models::trial::TrialId;
 use crate::domain::models::user::UserId;
 
@@ -21,9 +22,6 @@ impl Default for TrialReviewId {
         Self::new()
     }
 }
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
-pub struct BrowserId(pub Uuid);
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TrialReview {

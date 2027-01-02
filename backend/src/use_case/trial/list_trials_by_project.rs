@@ -1,8 +1,10 @@
+use crate::domain::errors::accessor_error;
+use crate::domain::validators::accessor::accessor_validator;
 use uuid::Uuid;
 
+use crate::domain::models::accessor::Accessor;
 use crate::domain::models::project::ProjectId;
 use crate::domain::models::trial::Trial;
-use crate::domain::models::user::User;
 use crate::ports::scope::review_summary_request::ReviewSummaryRequest;
 use crate::ports::scope::trial_scope::TrialScope;
 use crate::ports::trial_repository::TrialRepository;
@@ -11,16 +13,18 @@ use crate::use_case::trial_review::load_review_summaries;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Error {
+    Accessor(accessor_error::Error),
     Infrastructure(String),
 }
 
 pub async fn execute<U: UnitOfWork>(
     uow: &mut U,
     project_id: Uuid,
-    user: &User,
+    accessor: &Accessor,
     scope: TrialScope,
     summary: ReviewSummaryRequest,
 ) -> Result<Vec<Trial>, Error> {
+    let user = accessor_validator::require_login(accessor).map_err(Error::Accessor)?;
     let mut trials = uow
         .trial_repository()
         .find_all_by_project(&ProjectId(project_id), user.id(), scope)
@@ -36,12 +40,13 @@ pub async fn execute<U: UnitOfWork>(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::domain::models::accessor::BrowserId;
     use crate::domain::models::trial::Trial;
     use crate::domain::models::trial::TrialId;
-    use crate::domain::models::trial_review::{BrowserId, TrialReview};
+    use crate::domain::models::trial_review::TrialReview;
     use crate::domain::models::user::UserId;
     use crate::ports::trial_review_repository::TrialReviewRepository;
-    use crate::use_case::test::{test_owner, test_user, MockUnitOfWork};
+    use crate::use_case::test::{test_accessor, test_owner, MockUnitOfWork};
 
     #[tokio::test]
     async fn test_list_trials_by_project_returns_only_matching_project() {
@@ -60,7 +65,7 @@ mod tests {
         let result = execute(
             &mut uow,
             project_id.0,
-            &test_user(),
+            &test_accessor(),
             TrialScope::Parameter,
             ReviewSummaryRequest::Skip,
         )
@@ -82,7 +87,7 @@ mod tests {
         let result = execute(
             &mut uow,
             project_id.0,
-            &test_user(),
+            &test_accessor(),
             TrialScope::Parameter,
             ReviewSummaryRequest::Skip,
         )
@@ -97,7 +102,7 @@ mod tests {
         let result = execute(
             &mut uow,
             Uuid::new_v4(),
-            &test_user(),
+            &test_accessor(),
             TrialScope::Parameter,
             ReviewSummaryRequest::Skip,
         )
@@ -127,7 +132,7 @@ mod tests {
         let result = execute(
             &mut uow,
             project_id.0,
-            &test_user(),
+            &test_accessor(),
             TrialScope::Trial,
             ReviewSummaryRequest::Include,
         )

@@ -1,10 +1,12 @@
+use crate::domain::errors::accessor_error;
+use crate::domain::validators::accessor::accessor_validator;
 use uuid::Uuid;
 
 use crate::domain::actions::trial::remove_parameter;
+use crate::domain::models::accessor::Accessor;
 use crate::domain::models::parameter::ParameterId;
 use crate::domain::models::step::StepId;
 use crate::domain::models::trial::{Trial, TrialId};
-use crate::domain::models::user::User;
 use crate::ports::scope::trial_scope::TrialScope;
 use crate::ports::trial_repository::TrialRepository;
 use crate::ports::{RepositoryError, UnitOfWork};
@@ -13,6 +15,7 @@ use super::save_trial;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Error {
+    Accessor(accessor_error::Error),
     NotFound,
     Domain(remove_parameter::Error),
     ReferenceNotFound { entity: String },
@@ -32,18 +35,19 @@ impl From<RepositoryError> for Error {
 }
 
 pub struct Input {
-    pub user: User,
+    pub accessor: Accessor,
     pub trial_id: Uuid,
     pub step_id: Uuid,
     pub parameter_id: Uuid,
 }
 
 pub async fn execute<U: UnitOfWork>(uow: &mut U, input: Input) -> Result<Trial, Error> {
+    let user = accessor_validator::require_login(&input.accessor).map_err(Error::Accessor)?;
     // 他 Step の Parameter が未取得だと save の差分削除で消えるため Parameter まで取得する
     let trial_id = TrialId(input.trial_id);
     let trial = match uow
         .trial_repository()
-        .find_by_id(&trial_id, input.user.id(), TrialScope::Parameter)
+        .find_by_id(&trial_id, user.id(), TrialScope::Parameter)
         .await
     {
         Ok(Some(trial)) => trial,
@@ -78,7 +82,7 @@ mod tests {
     use super::*;
     use crate::domain::models::parameter::{Parameter, ParameterContent};
     use crate::domain::models::step::Step;
-    use crate::use_case::test::{test_owner, test_user, MockUnitOfWork};
+    use crate::use_case::test::{test_accessor, test_owner, MockUnitOfWork};
 
     async fn trial_with_parameter(uow: &mut MockUnitOfWork) -> (Trial, StepId, ParameterId) {
         let mut trial = Trial::new(uow.seed_project(&test_owner()).await, None, None);
@@ -105,7 +109,7 @@ mod tests {
         uow.trial_repository().save(&trial).await.unwrap();
 
         let input = Input {
-            user: test_user(),
+            accessor: test_accessor(),
             trial_id: trial_id.0,
             step_id: step_id.0,
             parameter_id: parameter_id.0,
@@ -133,7 +137,7 @@ mod tests {
         let mut uow = MockUnitOfWork::default();
 
         let input = Input {
-            user: test_user(),
+            accessor: test_accessor(),
             trial_id: Uuid::new_v4(),
             step_id: Uuid::new_v4(),
             parameter_id: Uuid::new_v4(),
@@ -153,7 +157,7 @@ mod tests {
         uow.trial_repository().save(&trial).await.unwrap();
 
         let input = Input {
-            user: test_user(),
+            accessor: test_accessor(),
             trial_id: trial_id.0,
             step_id: step_id.0,
             parameter_id: Uuid::new_v4(),
@@ -178,7 +182,7 @@ mod tests {
         uow.fail_save();
 
         let input = Input {
-            user: test_user(),
+            accessor: test_accessor(),
             trial_id: trial_id.0,
             step_id: step_id.0,
             parameter_id: parameter_id.0,

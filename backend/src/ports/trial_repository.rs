@@ -13,6 +13,8 @@ pub trait TrialRepository: Send + Sync {
         scope: TrialScope,
     ) -> Result<Option<Trial>, RepositoryError>;
 
+    async fn find_for_sharing(&self, id: &TrialId) -> Result<Option<Trial>, RepositoryError>;
+
     async fn find_all_by_project(
         &self,
         project_id: &ProjectId,

@@ -1,10 +1,12 @@
+use crate::domain::errors::accessor_error;
+use crate::domain::validators::accessor::accessor_validator;
 use chrono::{DateTime, FixedOffset};
 use uuid::Uuid;
 
 use crate::domain::actions::trial::update_step;
+use crate::domain::models::accessor::Accessor;
 use crate::domain::models::step::StepId;
 use crate::domain::models::trial::{Trial, TrialId};
-use crate::domain::models::user::User;
 use crate::domain::timezone::JstDateTime;
 use crate::ports::scope::trial_scope::TrialScope;
 use crate::ports::trial_repository::TrialRepository;
@@ -14,6 +16,7 @@ use super::{read_scope_for_write, save_trial};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Error {
+    Accessor(accessor_error::Error),
     NotFound,
     Domain(update_step::Error),
     ReferenceNotFound { entity: String },
@@ -33,7 +36,7 @@ impl From<RepositoryError> for Error {
 }
 
 pub struct Input {
-    pub user: User,
+    pub accessor: Accessor,
     pub trial_id: Uuid,
     pub step_id: Uuid,
     pub name: Option<String>,
@@ -46,12 +49,13 @@ pub async fn execute<U: UnitOfWork>(
     input: Input,
     return_scope: TrialScope,
 ) -> Result<Trial, Error> {
+    let user = accessor_validator::require_login(&input.accessor).map_err(Error::Accessor)?;
     let trial_id = TrialId(input.trial_id);
     let trial = match uow
         .trial_repository()
         .find_by_id(
             &trial_id,
-            input.user.id(),
+            user.id(),
             read_scope_for_write(TrialScope::Step, return_scope),
         )
         .await
@@ -90,7 +94,7 @@ pub async fn execute<U: UnitOfWork>(
 mod tests {
     use super::*;
     use crate::domain::models::step::Step;
-    use crate::use_case::test::{test_owner, test_user, MockUnitOfWork};
+    use crate::use_case::test::{test_accessor, test_owner, MockUnitOfWork};
 
     async fn trial_with_step(uow: &mut MockUnitOfWork) -> (Trial, StepId) {
         let mut trial = Trial::new(uow.seed_project(&test_owner()).await, None, None);
@@ -102,7 +106,7 @@ mod tests {
 
     fn base_input(trial_id: Uuid, step_id: Uuid) -> Input {
         Input {
-            user: test_user(),
+            accessor: test_accessor(),
             trial_id,
             step_id,
             name: None,
@@ -119,7 +123,7 @@ mod tests {
         uow.trial_repository().save(&trial).await.unwrap();
 
         let input = Input {
-            user: test_user(),
+            accessor: test_accessor(),
             name: Some("新名称".to_string()),
             ..base_input(trial_id.0, step_id.0)
         };
@@ -151,7 +155,7 @@ mod tests {
 
         let started_at = DateTime::parse_from_rfc3339("2026-01-01T09:00:00+09:00").unwrap();
         let input = Input {
-            user: test_user(),
+            accessor: test_accessor(),
             started_at: Some(Some(started_at)),
             ..base_input(trial_id.0, step_id.0)
         };
@@ -162,7 +166,7 @@ mod tests {
         assert!(step.started_at().is_some());
 
         let input = Input {
-            user: test_user(),
+            accessor: test_accessor(),
             started_at: Some(None),
             ..base_input(updated.id().0, step_id.0)
         };
@@ -195,7 +199,7 @@ mod tests {
         uow.trial_repository().save(&trial).await.unwrap();
 
         let input = Input {
-            user: test_user(),
+            accessor: test_accessor(),
             name: Some("新名称".to_string()),
             ..base_input(trial_id.0, step_id.0)
         };
@@ -236,7 +240,7 @@ mod tests {
         uow.trial_repository().save(&trial).await.unwrap();
 
         let input = Input {
-            user: test_user(),
+            accessor: test_accessor(),
             name: Some("新名称".to_string()),
             ..base_input(trial_id.0, step_id.0)
         };
@@ -270,7 +274,7 @@ mod tests {
         uow.trial_repository().save(&trial).await.unwrap();
 
         let input = Input {
-            user: test_user(),
+            accessor: test_accessor(),
             name: Some("新名称".to_string()),
             ..base_input(trial_id.0, Uuid::new_v4())
         };
@@ -298,7 +302,7 @@ mod tests {
         uow.trial_repository().save(&trial).await.unwrap();
 
         let input = Input {
-            user: test_user(),
+            accessor: test_accessor(),
             name: Some("新名称".to_string()),
             ..base_input(trial_id.0, step_id.0)
         };
@@ -322,7 +326,7 @@ mod tests {
         uow.fail_save();
 
         let input = Input {
-            user: test_user(),
+            accessor: test_accessor(),
             name: Some("新名称".to_string()),
             ..base_input(trial_id.0, step_id.0)
         };

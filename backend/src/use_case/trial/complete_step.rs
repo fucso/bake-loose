@@ -1,10 +1,12 @@
+use crate::domain::errors::accessor_error;
+use crate::domain::validators::accessor::accessor_validator;
 use chrono::{DateTime, FixedOffset};
 use uuid::Uuid;
 
 use crate::domain::actions::trial::complete_step;
+use crate::domain::models::accessor::Accessor;
 use crate::domain::models::step::StepId;
 use crate::domain::models::trial::{Trial, TrialId};
-use crate::domain::models::user::User;
 use crate::domain::timezone::JstDateTime;
 use crate::ports::scope::trial_scope::TrialScope;
 use crate::ports::trial_repository::TrialRepository;
@@ -14,7 +16,7 @@ use super::{read_scope_for_write, save_trial};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Input {
-    pub user: User,
+    pub accessor: Accessor,
     pub trial_id: Uuid,
     pub step_id: Uuid,
     pub completed_at: Option<DateTime<FixedOffset>>,
@@ -22,6 +24,7 @@ pub struct Input {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Error {
+    Accessor(accessor_error::Error),
     NotFound,
     Domain(complete_step::Error),
     ReferenceNotFound { entity: String },
@@ -45,12 +48,13 @@ pub async fn execute<U: UnitOfWork>(
     input: Input,
     return_scope: TrialScope,
 ) -> Result<Trial, Error> {
+    let user = accessor_validator::require_login(&input.accessor).map_err(Error::Accessor)?;
     let trial_id = TrialId(input.trial_id);
     let trial = match uow
         .trial_repository()
         .find_by_id(
             &trial_id,
-            input.user.id(),
+            user.id(),
             read_scope_for_write(TrialScope::Step, return_scope),
         )
         .await
@@ -83,7 +87,7 @@ pub async fn execute<U: UnitOfWork>(
 mod tests {
     use super::*;
     use crate::domain::models::step::Step;
-    use crate::use_case::test::{test_owner, test_user, MockUnitOfWork};
+    use crate::use_case::test::{test_accessor, test_owner, MockUnitOfWork};
 
     async fn seed_trial_with_step(uow: &mut MockUnitOfWork) -> (Trial, StepId) {
         let mut trial = Trial::new(uow.seed_project(&test_owner()).await, None, None);
@@ -100,7 +104,7 @@ mod tests {
         let (trial, step_id) = seed_trial_with_step(&mut uow).await;
 
         let input = Input {
-            user: test_user(),
+            accessor: test_accessor(),
             trial_id: trial.id().0,
             step_id: step_id.0,
             completed_at: None,
@@ -157,7 +161,7 @@ mod tests {
         uow.trial_repository().save(&trial).await.unwrap();
 
         let input = Input {
-            user: test_user(),
+            accessor: test_accessor(),
             trial_id: trial.id().0,
             step_id: step_id.0,
             completed_at: None,
@@ -207,7 +211,7 @@ mod tests {
         uow.trial_repository().save(&trial).await.unwrap();
 
         let input = Input {
-            user: test_user(),
+            accessor: test_accessor(),
             trial_id: trial.id().0,
             step_id: step_id.0,
             completed_at: None,
@@ -226,7 +230,7 @@ mod tests {
     async fn test_execute_returns_not_found_when_trial_does_not_exist() {
         let mut uow = MockUnitOfWork::default();
         let input = Input {
-            user: test_user(),
+            accessor: test_accessor(),
             trial_id: Uuid::new_v4(),
             step_id: Uuid::new_v4(),
             completed_at: None,
@@ -243,7 +247,7 @@ mod tests {
         let (trial, _) = seed_trial_with_step(&mut uow).await;
 
         let input = Input {
-            user: test_user(),
+            accessor: test_accessor(),
             trial_id: trial.id().0,
             step_id: Uuid::new_v4(),
             completed_at: None,
@@ -263,7 +267,7 @@ mod tests {
         let (trial, step_id) = seed_trial_with_step(&mut uow).await;
 
         let input = Input {
-            user: test_user(),
+            accessor: test_accessor(),
             trial_id: trial.id().0,
             step_id: step_id.0,
             completed_at: None,
@@ -271,7 +275,7 @@ mod tests {
         execute(&mut uow, input, TrialScope::Step).await.unwrap();
 
         let input = Input {
-            user: test_user(),
+            accessor: test_accessor(),
             trial_id: trial.id().0,
             step_id: step_id.0,
             completed_at: None,
@@ -298,7 +302,7 @@ mod tests {
         uow.trial_repository().save(&trial).await.unwrap();
 
         let input = Input {
-            user: test_user(),
+            accessor: test_accessor(),
             trial_id: trial.id().0,
             step_id: step_id.0,
             completed_at: None,
@@ -320,7 +324,7 @@ mod tests {
         uow.fail_save();
 
         let input = Input {
-            user: test_user(),
+            accessor: test_accessor(),
             trial_id: trial.id().0,
             step_id: step_id.0,
             completed_at: None,

@@ -18,8 +18,7 @@ use axum::{routing::get, Json, Router};
 use serde::{Deserialize, Serialize};
 use tower_http::cors::{Any, CorsLayer};
 
-use crate::domain::models::trial_review::BrowserId;
-use crate::domain::models::user::User;
+use crate::domain::models::accessor::{Accessor, BrowserId};
 use crate::presentation::graphql::{build_schema, AppSchema};
 use crate::repository::PgUnitOfWork;
 use crate::use_case::user::ensure_user;
@@ -57,6 +56,11 @@ async fn health_check() -> Json<HealthResponse> {
 }
 
 async fn authenticate(mut req: Request, next: Next) -> Response {
+    let browser_id = browser_id(req.headers());
+    if !req.headers().contains_key(header::AUTHORIZATION) {
+        req.extensions_mut().insert(Accessor::guest(browser_id));
+        return next.run(req).await;
+    }
     let Some(token) = bearer_token(&req) else {
         return unauthenticated();
     };
@@ -71,7 +75,8 @@ async fn authenticate(mut req: Request, next: Next) -> Response {
     let mut uow = PgUnitOfWork::new(global::pool());
     match ensure_user::execute(&mut uow, &firebase_uid).await {
         Ok(user) => {
-            req.extensions_mut().insert(user);
+            req.extensions_mut()
+                .insert(Accessor::logged_in(user, browser_id));
             next.run(req).await
         }
         Err(e) => {
@@ -99,15 +104,10 @@ fn unauthenticated() -> Response {
 
 async fn graphql_handler(
     schema: axum::extract::Extension<AppSchema>,
-    axum::extract::Extension(user): axum::extract::Extension<User>,
-    headers: HeaderMap,
+    axum::extract::Extension(accessor): axum::extract::Extension<Accessor>,
     req: GraphQLRequest,
 ) -> GraphQLResponse {
-    let mut request = req.into_inner().data(user);
-    if let Some(browser_id) = browser_id(&headers) {
-        request = request.data(browser_id);
-    }
-    schema.execute(request).await.into()
+    schema.execute(req.into_inner().data(accessor)).await.into()
 }
 
 pub const BROWSER_ID_HEADER: &str = "x-browser-id";
