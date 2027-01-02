@@ -37,7 +37,10 @@ pub trait TrialReviewRepository: Send + Sync {
         accessor: &Accessor,
     ) -> Result<ReviewerStanding, RepositoryError>;
 
-    async fn has_guest_reviews(&self, browser_id: &BrowserId) -> Result<bool, RepositoryError>;
+    async fn has_guest_reviews_from_browser(
+        &self,
+        browser_id: &BrowserId,
+    ) -> Result<bool, RepositoryError>;
 
     /// ブラウザの未ログインのレビューを、すべての Trial についてユーザーのものにする。
     /// 同じ Trial にユーザーのレビューがあるときは、そちらを残して未ログインのレビューを消す。

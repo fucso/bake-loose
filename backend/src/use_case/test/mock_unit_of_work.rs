@@ -542,7 +542,10 @@ impl TrialReviewRepository for MockTrialReviewRepository {
         Ok(GuestSaveOutcome::Saved)
     }
 
-    async fn has_guest_reviews(&self, browser_id: &BrowserId) -> Result<bool, RepositoryError> {
+    async fn has_guest_reviews_from_browser(
+        &self,
+        browser_id: &BrowserId,
+    ) -> Result<bool, RepositoryError> {
         let reviews = self.reviews.lock().await;
         Ok(reviews
             .iter()
