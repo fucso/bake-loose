@@ -42,6 +42,9 @@ docker compose up --build
 | `POSTGRES_DB` | db | bakeloose | DB 名 |
 | `DATABASE_URL` | backend | postgres://bakeloose:bakeloose@db:5432/bakeloose | 接続文字列 |
 | `RUST_LOG` | backend | debug | ログレベル |
+| `SERVER_PORT` | backend | 8080 | 待ち受けるポート番号 |
+| `CORS_ALLOWED_ORIGINS` | backend | http://localhost:3000 | CORS で許可するオリジン（カンマ区切り、末尾の `/` なし）。未設定ならどのオリジンも許可しない |
+| `GRAPHIQL_ENABLED` | backend | true | `true` のときだけ `GET /graphql` で GraphiQL を開ける。未設定なら無効 |
 | `VITE_API_URL` | frontend | http://localhost:8080 | Backend API URL |
 | `FIREBASE_PROJECT_ID` | backend | demo-bake-loose | Firebase の project ID（`demo-` 始まりのエミュレーター専用の値） |
 | `FIREBASE_AUTH_EMULATOR_HOST` | backend | firebase-emulator:9099 | コンテナ内から見た Auth エミュレーターの接続先 |
@@ -49,6 +52,8 @@ docker compose up --build
 | `VITE_FIREBASE_AUTH_EMULATOR_HOST` | frontend | localhost:9099 | ブラウザから見た Auth エミュレーターの接続先。未設定なら実在の Firebase に接続する |
 | `VITE_FIREBASE_API_KEY` | frontend | （未設定時は `demo-api-key`） | Firebase Web の API キー。エミュレーター接続時は不要 |
 | `VITE_FIREBASE_AUTH_DOMAIN` | frontend | （未設定時は `<project ID>.firebaseapp.com`） | Firebase Auth のドメイン。ポップアップログインに必要。実在の project に接続するときだけ設定する |
+
+- TLS が必須の DB には、`DATABASE_URL` のクエリで `sslmode=verify-full` を指定する（例: `postgres://user:pass@host/db?sslmode=verify-full`）。同梱の webpki のルート証明書で、証明書とホスト名を検証する。`require` は証明書を検証しないため、指定すると起動に失敗する。
 
 ## 開発方法
 

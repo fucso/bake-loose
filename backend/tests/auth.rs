@@ -8,6 +8,7 @@ use axum::Router;
 use bake_loose::global::Resources;
 use bake_loose::infrastructure::firebase_auth::TokenVerifier;
 use bake_loose::testing;
+use bake_loose::AppConfig;
 use http_body_util::BodyExt;
 use serde_json::{json, Value};
 use sqlx::PgPool;
@@ -23,10 +24,13 @@ fn app(pool: PgPool, project_id: &str, emulator: bool) -> Router {
 }
 
 fn app_with(pool: PgPool, verifier: TokenVerifier) -> Router {
-    testing::create_app(Resources {
-        pool,
-        token_verifier: Arc::new(verifier),
-    })
+    testing::create_app(
+        Resources {
+            pool,
+            token_verifier: Arc::new(verifier),
+        },
+        AppConfig::default(),
+    )
 }
 
 async fn call(app: &Router, authorization: Option<&str>) -> (StatusCode, Value) {
