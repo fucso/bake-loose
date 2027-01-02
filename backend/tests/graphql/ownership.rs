@@ -4,12 +4,15 @@
 use std::collections::BTreeSet;
 
 use async_graphql::Request;
+use bake_loose::global;
 use bake_loose::presentation::graphql::build_schema;
 use serde_json::{json, Value};
 use sqlx::PgPool;
 use uuid::Uuid;
 
-use crate::graphql::schema::{execute_graphql_as, execute_graphql_with_errors_as, user_a, user_b};
+use crate::graphql::schema::{
+    execute_graphql_as, execute_graphql_with_errors_as, resources_without_keys, user_a, user_b,
+};
 
 struct Ids {
     project: String,
@@ -316,17 +319,16 @@ async fn operations_succeed_for_the_owner(pool: PgPool) {
 
 #[sqlx::test(migrations = "./migrations")]
 async fn every_operation_is_covered(pool: PgPool) {
-    let schema = build_schema(pool);
-    let response = schema
-        .execute(Request::new(
-            r#"{
-                __schema {
-                    queryType { fields { name } }
-                    mutationType { fields { name } }
-                }
-            }"#,
-        ))
-        .await;
+    let schema = build_schema();
+    let request = Request::new(
+        r#"{
+            __schema {
+                queryType { fields { name } }
+                mutationType { fields { name } }
+            }
+        }"#,
+    );
+    let response = global::scope(resources_without_keys(pool), schema.execute(request)).await;
     assert!(response.errors.is_empty(), "{:?}", response.errors);
     let data = response.data.into_json().unwrap();
 
