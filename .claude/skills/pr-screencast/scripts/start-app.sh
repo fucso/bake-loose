@@ -52,6 +52,8 @@ log "Auth エミュレーター、backend、frontend をバックグラウンド
 )
 DATABASE_URL="$DATABASE_URL" SERVER_PORT="$BACKEND_PORT" RUST_LOG=info \
   FIREBASE_PROJECT_ID="$FIREBASE_PROJECT_ID" FIREBASE_AUTH_EMULATOR_HOST="$AUTH_EMULATOR_HOST" \
+  S3_ENDPOINT=http://localhost:9000 S3_PUBLIC_ENDPOINT=http://localhost:9000 S3_BUCKET=bake-loose \
+  S3_ACCESS_KEY_ID=bakeloose S3_SECRET_ACCESS_KEY=bakeloose-secret \
   setsid "$CARGO_TARGET_DIR/debug/bake-loose" > "$STATE/backend.log" 2>&1 < /dev/null &
 echo $! > "$STATE/backend.pid"
 VITE_GRAPHQL_ENDPOINT="http://localhost:$BACKEND_PORT/graphql" \

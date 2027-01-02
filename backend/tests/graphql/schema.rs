@@ -9,6 +9,8 @@ use jsonwebtoken::jwk::JwkSet;
 use sqlx::PgPool;
 use uuid::Uuid;
 
+use crate::support::object_storage;
+
 /// `tests/fixtures/projects.sql` が投入するユーザーと同じ
 pub const USER_A_ID: Uuid = Uuid::from_u128(0xaaaaaaaa_aaaa_aaaa_aaaa_aaaaaaaaaaaa);
 pub const USER_B_ID: Uuid = Uuid::from_u128(0xbbbbbbbb_bbbb_bbbb_bbbb_bbbbbbbbbbbb);
@@ -27,6 +29,7 @@ pub fn resources_without_keys(pool: PgPool) -> Resources {
     Resources {
         pool,
         token_verifier: Arc::new(token_verifier),
+        object_storage: Arc::new(object_storage()),
     }
 }
 

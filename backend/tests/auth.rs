@@ -13,7 +13,9 @@ use serde_json::{json, Value};
 use sqlx::PgPool;
 use tower::ServiceExt;
 
-use support::{claims, jwks, now, signed_token, unsigned_token, valid_claims, PROJECT_ID};
+use support::{
+    claims, jwks, now, object_storage, signed_token, unsigned_token, valid_claims, PROJECT_ID,
+};
 
 const QUERY: &str = r#"{ "query": "{ projects { id } }" }"#;
 
@@ -26,6 +28,7 @@ fn app_with(pool: PgPool, verifier: TokenVerifier) -> Router {
     testing::create_app(Resources {
         pool,
         token_verifier: Arc::new(verifier),
+        object_storage: Arc::new(object_storage()),
     })
 }
 
