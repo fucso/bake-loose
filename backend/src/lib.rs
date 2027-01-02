@@ -80,7 +80,7 @@ async fn authenticate(mut req: Request, next: Next) -> Response {
         }
     };
 
-    let mut uow = PgUnitOfWork::new(global::pool());
+    let mut uow = PgUnitOfWork::new(global::pool(), global::object_storage());
     match ensure_user::execute(&mut uow, &firebase_uid).await {
         Ok(user) => {
             req.extensions_mut().insert(user);

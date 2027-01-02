@@ -1,7 +1,7 @@
 use crate::domain::models::image::ImageTarget;
 use crate::domain::models::user::User;
 use crate::ports::image_repository::ImageRepository;
-use crate::ports::{ImageStorage, RepositoryError, UnitOfWork};
+use crate::ports::{RepositoryError, UnitOfWork};
 
 use super::{with_url, ImageWithUrl};
 
@@ -21,19 +21,13 @@ impl From<RepositoryError> for Error {
     }
 }
 
-pub async fn execute<U: UnitOfWork, S: ImageStorage>(
-    uow: &mut U,
-    storage: &S,
-    input: Input,
-) -> Result<Vec<ImageWithUrl>, Error> {
-    let images = uow
-        .image_repository()
-        .find_by_target(&input.target, input.user.id())
-        .await?;
+pub async fn execute<U: UnitOfWork>(uow: &mut U, input: Input) -> Result<Vec<ImageWithUrl>, Error> {
+    let repo = uow.image_repository();
+    let images = repo.find_by_target(&input.target, input.user.id()).await?;
 
     let mut listed = Vec::with_capacity(images.len());
     for image in images {
-        listed.push(with_url(storage, image).await?);
+        listed.push(with_url(&repo, image).await?);
     }
     Ok(listed)
 }
@@ -44,12 +38,11 @@ mod tests {
     use crate::domain::models::image::Image;
     use crate::domain::models::user::UserId;
     use crate::use_case::image::test_support::seed_completed_trial;
-    use crate::use_case::test::{test_user, FakeImageStorage, MockUnitOfWork};
+    use crate::use_case::test::{test_user, MockImageRepository, MockUnitOfWork};
 
     #[tokio::test]
     async fn test_execute_returns_images_of_the_target_in_order_only_to_the_owner() {
         let mut uow = MockUnitOfWork::default();
-        let storage = FakeImageStorage::default();
         let (trial_id, step_id) = seed_completed_trial(&mut uow).await;
         let target = ImageTarget::Trial(trial_id.clone());
         let first = Image::new(target.clone());
@@ -63,16 +56,14 @@ mod tests {
             user,
             target: target.clone(),
         };
-        let listed = execute(&mut uow, &storage, input(test_user()))
-            .await
-            .unwrap();
-        let listed_by_other = execute(&mut uow, &storage, input(User::from_raw(UserId::new())))
+        let listed = execute(&mut uow, input(test_user())).await.unwrap();
+        let listed_by_other = execute(&mut uow, input(User::from_raw(UserId::new())))
             .await
             .unwrap();
 
         let images: Vec<&Image> = listed.iter().map(|l| &l.image).collect();
         assert_eq!(images, vec![&first, &second]);
-        assert_eq!(listed[0].url, FakeImageStorage::url_of(first.id()));
+        assert_eq!(listed[0].url, MockImageRepository::url_of(first.id()));
         assert!(listed_by_other.is_empty());
     }
 }

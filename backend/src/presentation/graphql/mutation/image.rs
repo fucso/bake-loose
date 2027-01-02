@@ -3,7 +3,6 @@ use std::io::{Read, Seek};
 use async_graphql::{Context, ErrorExtensions, Object, Result, Upload, ID};
 use uuid::Uuid;
 
-use crate::global;
 use crate::presentation::graphql::common::parse_uuid;
 use crate::presentation::graphql::context::ContextExt;
 use crate::presentation::graphql::error::UserFacingError;
@@ -33,7 +32,7 @@ async fn add(
         bytes: read_upload(ctx, upload)?,
     };
 
-    let image = add_image::execute(&mut uow, &*global::object_storage(), input)
+    let image = add_image::execute(&mut uow, input)
         .await
         .map_err(|e| e.to_user_facing().extend())?;
 
@@ -72,7 +71,7 @@ impl ImageMutation {
             image_id: parse_uuid(&id)?,
         };
 
-        let removed = remove_image::execute(&mut uow, &*global::object_storage(), input)
+        let removed = remove_image::execute(&mut uow, input)
             .await
             .map_err(|e| e.to_user_facing().extend())?;
 

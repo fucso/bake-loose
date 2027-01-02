@@ -1,8 +1,12 @@
+use std::sync::Arc;
+use std::time::Duration;
+
 use async_trait::async_trait;
 use uuid::Uuid;
 
 use crate::domain::models::image::{Image, ImageId, ImageTarget};
 use crate::domain::models::user::UserId;
+use crate::infrastructure::object_storage::{ObjectKey, ObjectStorageError, S3ObjectStorage};
 use crate::ports::error::RepositoryError;
 use crate::ports::image_repository::ImageRepository;
 
@@ -10,14 +14,31 @@ use super::error::map_sqlx_error;
 use super::executor::PgExecutor;
 use super::models::ImageRow;
 
+const CONTENT_TYPE: &str = "image/jpeg";
+const URL_LIFETIME: Duration = Duration::from_secs(60 * 60);
+
+fn content_key(id: &ImageId) -> ObjectKey {
+    ObjectKey::new(format!("images/{}.jpg", id.0))
+}
+
+fn map_storage_error(error: ObjectStorageError) -> RepositoryError {
+    RepositoryError::Internal {
+        message: error.to_string(),
+    }
+}
+
 #[derive(Clone)]
 pub struct PgImageRepository {
     executor: PgExecutor,
+    object_storage: Arc<S3ObjectStorage>,
 }
 
 impl PgImageRepository {
-    pub fn new(executor: PgExecutor) -> Self {
-        Self { executor }
+    pub fn new(executor: PgExecutor, object_storage: Arc<S3ObjectStorage>) -> Self {
+        Self {
+            executor,
+            object_storage,
+        }
     }
 
     /// 対象の行をロックする。`OF` で、結合した trials・projects の行はロックしない。
@@ -170,19 +191,40 @@ impl ImageRepository for PgImageRepository {
         }
         Ok(())
     }
+
+    async fn put_content(&self, id: &ImageId, bytes: Vec<u8>) -> Result<(), RepositoryError> {
+        self.object_storage
+            .put(&content_key(id), bytes, CONTENT_TYPE)
+            .await
+            .map_err(map_storage_error)
+    }
+
+    async fn content_url(&self, id: &ImageId) -> Result<String, RepositoryError> {
+        self.object_storage
+            .presigned_get_url(&content_key(id), URL_LIFETIME)
+            .await
+            .map_err(map_storage_error)
+    }
+
+    async fn delete_content(&self, id: &ImageId) -> Result<(), RepositoryError> {
+        self.object_storage
+            .delete(&content_key(id))
+            .await
+            .map_err(map_storage_error)
+    }
 }
 
 #[cfg(test)]
 mod tests {
-    use std::time::Duration;
-
     use sqlx::PgPool;
 
     use super::*;
     use crate::domain::models::step::StepId;
     use crate::domain::models::trial::TrialId;
     use crate::ports::UnitOfWork;
-    use crate::repository::test_support::{insert_project_owned_by, test_owner};
+    use crate::repository::test_support::{
+        insert_project_owned_by, test_owner, unreachable_object_storage,
+    };
     use crate::repository::PgUnitOfWork;
 
     async fn insert_trial(pool: &PgPool) -> TrialId {
@@ -213,7 +255,10 @@ mod tests {
     }
 
     fn repo(pool: &PgPool) -> PgImageRepository {
-        PgImageRepository::new(PgExecutor::from_pool(pool.clone()))
+        PgImageRepository::new(
+            PgExecutor::from_pool(pool.clone()),
+            unreachable_object_storage(),
+        )
     }
 
     async fn add(repo: &PgImageRepository, target: &ImageTarget) -> Image {
@@ -315,7 +360,7 @@ mod tests {
     #[sqlx::test(migrations = "./migrations")]
     async fn test_locking_a_trial_does_not_block_adding_its_steps(pool: PgPool) {
         let trial_id = insert_trial(&pool).await;
-        let mut uow = PgUnitOfWork::new(pool.clone());
+        let mut uow = PgUnitOfWork::new(pool.clone(), unreachable_object_storage());
         uow.begin().await.unwrap();
         uow.image_repository()
             .count_locking_target(&ImageTarget::Trial(trial_id.clone()), &test_owner())
@@ -327,5 +372,17 @@ mod tests {
             .expect("工程の追加がロックに待たされた");
 
         uow.rollback().await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn test_content_url_points_to_the_jpeg_of_the_image_and_lasts_an_hour() {
+        let pool = PgPool::connect_lazy("postgres://localhost/unused").unwrap();
+        let id = ImageId::new();
+
+        let url = repo(&pool).content_url(&id).await.unwrap();
+
+        let expected = format!("http://localhost:9000/bucket/images/{}.jpg?", id.0);
+        assert!(url.starts_with(&expected), "{url}");
+        assert!(url.contains("X-Amz-Expires=3600"), "{url}");
     }
 }

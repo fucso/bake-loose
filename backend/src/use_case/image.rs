@@ -3,7 +3,7 @@ pub mod list_images;
 pub mod remove_image;
 
 use crate::domain::models::image::Image;
-use crate::ports::{ImageStorage, RepositoryError};
+use crate::ports::{ImageRepository, RepositoryError};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ImageWithUrl {
@@ -11,11 +11,11 @@ pub struct ImageWithUrl {
     pub url: String,
 }
 
-async fn with_url<S: ImageStorage>(
-    storage: &S,
+async fn with_url<R: ImageRepository>(
+    repo: &R,
     image: Image,
 ) -> Result<ImageWithUrl, RepositoryError> {
-    let url = storage.url(image.id()).await?;
+    let url = repo.content_url(image.id()).await?;
     Ok(ImageWithUrl { image, url })
 }
 

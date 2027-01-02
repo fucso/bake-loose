@@ -5,6 +5,7 @@ paths: backend/src/repository/**/*.rs
 # Repository Layer
 
 - ports のトレイトを実装し、SQL とドメインモデル ↔ DB モデル（`*Row`）の変換だけを担う。ビジネスロジック・バリデーション・トランザクション境界（`begin`）を持たない。
+- 画像の実体は `PgImageRepository` が infrastructure のオブジェクトストレージに置く。キー・URL の有効期限・Content-Type もここで決める。実体の操作（`*_content`）はトランザクションに含まれない。
 - ドメインモデルを `FromRow` にしない。復元は `Row` から `from_raw()` で行う（`from_raw` を呼んでよいのは repository 層だけ）。
 - SQL はプレースホルダ（`$1`）で値を渡し、`format!` で値を埋め込まない。ORDER BY の列名は `SortColumn::as_sql_column()` 経由にする。
 - sqlx のエラーは `map_sqlx_error` で `RepositoryError` に変換する。`Internal` に畳まない。

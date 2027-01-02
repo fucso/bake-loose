@@ -1,9 +1,10 @@
+use std::collections::HashSet;
 use std::sync::{Arc, Mutex as StdMutex};
 use tokio::sync::Mutex;
 
 use uuid::Uuid;
 
-use crate::domain::models::image::Image;
+use crate::domain::models::image::{Image, ImageId};
 use crate::domain::models::parameter::{Parameter, ParameterId};
 use crate::domain::models::project::{Project, ProjectId};
 use crate::domain::models::step::{Step, StepId};
@@ -484,6 +485,9 @@ pub struct MockUnitOfWork {
     trials: Arc<Mutex<Vec<Trial>>>,
     users: Arc<Mutex<Vec<(String, User)>>>,
     images: Arc<Mutex<Vec<Image>>>,
+    image_contents: Arc<Mutex<HashSet<ImageId>>>,
+    fail_put_content: bool,
+    fail_delete_content: bool,
     save_failure: SaveFailure,
     commit_count: usize,
     rollback_count: usize,
@@ -498,6 +502,9 @@ impl Default for MockUnitOfWork {
             trials: Arc::new(Mutex::new(Vec::new())),
             users: Arc::new(Mutex::new(Vec::new())),
             images: Arc::new(Mutex::new(Vec::new())),
+            image_contents: Arc::new(Mutex::new(HashSet::new())),
+            fail_put_content: false,
+            fail_delete_content: false,
             save_failure: Arc::new(StdMutex::new(None)),
             commit_count: 0,
             rollback_count: 0,
@@ -526,6 +533,18 @@ impl MockUnitOfWork {
             .save_failure
             .lock()
             .expect("save failure lock poisoned") = Some(error);
+    }
+
+    pub fn fail_put_content(&mut self) {
+        self.fail_put_content = true;
+    }
+
+    pub fn fail_delete_content(&mut self) {
+        self.fail_delete_content = true;
+    }
+
+    pub async fn stored_contents(&self) -> HashSet<ImageId> {
+        self.image_contents.lock().await.clone()
     }
 
     pub fn commit_count(&self) -> usize {
@@ -578,6 +597,9 @@ impl UnitOfWork for MockUnitOfWork {
     fn image_repository(&mut self) -> Self::ImageRepo {
         MockImageRepository {
             images: self.images.clone(),
+            contents: self.image_contents.clone(),
+            fail_put_content: self.fail_put_content,
+            fail_delete_content: self.fail_delete_content,
             trials: self.trials.clone(),
             projects: self.projects.clone(),
             save_failure: self.save_failure.clone(),

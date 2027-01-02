@@ -1,3 +1,4 @@
+use std::collections::HashSet;
 use std::sync::Arc;
 use tokio::sync::Mutex;
 
@@ -15,11 +16,24 @@ pub struct MockImageRepository {
     pub(super) images: Arc<Mutex<Vec<Image>>>,
     pub(super) trials: Arc<Mutex<Vec<Trial>>>,
     pub(super) projects: Arc<Mutex<Vec<Project>>>,
+    pub(super) contents: Arc<Mutex<HashSet<ImageId>>>,
+    pub(super) fail_put_content: bool,
+    pub(super) fail_delete_content: bool,
     pub(super) save_failure: SaveFailure,
     pub(super) tx_handle: Option<TxHandle>,
 }
 
+fn content_failure() -> RepositoryError {
+    RepositoryError::Internal {
+        message: "content failed (mock)".to_string(),
+    }
+}
+
 impl MockImageRepository {
+    pub fn url_of(id: &ImageId) -> String {
+        format!("mock://{}", id.0)
+    }
+
     async fn owns(&self, target: &ImageTarget, owner_id: &UserId) -> bool {
         let projects = self.projects.lock().await;
         let trials = self.trials.lock().await;
@@ -107,6 +121,26 @@ impl ImageRepository for MockImageRepository {
                     id: id.0.to_string(),
                 })?;
         images.remove(index);
+        Ok(())
+    }
+
+    async fn put_content(&self, id: &ImageId, _bytes: Vec<u8>) -> Result<(), RepositoryError> {
+        if self.fail_put_content {
+            return Err(content_failure());
+        }
+        self.contents.lock().await.insert(id.clone());
+        Ok(())
+    }
+
+    async fn content_url(&self, id: &ImageId) -> Result<String, RepositoryError> {
+        Ok(Self::url_of(id))
+    }
+
+    async fn delete_content(&self, id: &ImageId) -> Result<(), RepositoryError> {
+        if self.fail_delete_content {
+            return Err(content_failure());
+        }
+        self.contents.lock().await.remove(id);
         Ok(())
     }
 }
