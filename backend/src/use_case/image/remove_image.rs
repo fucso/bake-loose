@@ -3,7 +3,7 @@ use uuid::Uuid;
 use crate::domain::models::image::ImageId;
 use crate::domain::models::user::User;
 use crate::ports::image_repository::ImageRepository;
-use crate::ports::{ImageStorage, RepositoryError, UnitOfWork};
+use crate::ports::{RepositoryError, UnitOfWork};
 use crate::use_case::rollback_on_error;
 
 pub struct Input {
@@ -27,11 +27,7 @@ impl From<RepositoryError> for Error {
     }
 }
 
-pub async fn execute<U: UnitOfWork, S: ImageStorage>(
-    uow: &mut U,
-    storage: &S,
-    input: Input,
-) -> Result<ImageId, Error> {
+pub async fn execute<U: UnitOfWork>(uow: &mut U, input: Input) -> Result<ImageId, Error> {
     let id = ImageId(input.image_id);
     if uow
         .image_repository()
@@ -48,7 +44,7 @@ pub async fn execute<U: UnitOfWork, S: ImageStorage>(
     uow.commit().await?;
 
     // 行を先に消すので、実体の削除に失敗しても、実体のない画像は取得結果に残らない
-    if let Err(error) = storage.delete(&id).await {
+    if let Err(error) = uow.image_repository().delete_content(&id).await {
         log::warn!("Failed to delete the object of image {}: {:?}", id.0, error);
     }
 
@@ -65,13 +61,14 @@ mod tests {
     use crate::domain::models::image::{Image, ImageTarget};
     use crate::domain::models::user::UserId;
     use crate::use_case::image::test_support::seed_completed_trial;
-    use crate::use_case::test::{test_owner, test_user, FakeImageStorage, MockUnitOfWork};
+    use crate::use_case::test::{test_owner, test_user, MockUnitOfWork};
 
-    async fn seed_image(uow: &mut MockUnitOfWork, storage: &FakeImageStorage) -> Image {
+    async fn seed_image(uow: &mut MockUnitOfWork) -> Image {
         let (trial_id, _) = seed_completed_trial(uow).await;
         let image = Image::new(ImageTarget::Trial(trial_id));
-        storage.put(image.id(), vec![1]).await.unwrap();
-        uow.image_repository().insert(&image).await.unwrap();
+        let repo = uow.image_repository();
+        repo.put_content(image.id(), vec![1]).await.unwrap();
+        repo.insert(&image).await.unwrap();
         image
     }
 
@@ -93,58 +90,55 @@ mod tests {
     #[tokio::test]
     async fn test_execute_removes_the_row_and_the_object() {
         let mut uow = MockUnitOfWork::default();
-        let storage = FakeImageStorage::default();
-        let image = seed_image(&mut uow, &storage).await;
+        let image = seed_image(&mut uow).await;
 
-        let removed = execute(&mut uow, &storage, input(&image)).await;
+        let removed = execute(&mut uow, input(&image)).await;
 
         assert_eq!(removed, Ok(image.id().clone()));
         assert!(!exists(&mut uow, &image).await);
-        assert!(storage.stored().is_empty());
+        assert!(uow.stored_contents().await.is_empty());
     }
 
     #[tokio::test]
     async fn test_execute_returns_not_found_for_missing_or_other_users_image() {
         let mut uow = MockUnitOfWork::default();
-        let storage = FakeImageStorage::default();
-        let image = seed_image(&mut uow, &storage).await;
+        let image = seed_image(&mut uow).await;
         let mut by_other = input(&image);
         by_other.user = User::from_raw(UserId::new());
         let mut missing = input(&image);
         missing.image_id = Uuid::new_v4();
 
         for input in [by_other, missing] {
-            let result = execute(&mut uow, &storage, input).await;
+            let result = execute(&mut uow, input).await;
             assert_eq!(result, Err(Error::NotFound));
         }
         assert!(exists(&mut uow, &image).await);
-        assert_eq!(storage.stored().len(), 1);
+        assert_eq!(uow.stored_contents().await.len(), 1);
         assert_eq!(uow.commit_count(), 0);
     }
 
     #[tokio::test]
     async fn test_execute_keeps_the_object_when_deleting_the_row_fails() {
         let mut uow = MockUnitOfWork::default();
-        let storage = FakeImageStorage::default();
-        let image = seed_image(&mut uow, &storage).await;
+        let image = seed_image(&mut uow).await;
         uow.fail_save();
 
-        let result = execute(&mut uow, &storage, input(&image)).await;
+        let result = execute(&mut uow, input(&image)).await;
 
         assert!(matches!(result, Err(Error::Infrastructure(_))));
         assert_eq!(uow.rollback_success_count(), 1);
         assert_eq!(uow.commit_count(), 0);
         assert!(exists(&mut uow, &image).await);
-        assert_eq!(storage.stored().len(), 1);
+        assert_eq!(uow.stored_contents().await.len(), 1);
     }
 
     #[tokio::test]
     async fn test_execute_succeeds_when_deleting_the_object_fails() {
         let mut uow = MockUnitOfWork::default();
-        let storage = FakeImageStorage::failing_delete();
-        let image = seed_image(&mut uow, &storage).await;
+        uow.fail_delete_content();
+        let image = seed_image(&mut uow).await;
 
-        let result = execute(&mut uow, &storage, input(&image)).await;
+        let result = execute(&mut uow, input(&image)).await;
 
         assert_eq!(result, Ok(image.id().clone()));
         assert!(!exists(&mut uow, &image).await);

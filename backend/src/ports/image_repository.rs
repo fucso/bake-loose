@@ -31,4 +31,12 @@ pub trait ImageRepository: Send + Sync {
 
     /// 対象が無ければ `NotFound`
     async fn delete(&self, id: &ImageId) -> Result<(), RepositoryError>;
+
+    /// 画像の実体を保存する。`*_content` はトランザクションに含まれず、`rollback` で戻らない
+    async fn put_content(&self, id: &ImageId, bytes: Vec<u8>) -> Result<(), RepositoryError>;
+
+    async fn content_url(&self, id: &ImageId) -> Result<String, RepositoryError>;
+
+    /// 実体が無くても成功する
+    async fn delete_content(&self, id: &ImageId) -> Result<(), RepositoryError>;
 }

@@ -1,7 +1,6 @@
 use async_graphql::{Context, ErrorExtensions, Object, Result, ID};
 
 use crate::domain::models::image::ImageTarget;
-use crate::global;
 use crate::presentation::graphql::context::ContextExt;
 use crate::presentation::graphql::error::UserFacingError;
 use crate::use_case::image::{list_images, ImageWithUrl};
@@ -33,7 +32,7 @@ pub async fn images_of(ctx: &Context<'_>, target: ImageTarget) -> Result<Vec<Ima
         target,
     };
 
-    let images = list_images::execute(&mut uow, &*global::object_storage(), input)
+    let images = list_images::execute(&mut uow, input)
         .await
         .map_err(|e| e.to_user_facing().extend())?;
 
