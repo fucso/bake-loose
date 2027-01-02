@@ -35,7 +35,6 @@ impl PgTrialReviewRepository {
             .await
     }
 
-    /// ブラウザのロックを取った後で取る。取る順が一定なので、ロック同士が待ち合わない。
     async fn lock_user(&self, user_id: uuid::Uuid) -> Result<(), RepositoryError> {
         self.advisory_lock(format!("trial_reviews:user:{user_id}"))
             .await

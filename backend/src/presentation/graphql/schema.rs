@@ -1,5 +1,4 @@
 use async_graphql::{EmptySubscription, MergedObject, Schema};
-use sqlx::PgPool;
 
 use crate::presentation::graphql::mutation::project::ProjectMutation;
 use crate::presentation::graphql::mutation::shared_trial::SharedTrialMutation;
@@ -15,12 +14,11 @@ pub struct MutationRoot(ProjectMutation, TrialMutation, SharedTrialMutation);
 
 pub type AppSchema = Schema<QueryRoot, MutationRoot, EmptySubscription>;
 
-pub fn build_schema(pool: PgPool) -> AppSchema {
+pub fn build_schema() -> AppSchema {
     Schema::build(
         QueryRoot::default(),
         MutationRoot::default(),
         EmptySubscription,
     )
-    .data(pool)
     .finish()
 }
