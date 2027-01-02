@@ -41,7 +41,6 @@ const PRESENTATION_ALLOWED: &[&[&str]] = &[
     &["domain"],
     &["global"],
     &["repository", "PgUnitOfWork"],
-    &["repository", "S3ImageStorage"],
     &["ports", "scope"],
 ];
 

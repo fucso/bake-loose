@@ -1,12 +1,10 @@
 use async_graphql::{Context, Result};
 
 use crate::domain::models::user::User;
-use crate::repository::{PgUnitOfWork, S3ImageStorage};
+use crate::repository::PgUnitOfWork;
 
 pub trait ContextExt {
     fn create_unit_of_work(&self) -> Result<PgUnitOfWork>;
-
-    fn image_storage(&self) -> Result<&S3ImageStorage>;
 
     /// 認証を通ったリクエストにだけ入っている
     fn current_user(&self) -> Result<&User>;
@@ -15,10 +13,6 @@ pub trait ContextExt {
 impl ContextExt for Context<'_> {
     fn create_unit_of_work(&self) -> Result<PgUnitOfWork> {
         Ok(PgUnitOfWork::new(crate::global::pool()))
-    }
-
-    fn image_storage(&self) -> Result<&S3ImageStorage> {
-        self.data::<S3ImageStorage>()
     }
 
     fn current_user(&self) -> Result<&User> {

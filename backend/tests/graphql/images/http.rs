@@ -15,20 +15,18 @@ use tower::ServiceExt;
 
 use super::helpers::{add_image_operation, image_row_count, jpeg_of_len};
 use crate::graphql::schema::multipart_body;
-use crate::support::{jwks, signed_token, storage, valid_claims, PROJECT_ID};
+use crate::support::{jwks, object_storage, signed_token, valid_claims, PROJECT_ID};
 
 const MAX_BYTES: usize = 5 * 1024 * 1024;
 const MAX_BODY_BYTES: usize = 6 * 1024 * 1024;
 
 fn app(pool: PgPool) -> Router {
     let verifier = TokenVerifier::with_static_keys(PROJECT_ID.to_string(), false, jwks());
-    testing::create_app(
-        Resources {
-            pool,
-            token_verifier: Arc::new(verifier),
-        },
-        storage(),
-    )
+    testing::create_app(Resources {
+        pool,
+        token_verifier: Arc::new(verifier),
+        object_storage: Arc::new(object_storage()),
+    })
 }
 
 async fn post(

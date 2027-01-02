@@ -1,7 +1,6 @@
 //! 実際の S3 互換ストレージに対するテスト
-//!
-//! 期限付き URL はブラウザ用の接続先（`S3_PUBLIC_ENDPOINT`）を指すが、テストは backend と同じ場所から読むため、
-//! ここでは backend 用の接続先で署名する。
+
+mod support;
 
 use std::time::Duration;
 
@@ -10,13 +9,9 @@ use bake_loose::infrastructure::object_storage::{ObjectKey, S3ObjectStorage};
 use reqwest::StatusCode;
 use uuid::Uuid;
 
-const PNG: &[u8] = b"\x89PNG\r\n\x1a\nnot-really-a-png";
+use support::object_storage;
 
-fn storage() -> S3ObjectStorage {
-    let mut config = load_object_storage().expect("S3_* の環境変数を設定してください");
-    config.public_endpoint = config.endpoint.clone();
-    S3ObjectStorage::connect(&config).expect("Failed to build the storage client")
-}
+const PNG: &[u8] = b"\x89PNG\r\n\x1a\nnot-really-a-png";
 
 fn unique_key() -> ObjectKey {
     ObjectKey::new(format!("test/{}.png", Uuid::new_v4()))
@@ -30,7 +25,7 @@ async fn get(url: &str) -> reqwest::Response {
 
 #[tokio::test]
 async fn saved_object_can_be_read_through_presigned_url() {
-    let storage = storage();
+    let storage = object_storage();
     let key = unique_key();
     storage.put(&key, PNG.to_vec(), "image/png").await.unwrap();
 
@@ -49,7 +44,7 @@ async fn saved_object_can_be_read_through_presigned_url() {
 
 #[tokio::test]
 async fn url_without_signature_is_rejected() {
-    let storage = storage();
+    let storage = object_storage();
     let key = unique_key();
     storage.put(&key, PNG.to_vec(), "image/png").await.unwrap();
 
@@ -67,7 +62,7 @@ async fn url_without_signature_is_rejected() {
 
 #[tokio::test]
 async fn deleted_object_cannot_be_read() {
-    let storage = storage();
+    let storage = object_storage();
     let key = unique_key();
     storage.put(&key, PNG.to_vec(), "image/png").await.unwrap();
     let url = storage
@@ -83,7 +78,7 @@ async fn deleted_object_cannot_be_read() {
 
 #[tokio::test]
 async fn deleting_missing_object_succeeds() {
-    let storage = storage();
+    let storage = object_storage();
     let key = unique_key();
 
     storage.delete(&key).await.unwrap();
@@ -113,7 +108,7 @@ async fn presigned_url_expires_on_the_fixed_clock() {
     };
     set_clock("2026-01-01 09:00:00");
 
-    let storage = storage();
+    let storage = object_storage();
     let key = unique_key();
     storage.put(&key, PNG.to_vec(), "image/png").await.unwrap();
     let url = storage
