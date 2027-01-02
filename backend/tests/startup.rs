@@ -29,3 +29,12 @@ fn test_fails_to_start_without_firebase_project_id() {
     let output = run_server(&[("DATABASE_URL", "postgres://localhost/unused")]);
     assert_fails_with_missing_env(output, "FIREBASE_PROJECT_ID");
 }
+
+#[test]
+fn test_fails_to_start_without_object_storage_endpoint() {
+    let output = run_server(&[
+        ("DATABASE_URL", "postgres://localhost/unused"),
+        ("FIREBASE_PROJECT_ID", "demo-unused"),
+    ]);
+    assert_fails_with_missing_env(output, "S3_ENDPOINT");
+}

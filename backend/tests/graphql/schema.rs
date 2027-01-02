@@ -11,7 +11,7 @@ use serde_json::{json, Value};
 use sqlx::PgPool;
 use uuid::Uuid;
 
-use crate::support::storage;
+use crate::support::object_storage;
 
 /// `tests/fixtures/projects.sql` が投入するユーザーと同じ
 pub const USER_A_ID: Uuid = Uuid::from_u128(0xaaaaaaaa_aaaa_aaaa_aaaa_aaaaaaaaaaaa);
@@ -31,6 +31,7 @@ pub fn resources_without_keys(pool: PgPool) -> Resources {
     Resources {
         pool,
         token_verifier: Arc::new(token_verifier),
+        object_storage: Arc::new(object_storage()),
     }
 }
 
@@ -80,7 +81,7 @@ pub async fn execute_graphql_with_errors_as(
 pub async fn execute(pool: PgPool, request: Request) -> async_graphql::Response {
     global::scope(
         resources_without_keys(pool),
-        build_schema(storage()).execute(request),
+        build_schema().execute(request),
     )
     .await
 }

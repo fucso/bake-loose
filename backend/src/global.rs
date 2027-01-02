@@ -2,7 +2,7 @@ pub mod env;
 mod resources;
 
 pub use env::{get as env, load as load_env, Env, LoadError as EnvLoadError};
-pub use resources::{pool, scope, token_verifier, Resources};
+pub use resources::{object_storage, pool, scope, token_verifier, Resources};
 
 use std::sync::Arc;
 
@@ -10,20 +10,24 @@ use sqlx::PgPool;
 
 use crate::infrastructure::database;
 use crate::infrastructure::firebase_auth::TokenVerifier;
+use crate::infrastructure::object_storage::{ObjectStorageError, S3ObjectStorage};
 
 #[derive(Debug)]
 pub enum InitError {
     Env(EnvLoadError),
     Database(sqlx::Error),
+    ObjectStorage(ObjectStorageError),
 }
 
 pub async fn init() -> Result<(), InitError> {
     init_env()?;
     let pool = build_pool().await?;
     let token_verifier = build_token_verifier();
+    let object_storage = build_object_storage()?;
     resources::set(Resources {
         pool,
         token_verifier,
+        object_storage,
     });
     Ok(())
 }
@@ -68,4 +72,13 @@ fn build_token_verifier() -> Arc<TokenVerifier> {
     ));
     tracing::info!("Firebase token verifier created");
     token_verifier
+}
+
+fn build_object_storage() -> Result<Arc<S3ObjectStorage>, InitError> {
+    let object_storage = S3ObjectStorage::connect(&env().object_storage).map_err(|e| {
+        tracing::error!("Failed to create the object storage client: {}", e);
+        InitError::ObjectStorage(e)
+    })?;
+    tracing::info!("Object storage client created");
+    Ok(Arc::new(object_storage))
 }

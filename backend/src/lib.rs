@@ -25,7 +25,7 @@ use crate::domain::errors::image_error;
 use crate::domain::models::user::User;
 use crate::presentation::graphql::error::UserFacingError;
 use crate::presentation::graphql::{build_schema, AppSchema};
-use crate::repository::{PgUnitOfWork, S3ImageStorage};
+use crate::repository::PgUnitOfWork;
 use crate::use_case::user::ensure_user;
 
 /// async-graphql-axum は body を直接読むので、axum の `DefaultBodyLimit` は効かない
@@ -37,8 +37,8 @@ pub struct HealthResponse {
     pub message: String,
 }
 
-pub fn create_app(storage: S3ImageStorage) -> Router {
-    let schema = build_schema(storage);
+pub fn create_app() -> Router {
+    let schema = build_schema();
 
     let cors = CorsLayer::new()
         .allow_origin(Any)

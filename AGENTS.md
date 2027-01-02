@@ -20,8 +20,8 @@ bake-loose は、パン・ピザ作りの試行錯誤（Project → Trial → St
 | infrastructure | `infrastructure/` | DB 接続などの技術的な土台 |
 | domain | `domain/` | モデルと Action（純粋なビジネスロジック） |
 
-- `global`（`backend/src/global/`）は、サーバーのライフサイクルで持つもの（環境変数の設定、DB の接続プール、トークン検証器）を持ち、起動時に初期化する。
-- テストは、接続プールとトークン検証器を `global::scope` と `testing::create_app`（cargo feature `testing`）で差し替える。
+- `global`（`backend/src/global/`）は、サーバーのライフサイクルで持つもの（環境変数の設定、DB の接続プール、トークン検証器、オブジェクトストレージ）を持ち、起動時に初期化する。
+- テストは、接続プール・トークン検証器・オブジェクトストレージを `global::scope` と `testing::create_app`（cargo feature `testing`）で差し替える。
 - 各層の規約は `.claude/rules/backend/` にある。対象のファイルを触ると自動で読み込まれる。
 - 層の依存は `backend/tests/layer_dependencies.rs` が `cargo test` で検査する。
 
