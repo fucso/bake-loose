@@ -175,6 +175,15 @@ describe('TrialHeader', () => {
     expect(screen.queryByRole('button', { name: '完了にする' })).not.toBeInTheDocument()
   })
 
+  it('公開リンクのコピーは完了済みのTrialにだけ出す', () => {
+    const { unmount } = renderHeader(createMockClient({}), buildTrial({ status: 'COMPLETED', completedAt: '2026-01-01T10:00:00+09:00' }))
+    expect(screen.getByRole('button', { name: '公開リンクをコピー' })).toBeInTheDocument()
+    unmount()
+
+    renderHeader(createMockClient({}))
+    expect(screen.queryByRole('button', { name: '公開リンクをコピー' })).not.toBeInTheDocument()
+  })
+
   it('完了済みのTrialには編集と完了の操作を出さない', () => {
     renderHeader(createMockClient({}), buildTrial({ status: 'COMPLETED', completedAt: '2026-01-01T10:00:00+09:00' }))
 

@@ -494,14 +494,14 @@ impl TrialReviewRepository for MockTrialReviewRepository {
         });
         match existing {
             Some(index) => {
-                let id = reviews[index].id().clone();
-                reviews[index] = TrialReview::from_raw(
+                let id = reviews.remove(index).id().clone();
+                reviews.push(TrialReview::from_raw(
                     id,
                     review.trial_id().clone(),
                     review.user_id().cloned(),
                     *review.browser_id(),
                     review.rating(),
-                );
+                ));
             }
             None => reviews.push(review.clone()),
         }
@@ -602,14 +602,13 @@ impl TrialReviewRepository for MockTrialReviewRepository {
                 let same_browser: Vec<_> = of_trial
                     .filter(|r| Some(*r.browser_id()) == accessor.browser_id())
                     .collect();
-                let logged_in = same_browser.iter().any(|r| r.user_id().is_some());
+                // save は上書きしたレビューを末尾に移すので、後ろにあるものほど新しい
+                let logged_in_review = same_browser.iter().rev().find(|r| r.user_id().is_some());
                 ReviewerStanding {
-                    my_rating: if logged_in {
-                        None
-                    } else {
-                        same_browser.iter().map(|r| r.rating()).next()
-                    },
-                    requires_login: logged_in,
+                    my_rating: logged_in_review
+                        .or(same_browser.first())
+                        .map(|r| r.rating()),
+                    requires_login: logged_in_review.is_some(),
                 }
             }
         })

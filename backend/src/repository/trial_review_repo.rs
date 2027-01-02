@@ -194,28 +194,25 @@ impl TrialReviewRepository for PgTrialReviewRepository {
             }
             // ブラウザIDが無いと `browser_id = NULL` はどの行にも一致せず、レビューなしになる
             None => {
-                let query = sqlx::query_as::<_, (bool, Option<i16>)>(
+                let query = sqlx::query_as::<_, (bool, i16)>(
                     r#"
-                    SELECT COALESCE(BOOL_OR(user_id IS NOT NULL), FALSE),
-                           MAX(rating) FILTER (WHERE user_id IS NULL)
+                    SELECT user_id IS NOT NULL, rating
                     FROM trial_reviews
                     WHERE trial_id = $1 AND browser_id = $2
+                    ORDER BY user_id IS NOT NULL DESC, updated_at DESC
+                    LIMIT 1
                     "#,
                 )
                 .bind(trial_id.0)
                 .bind(accessor.browser_id().map(|id| id.0));
-                let (logged_in, guest_rating) = self
+                let row = self
                     .executor
-                    .fetch_one(query)
+                    .fetch_optional(query)
                     .await
                     .map_err(|e| map_sqlx_error(e, ENTITY))?;
                 Ok(ReviewerStanding {
-                    my_rating: if logged_in {
-                        None
-                    } else {
-                        guest_rating.map(|rating| rating as u8)
-                    },
-                    requires_login: logged_in,
+                    my_rating: row.map(|(_, rating)| rating as u8),
+                    requires_login: row.is_some_and(|(logged_in, _)| logged_in),
                 })
             }
         }
@@ -404,6 +401,33 @@ mod tests {
             GuestSaveOutcome::BlockedByLoggedInReview
         );
         assert_eq!(count(&pool).await, 1);
+    }
+
+    #[sqlx::test(migrations = "./migrations")]
+    async fn test_guest_standing_shows_the_latest_logged_in_rating_of_the_browser(pool: PgPool) {
+        let owner = test_owner();
+        let other_user = UserId::new();
+        insert_user(&pool, &other_user).await;
+        let trial_id = insert_trial(&pool, &owner).await;
+        let browser = BrowserId(Uuid::new_v4());
+        let repo = repo(&pool);
+
+        for (user, rating) in [(&owner, 2), (&other_user, 3), (&owner, 4)] {
+            let review = TrialReview::new(trial_id.clone(), Some(user.clone()), browser, rating);
+            repo.save(&review).await.unwrap();
+        }
+
+        let standing = repo
+            .standing(&trial_id, &Accessor::guest(Some(browser)))
+            .await
+            .unwrap();
+        assert_eq!(
+            standing,
+            ReviewerStanding {
+                my_rating: Some(4),
+                requires_login: true
+            }
+        );
     }
 
     /// 紐づけるレビューの数に比例してロックを取ると、PostgreSQL の共有メモリのロック表が尽きる

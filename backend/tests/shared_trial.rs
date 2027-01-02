@@ -195,7 +195,7 @@ async fn guest_cannot_review_where_the_same_browser_reviewed_logged_in(pool: PgP
     assert_eq!(
         same_browser,
         json!({ "data": { "sharedTrial": {
-            "name": "共有する Trial", "myRating": null, "canReview": false
+            "name": "共有する Trial", "myRating": 4, "canReview": false
         } } })
     );
     let (_, other_browser) = call(&app, None, Some(Uuid::new_v4()), &view(trial_id)).await;
