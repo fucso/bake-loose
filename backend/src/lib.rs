@@ -11,13 +11,14 @@ pub mod use_case;
 use async_graphql_axum::{GraphQLRequest, GraphQLResponse};
 use axum::extract::Request;
 use axum::handler::Handler;
-use axum::http::{header, StatusCode};
+use axum::http::{header, HeaderMap, StatusCode};
 use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
 use axum::{routing::get, Json, Router};
 use serde::{Deserialize, Serialize};
 use tower_http::cors::{Any, CorsLayer};
 
+use crate::domain::models::trial_review::BrowserId;
 use crate::domain::models::user::User;
 use crate::presentation::graphql::{build_schema, AppSchema};
 use crate::repository::PgUnitOfWork;
@@ -99,9 +100,21 @@ fn unauthenticated() -> Response {
 async fn graphql_handler(
     schema: axum::extract::Extension<AppSchema>,
     axum::extract::Extension(user): axum::extract::Extension<User>,
+    headers: HeaderMap,
     req: GraphQLRequest,
 ) -> GraphQLResponse {
-    schema.execute(req.into_inner().data(user)).await.into()
+    let mut request = req.into_inner().data(user);
+    if let Some(browser_id) = browser_id(&headers) {
+        request = request.data(browser_id);
+    }
+    schema.execute(request).await.into()
+}
+
+pub const BROWSER_ID_HEADER: &str = "x-browser-id";
+
+fn browser_id(headers: &HeaderMap) -> Option<BrowserId> {
+    let value = headers.get(BROWSER_ID_HEADER)?.to_str().ok()?;
+    uuid::Uuid::parse_str(value.trim()).ok().map(BrowserId)
 }
 
 async fn graphql_playground() -> axum::response::Html<String> {

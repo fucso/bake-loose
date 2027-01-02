@@ -10,4 +10,5 @@ pub mod trial_complete;
 pub mod trial_create;
 pub mod trial_get;
 pub mod trial_list;
+pub mod trial_review;
 pub mod trial_update;

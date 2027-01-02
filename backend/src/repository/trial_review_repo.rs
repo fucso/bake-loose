@@ -1,0 +1,248 @@
+use std::collections::HashMap;
+
+use async_trait::async_trait;
+
+use crate::domain::models::trial::review_summary::ReviewTally;
+use crate::domain::models::trial::TrialId;
+use crate::domain::models::trial_review::TrialReview;
+use crate::domain::models::user::UserId;
+use crate::ports::error::RepositoryError;
+use crate::ports::trial_review_repository::TrialReviewRepository;
+
+use super::error::map_sqlx_error;
+use super::executor::PgExecutor;
+use super::models::TrialTallyRow;
+
+const ENTITY: &str = "trial_review";
+
+#[derive(Clone)]
+pub struct PgTrialReviewRepository {
+    executor: PgExecutor,
+}
+
+impl PgTrialReviewRepository {
+    pub fn new(executor: PgExecutor) -> Self {
+        Self { executor }
+    }
+}
+
+#[async_trait]
+impl TrialReviewRepository for PgTrialReviewRepository {
+    async fn save(&self, review: &TrialReview) -> Result<(), RepositoryError> {
+        // 未ログインの行は部分ユニークインデックスの対象外なので、user_id がある行だけが ON CONFLICT に当たる
+        let query = sqlx::query(
+            r#"
+            INSERT INTO trial_reviews (id, trial_id, user_id, browser_id, rating)
+            VALUES ($1, $2, $3, $4, $5)
+            ON CONFLICT (trial_id, user_id) WHERE user_id IS NOT NULL
+            DO UPDATE SET rating = EXCLUDED.rating,
+                          browser_id = EXCLUDED.browser_id,
+                          updated_at = NOW()
+            "#,
+        )
+        .bind(review.id().0)
+        .bind(review.trial_id().0)
+        .bind(review.user_id().map(|id| id.0))
+        .bind(review.browser_id().0)
+        .bind(i16::from(review.rating()));
+
+        self.executor
+            .execute(query)
+            .await
+            .map(|_| ())
+            .map_err(|e| map_sqlx_error(e, ENTITY))
+    }
+
+    async fn tally_by_trials(
+        &self,
+        trial_ids: &[TrialId],
+        owner_id: &UserId,
+    ) -> Result<HashMap<TrialId, ReviewTally>, RepositoryError> {
+        let ids: Vec<uuid::Uuid> = trial_ids.iter().map(|id| id.0).collect();
+        let query = sqlx::query_as::<_, TrialTallyRow>(
+            r#"
+            SELECT trial_reviews.trial_id,
+                   MAX(trial_reviews.rating) FILTER (WHERE trial_reviews.user_id = $2) AS my_rating,
+                   COUNT(*) FILTER (WHERE trial_reviews.user_id IS DISTINCT FROM $2) AS others_count,
+                   COALESCE(SUM(trial_reviews.rating) FILTER (WHERE trial_reviews.user_id IS DISTINCT FROM $2), 0)::BIGINT AS others_rating_sum
+            FROM trial_reviews
+            JOIN trials ON trials.id = trial_reviews.trial_id
+            JOIN projects ON projects.id = trials.project_id
+            WHERE trial_reviews.trial_id = ANY($1) AND projects.owner_id = $2
+            GROUP BY trial_reviews.trial_id
+            "#,
+        )
+        .bind(ids)
+        .bind(owner_id.0);
+
+        let rows = self
+            .executor
+            .fetch_all(query)
+            .await
+            .map_err(|e| map_sqlx_error(e, ENTITY))?;
+
+        Ok(rows
+            .iter()
+            .map(|row| (TrialId(row.trial_id), ReviewTally::from(row)))
+            .collect())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::domain::models::trial_review::BrowserId;
+    use crate::repository::test_support::{insert_project_owned_by, insert_user, test_owner};
+    use sqlx::PgPool;
+    use uuid::Uuid;
+
+    async fn insert_trial(pool: &PgPool, owner: &UserId) -> TrialId {
+        let project_id = Uuid::new_v4();
+        insert_project_owned_by(pool, project_id, owner).await;
+        let trial_id = Uuid::new_v4();
+        sqlx::query("INSERT INTO trials (id, project_id, status) VALUES ($1, $2, 'completed')")
+            .bind(trial_id)
+            .bind(project_id)
+            .execute(pool)
+            .await
+            .unwrap();
+        TrialId(trial_id)
+    }
+
+    fn repo(pool: &PgPool) -> PgTrialReviewRepository {
+        PgTrialReviewRepository::new(PgExecutor::from_pool(pool.clone()))
+    }
+
+    fn review(trial_id: &TrialId, user: Option<&UserId>, rating: u8) -> TrialReview {
+        TrialReview::new(
+            trial_id.clone(),
+            user.cloned(),
+            BrowserId(Uuid::new_v4()),
+            rating,
+        )
+    }
+
+    async fn count(pool: &PgPool) -> i64 {
+        sqlx::query_scalar("SELECT COUNT(*) FROM trial_reviews")
+            .fetch_one(pool)
+            .await
+            .unwrap()
+    }
+
+    #[sqlx::test(migrations = "./migrations")]
+    async fn test_save_overwrites_rating_for_same_user_and_trial(pool: PgPool) {
+        let owner = test_owner();
+        let trial_id = insert_trial(&pool, &owner).await;
+        let repo = repo(&pool);
+
+        repo.save(&review(&trial_id, Some(&owner), 2))
+            .await
+            .unwrap();
+        repo.save(&review(&trial_id, Some(&owner), 5))
+            .await
+            .unwrap();
+
+        assert_eq!(count(&pool).await, 1);
+        let tally = repo
+            .tally_by_trials(std::slice::from_ref(&trial_id), &owner)
+            .await
+            .unwrap();
+        assert_eq!(tally[&trial_id].my_rating, Some(5));
+    }
+
+    #[sqlx::test(migrations = "./migrations")]
+    async fn test_save_allows_multiple_anonymous_reviews(pool: PgPool) {
+        let owner = test_owner();
+        let trial_id = insert_trial(&pool, &owner).await;
+        let repo = repo(&pool);
+
+        repo.save(&review(&trial_id, None, 3)).await.unwrap();
+        repo.save(&review(&trial_id, None, 4)).await.unwrap();
+
+        assert_eq!(count(&pool).await, 2);
+    }
+
+    #[sqlx::test(migrations = "./migrations")]
+    async fn test_concurrent_saves_leave_one_review(pool: PgPool) {
+        let owner = test_owner();
+        let trial_id = insert_trial(&pool, &owner).await;
+
+        let handles: Vec<_> = (0..8)
+            .map(|i| {
+                let repo = repo(&pool);
+                let review = review(&trial_id, Some(&owner), (i % 6) as u8);
+                tokio::spawn(async move { repo.save(&review).await })
+            })
+            .collect();
+        for handle in handles {
+            handle.await.unwrap().unwrap();
+        }
+
+        assert_eq!(count(&pool).await, 1);
+    }
+
+    #[sqlx::test(migrations = "./migrations")]
+    async fn test_save_returns_not_found_for_missing_trial(pool: PgPool) {
+        let owner = test_owner();
+        insert_user(&pool, &owner).await;
+
+        let result = repo(&pool)
+            .save(&review(&TrialId(Uuid::new_v4()), Some(&owner), 3))
+            .await;
+
+        assert!(matches!(result, Err(RepositoryError::NotFound { .. })));
+    }
+
+    #[sqlx::test(migrations = "./migrations")]
+    async fn test_deleting_trial_deletes_reviews(pool: PgPool) {
+        let owner = test_owner();
+        let trial_id = insert_trial(&pool, &owner).await;
+        repo(&pool)
+            .save(&review(&trial_id, Some(&owner), 3))
+            .await
+            .unwrap();
+
+        sqlx::query("DELETE FROM trials WHERE id = $1")
+            .bind(trial_id.0)
+            .execute(&pool)
+            .await
+            .unwrap();
+
+        assert_eq!(count(&pool).await, 0);
+    }
+
+    #[sqlx::test(migrations = "./migrations")]
+    async fn test_tally_separates_own_and_others_and_scopes_to_owner(pool: PgPool) {
+        let owner = test_owner();
+        let other_user = UserId::new();
+        insert_user(&pool, &other_user).await;
+        let trial_id = insert_trial(&pool, &owner).await;
+        let repo = repo(&pool);
+        repo.save(&review(&trial_id, Some(&owner), 5))
+            .await
+            .unwrap();
+        repo.save(&review(&trial_id, Some(&other_user), 3))
+            .await
+            .unwrap();
+        repo.save(&review(&trial_id, None, 1)).await.unwrap();
+
+        let tally = repo
+            .tally_by_trials(std::slice::from_ref(&trial_id), &owner)
+            .await
+            .unwrap();
+        assert_eq!(
+            tally[&trial_id],
+            ReviewTally {
+                my_rating: Some(5),
+                others_count: 2,
+                others_rating_sum: 4
+            }
+        );
+
+        let hidden = repo
+            .tally_by_trials(&[trial_id], &UserId::new())
+            .await
+            .unwrap();
+        assert!(hidden.is_empty());
+    }
+}

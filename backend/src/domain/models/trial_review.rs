@@ -1,0 +1,88 @@
+use serde::{Deserialize, Serialize};
+use uuid::Uuid;
+
+use crate::domain::models::trial::TrialId;
+use crate::domain::models::user::UserId;
+
+pub const MIN_RATING: u8 = 0;
+pub const MAX_RATING: u8 = 5;
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub struct TrialReviewId(pub Uuid);
+
+impl TrialReviewId {
+    pub fn new() -> Self {
+        Self(Uuid::new_v4())
+    }
+}
+
+impl Default for TrialReviewId {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub struct BrowserId(pub Uuid);
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TrialReview {
+    id: TrialReviewId,
+    trial_id: TrialId,
+    user_id: Option<UserId>,
+    browser_id: BrowserId,
+    rating: u8,
+}
+
+impl TrialReview {
+    pub fn new(
+        trial_id: TrialId,
+        user_id: Option<UserId>,
+        browser_id: BrowserId,
+        rating: u8,
+    ) -> Self {
+        Self {
+            id: TrialReviewId::new(),
+            trial_id,
+            user_id,
+            browser_id,
+            rating,
+        }
+    }
+
+    pub fn from_raw(
+        id: TrialReviewId,
+        trial_id: TrialId,
+        user_id: Option<UserId>,
+        browser_id: BrowserId,
+        rating: u8,
+    ) -> Self {
+        Self {
+            id,
+            trial_id,
+            user_id,
+            browser_id,
+            rating,
+        }
+    }
+
+    pub fn id(&self) -> &TrialReviewId {
+        &self.id
+    }
+
+    pub fn trial_id(&self) -> &TrialId {
+        &self.trial_id
+    }
+
+    pub fn user_id(&self) -> Option<&UserId> {
+        self.user_id.as_ref()
+    }
+
+    pub fn browser_id(&self) -> &BrowserId {
+        &self.browser_id
+    }
+
+    pub fn rating(&self) -> u8 {
+        self.rating
+    }
+}
