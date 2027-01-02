@@ -1,5 +1,7 @@
+pub mod claim_guest_reviews;
 pub mod rate_trial;
 
+use crate::domain::models::accessor::BrowserId;
 use crate::domain::models::trial::review_summary::ReviewSummary;
 use crate::domain::models::trial::{Trial, TrialId};
 use crate::domain::models::trial_review::TrialReview;
@@ -24,9 +26,11 @@ pub(crate) async fn save_review<U: UnitOfWork>(
 pub(crate) async fn load_review_summaries<U: UnitOfWork>(
     uow: &mut U,
     owner_id: &UserId,
+    browser_id: Option<BrowserId>,
     trials: &mut [Trial],
     request: ReviewSummaryRequest,
 ) -> Result<(), RepositoryError> {
+    claim_guest_reviews::execute(uow, owner_id, browser_id).await?;
     if request == ReviewSummaryRequest::Skip {
         return Ok(());
     }
@@ -46,7 +50,6 @@ pub(crate) async fn load_review_summaries<U: UnitOfWork>(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::domain::models::accessor::BrowserId;
     use crate::ports::TrialRepository;
     use crate::use_case::test::{test_owner, MockUnitOfWork};
     use std::slice;
@@ -69,6 +72,7 @@ mod tests {
         load_review_summaries(
             uow,
             &test_owner(),
+            None,
             slice::from_mut(&mut trial),
             ReviewSummaryRequest::Include,
         )
@@ -112,6 +116,7 @@ mod tests {
         load_review_summaries(
             &mut uow,
             &test_owner(),
+            None,
             slice::from_mut(&mut trial),
             ReviewSummaryRequest::Skip,
         )
@@ -120,5 +125,31 @@ mod tests {
 
         assert_eq!(trial.review_summary(), None);
         assert_eq!(uow.tally_count(), 0);
+    }
+
+    #[tokio::test]
+    async fn test_claims_guest_reviews_of_the_browser_before_tallying() {
+        let mut uow = MockUnitOfWork::default();
+        let mut trial = seed_trial(&mut uow).await;
+        let browser = BrowserId(Uuid::new_v4());
+        let guest_review = TrialReview::new(trial.id().clone(), None, browser, 4);
+        uow.trial_review_repository()
+            .save(&guest_review)
+            .await
+            .unwrap();
+
+        load_review_summaries(
+            &mut uow,
+            &test_owner(),
+            Some(browser),
+            slice::from_mut(&mut trial),
+            ReviewSummaryRequest::Include,
+        )
+        .await
+        .unwrap();
+
+        let summary = trial.review_summary().unwrap();
+        assert_eq!(summary.my_rating, Some(4));
+        assert_eq!(summary.others_count, 0);
     }
 }

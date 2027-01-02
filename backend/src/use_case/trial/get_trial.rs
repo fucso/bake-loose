@@ -35,9 +35,15 @@ pub async fn execute<U: UnitOfWork>(
         return Ok(None);
     };
 
-    load_review_summaries(uow, user.id(), slice::from_mut(&mut trial), summary)
-        .await
-        .map_err(|e| Error::Infrastructure(format!("{:?}", e)))?;
+    load_review_summaries(
+        uow,
+        user.id(),
+        accessor.browser_id(),
+        slice::from_mut(&mut trial),
+        summary,
+    )
+    .await
+    .map_err(|e| Error::Infrastructure(format!("{:?}", e)))?;
     Ok(Some(trial))
 }
 

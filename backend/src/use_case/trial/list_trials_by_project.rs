@@ -31,7 +31,7 @@ pub async fn execute<U: UnitOfWork>(
         .await
         .map_err(|e| Error::Infrastructure(format!("{:?}", e)))?;
 
-    load_review_summaries(uow, user.id(), &mut trials, summary)
+    load_review_summaries(uow, user.id(), accessor.browser_id(), &mut trials, summary)
         .await
         .map_err(|e| Error::Infrastructure(format!("{:?}", e)))?;
     Ok(trials)
