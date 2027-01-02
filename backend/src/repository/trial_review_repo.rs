@@ -30,23 +30,20 @@ impl PgTrialReviewRepository {
 }
 
 impl PgTrialReviewRepository {
-    /// 同じブラウザのレビューの保存と紐づけを、トランザクションの終わりまで直列化する。
-    /// READ COMMITTED では、文の実行中にコミットされた行は同じ文から見えない。
-    /// ロックを取った後の文は新しいスナップショットで始まるので、先に保存した側の行が見える。
-    /// Trial ごとにロックを取ると、紐づけるレビューの数だけ共有メモリのロック表を使うので、ブラウザで 1 つにする。
     async fn lock_browser(&self, browser_id: uuid::Uuid) -> Result<(), RepositoryError> {
         self.advisory_lock(format!("trial_reviews:browser:{browser_id}"))
             .await
     }
 
-    /// 同じユーザーのレビューの書き込みを、トランザクションの終わりまで直列化する。
-    /// ブラウザが違っても、`(trial_id, user_id)` のユニークインデックスに同時に当たらないようにする。
-    /// ブラウザのロックを取った後で取る（取る順を保つので、ロック同士が待ち合わない）。
+    /// ブラウザのロックを取った後で取る。取る順が一定なので、ロック同士が待ち合わない。
     async fn lock_user(&self, user_id: uuid::Uuid) -> Result<(), RepositoryError> {
         self.advisory_lock(format!("trial_reviews:user:{user_id}"))
             .await
     }
 
+    /// 同じキーの書き込みを、トランザクションの終わりまで直列化する。
+    /// READ COMMITTED では、文の実行中にコミットされた行は同じ文から見えない。
+    /// ロックを取った後の文は新しいスナップショットで始まるので、先に書き込んだ側の行が見える。
     async fn advisory_lock(&self, key: String) -> Result<(), RepositoryError> {
         let query = sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))").bind(key);
         self.executor
@@ -119,7 +116,10 @@ impl TrialReviewRepository for PgTrialReviewRepository {
         })
     }
 
-    async fn has_guest_reviews(&self, browser_id: &BrowserId) -> Result<bool, RepositoryError> {
+    async fn has_guest_reviews_from_browser(
+        &self,
+        browser_id: &BrowserId,
+    ) -> Result<bool, RepositoryError> {
         let query = sqlx::query_scalar::<_, bool>(
             "SELECT EXISTS (SELECT 1 FROM trial_reviews WHERE browser_id = $1 AND user_id IS NULL)",
         )

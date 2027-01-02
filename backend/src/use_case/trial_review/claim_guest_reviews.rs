@@ -14,28 +14,19 @@ pub(crate) async fn execute<U: UnitOfWork>(
     };
     let has_guest_reviews = uow
         .trial_review_repository()
-        .has_guest_reviews(&browser_id)
+        .has_guest_reviews_from_browser(&browser_id)
         .await?;
     if !has_guest_reviews {
         return Ok(());
     }
 
     uow.begin().await?;
-    claim(uow, user_id, &browser_id).await?;
+    let result = uow
+        .trial_review_repository()
+        .claim_guest_reviews(&browser_id, user_id)
+        .await;
+    rollback_on_error(uow, result).await?;
     uow.commit().await
-}
-
-async fn claim<U: UnitOfWork>(
-    uow: &mut U,
-    user_id: &UserId,
-    browser_id: &BrowserId,
-) -> Result<(), RepositoryError> {
-    let result = {
-        let repo = uow.trial_review_repository();
-        repo.claim_guest_reviews(browser_id, user_id).await
-    };
-
-    rollback_on_error(uow, result).await
 }
 
 #[cfg(test)]
