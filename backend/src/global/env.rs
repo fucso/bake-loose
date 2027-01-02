@@ -21,7 +21,7 @@ static ENV: OnceLock<Env> = OnceLock::new();
 
 pub fn get() -> &'static Env {
     ENV.get()
-        .expect("Env is not initialized. Call constant::env::load() first.")
+        .expect("Env is not initialized. Call global::env::load() first.")
 }
 
 pub fn load() -> Result<(), LoadError> {
