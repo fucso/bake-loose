@@ -14,6 +14,7 @@ const steps: Step[] = [
     startedAt: '2026-01-01T09:00:00+09:00',
     completedAt: '2026-01-01T09:30:00+09:00',
     isCompleted: true,
+    images: [],
     parameters: [
       {
         id: 'param-1',
@@ -33,6 +34,7 @@ const steps: Step[] = [
     startedAt: '2026-01-01T09:30:00+09:00',
     completedAt: null,
     isCompleted: false,
+    images: [],
     parameters: [
       {
         id: 'param-2',
@@ -48,6 +50,7 @@ const steps: Step[] = [
     startedAt: null,
     completedAt: null,
     isCompleted: false,
+    images: [],
     parameters: [],
   },
 ]

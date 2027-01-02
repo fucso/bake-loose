@@ -2,6 +2,7 @@ import { useCallback, useState } from "react"
 import { Link, useParams } from "react-router-dom"
 import { useQuery } from "urql"
 
+import { ImageGallery } from "@/components/images/ImageGallery"
 import { StepTimeline } from "@/components/trials/StepTimeline"
 import { TrialHeader, type TrialPatch } from "@/components/trials/TrialHeader"
 import { ErrorState } from "@/components/ui-states/ErrorState"
@@ -26,6 +27,10 @@ const TRIAL_QUERY = `
       memo
       status
       completedAt
+      images {
+        id
+        url
+      }
       steps {
         id
         name
@@ -37,6 +42,10 @@ const TRIAL_QUERY = `
           id
           parameterType
           content
+        }
+        images {
+          id
+          url
         }
       }
     }
@@ -167,6 +176,12 @@ const TrialDetailPage = () => {
               onChanged={applyPatch}
               onCompletionPendingChange={setCompletionPending}
               completeDisabled={busyStepOperations > 0}
+            />
+            <ImageGallery
+              target={{ kind: "trial", trialId: trial.id }}
+              images={trial.images}
+              onChanged={refetch}
+              onUrlExpired={refetch}
             />
             <StepTimeline
               trialId={trial.id}

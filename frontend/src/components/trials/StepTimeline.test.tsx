@@ -11,6 +11,7 @@ const buildStep = (overrides: Partial<Step> & Pick<Step, 'id' | 'position'>): St
   startedAt: null,
   completedAt: null,
   isCompleted: false,
+  images: [],
   parameters: [],
   ...overrides,
 })
@@ -71,6 +72,7 @@ describe('StepTimeline', () => {
         position: 0,
         name: 'こね',
         isCompleted: true,
+        images: [],
         parameters: [
           { id: 'p1', parameterType: 'TEXT', content: { type: 'text', value: '完了済みメモ' } },
         ],

@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { Kind, type OperationDefinitionNode } from 'graphql'
 import { MemoryRouter, Route, Routes, useNavigate } from 'react-router-dom'
 import { Client, CombinedError, Provider, type Exchange } from 'urql'
@@ -24,6 +24,7 @@ const trialResponse = {
     memo: '室温24度',
     status: 'IN_PROGRESS',
     completedAt: null,
+    images: [],
     steps: [
       {
         id: 'step-2',
@@ -32,6 +33,7 @@ const trialResponse = {
         startedAt: null,
         completedAt: null,
         isCompleted: false,
+        images: [],
         parameters: [
           {
             id: 'param-2',
@@ -47,6 +49,7 @@ const trialResponse = {
         startedAt: '2026-01-01T09:00:00+09:00',
         completedAt: '2026-01-01T09:30:00+09:00',
         isCompleted: true,
+        images: [],
         parameters: [
           {
             id: 'param-1',
@@ -69,6 +72,7 @@ const completableTrialResponse = {
     steps: trialResponse.trial.steps.map((step) => ({
       ...step,
       isCompleted: true,
+      images: [],
       completedAt: '2026-01-01T09:30:00+09:00',
     })),
   },
@@ -249,6 +253,7 @@ describe('TrialDetailPage', () => {
             startedAt: null,
             completedAt: null,
             isCompleted: false,
+            images: [],
             parameters: [],
           },
         ],
@@ -292,6 +297,58 @@ describe('TrialDetailPage', () => {
     })
     expect(screen.queryByRole('status')).not.toBeInTheDocument()
     expect(screen.getByText('300g')).toBeVisible()
+  })
+
+  it('完了済みのTrialと工程にも、画像の追加ができる', async () => {
+    renderPage(
+      createMockClient({
+        Trial: {
+          trial: {
+            ...completableTrialResponse.trial,
+            status: 'COMPLETED',
+            completedAt: '2026-01-01T12:00:00+09:00',
+          },
+        },
+      }),
+    )
+    await screen.findByRole('heading', { name: '加水率70%' })
+    fireEvent.click(screen.getByRole('button', { name: /こね/ }))
+
+    const trialGallery = screen.getByRole('region', { name: '完成の写真' })
+    expect(within(trialGallery).getByRole('button', { name: '写真を選ぶ' })).toBeVisible()
+    const stepGallery = screen.getAllByRole('region', { name: '工程の写真' })[0]
+    expect(within(stepGallery).getByRole('button', { name: '写真を選ぶ' })).toBeVisible()
+  })
+
+  it('工程の画像を削除して再取得しても、工程カードの開閉状態を維持する', async () => {
+    let removed = false
+    const stepsWithImage = trialResponse.trial.steps.map((step) =>
+      step.id === 'step-1'
+        ? { ...step, images: [{ id: 'image-1', url: 'https://storage.test/1' }] }
+        : step,
+    )
+    const client = createHandlerClient(
+      (_operation, name) => {
+        if (name === 'RemoveImage') {
+          removed = true
+          return { data: { removeImage: 'image-1' } }
+        }
+        const steps = removed ? trialResponse.trial.steps : stepsWithImage
+        return { data: { trial: { ...trialResponse.trial, steps } } }
+      },
+      { delayMs: 10 },
+    )
+    renderPage(client)
+    await screen.findByRole('heading', { name: '加水率70%' })
+    fireEvent.click(screen.getByRole('button', { name: /こね/ }))
+
+    fireEvent.click(screen.getByRole('button', { name: '画像 1' }))
+    fireEvent.click(screen.getByRole('button', { name: '削除' }))
+    fireEvent.click(screen.getByRole('button', { name: '削除する' }))
+
+    await waitFor(() => expect(screen.queryByAltText('画像 1')).not.toBeInTheDocument())
+    expect(screen.getByText('300g')).toBeVisible()
+    expect(screen.queryByRole('status')).not.toBeInTheDocument()
   })
 
   it('Trialの完了処理中は工程の記録操作を出さず、失敗したら戻す', async () => {

@@ -19,6 +19,7 @@ const step: Step = {
   startedAt: '2026-01-01T09:30:00+09:00',
   completedAt: null,
   isCompleted: false,
+  images: [],
   parameters: [
     {
       id: 'param-1',
