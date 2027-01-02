@@ -257,6 +257,7 @@ dependencies = [
  "async-graphql-axum",
  "async-trait",
  "axum",
+ "bake-loose",
  "base64",
  "chrono",
  "http-body-util",
