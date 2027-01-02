@@ -141,10 +141,17 @@ describe('SharedTrialPage', () => {
   })
 
   it('送信が REVIEWED_LOGIN_REQUIRED で拒否されたら、レビュー済みの案内に切り替える', async () => {
+    // 拒否のあとの再取得では、別のタブでログイン中につけた星 4 が返る
+    let rejected = false
     renderPage(
       createMockClient({
-        SharedTrial: sharedTrial(),
-        RateSharedTrial: new MockGraphQLError('この Trial はレビュー済みです', 'REVIEWED_LOGIN_REQUIRED'),
+        get SharedTrial() {
+          return rejected ? sharedTrial({ myRating: 4, canReview: false }) : sharedTrial()
+        },
+        get RateSharedTrial() {
+          rejected = true
+          return new MockGraphQLError('この Trial はレビュー済みです', 'REVIEWED_LOGIN_REQUIRED')
+        },
       }),
     )
 
@@ -154,6 +161,7 @@ describe('SharedTrialPage', () => {
     expect(
       await screen.findByText('このブラウザからはレビュー済みです。変更するにはログインしてください'),
     ).toBeInTheDocument()
+    expect(await screen.findByRole('img', { name: 'このブラウザでつけた星: 4' })).toBeInTheDocument()
     expect(screen.queryByRole('radio')).not.toBeInTheDocument()
   })
 

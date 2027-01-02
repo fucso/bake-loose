@@ -93,13 +93,15 @@ const SharedTrialPage = () => {
             rating={myRating}
             shared
             onRejected={(rejected) => {
-              if (rejected.graphQLErrors[0]?.extensions?.code === "REVIEWED_LOGIN_REQUIRED") setLoginRequiredFor(trial)
+              if (rejected.graphQLErrors[0]?.extensions?.code !== "REVIEWED_LOGIN_REQUIRED") return
+              setLoginRequiredFor(trial)
+              reexecute({ requestPolicy: "network-only" })
             }}
             onRated={({ myRating: next }) => next !== null && setRated({ source: trial, rating: next })}
           />
         ) : (
           <div className="flex flex-col gap-2">
-            {/* 送信が拒否されて切り替わったときは、手元の myRating がログイン中の星ではないので出さない */}
+            {/* 送信が拒否された直後の myRating は拒否前に取得した値なので、再取得が返るまで出さない */}
             {!trial.canReview && trial.myRating !== null && (
               <p role="img" aria-label={`このブラウザでつけた星: ${trial.myRating}`} className="text-3xl">
                 <span className="text-primary">{"★".repeat(trial.myRating)}</span>
