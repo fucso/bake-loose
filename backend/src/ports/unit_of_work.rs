@@ -1,4 +1,5 @@
 use crate::ports::error::RepositoryError;
+use crate::ports::image_repository::ImageRepository;
 use crate::ports::project_repository::ProjectRepository;
 use crate::ports::trial_repository::TrialRepository;
 use crate::ports::user_repository::UserRepository;
@@ -14,11 +15,15 @@ pub trait UnitOfWork: Send + Sync {
 
     type UserRepo: UserRepository;
 
+    type ImageRepo: ImageRepository;
+
     fn project_repository(&mut self) -> Self::ProjectRepo;
 
     fn trial_repository(&mut self) -> Self::TrialRepo;
 
     fn user_repository(&mut self) -> Self::UserRepo;
+
+    fn image_repository(&mut self) -> Self::ImageRepo;
 
     async fn begin(&mut self) -> Result<(), RepositoryError>;
 

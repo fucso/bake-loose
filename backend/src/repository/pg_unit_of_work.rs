@@ -3,10 +3,12 @@ use sqlx::{PgPool, Postgres, Transaction};
 use std::sync::Arc;
 use tokio::sync::Mutex;
 
+use crate::infrastructure::object_storage::S3ObjectStorage;
 use crate::ports::error::RepositoryError;
 use crate::ports::UnitOfWork;
 
 use super::executor::PgExecutor;
+use super::image_repo::PgImageRepository;
 use super::project_repo::PgProjectRepository;
 use super::trial_repo::PgTrialRepository;
 use super::user_repo::PgUserRepository;
@@ -14,12 +16,17 @@ use super::user_repo::PgUserRepository;
 /// `begin()` を呼ばない場合は pool を直接使用する（読み取り専用向け）
 pub struct PgUnitOfWork {
     pool: PgPool,
+    object_storage: Arc<S3ObjectStorage>,
     tx: Option<Arc<Mutex<Transaction<'static, Postgres>>>>,
 }
 
 impl PgUnitOfWork {
-    pub fn new(pool: PgPool) -> Self {
-        Self { pool, tx: None }
+    pub fn new(pool: PgPool, object_storage: Arc<S3ObjectStorage>) -> Self {
+        Self {
+            pool,
+            object_storage,
+            tx: None,
+        }
     }
 
     fn executor(&self) -> PgExecutor {
@@ -35,6 +42,7 @@ impl UnitOfWork for PgUnitOfWork {
     type ProjectRepo = PgProjectRepository;
     type TrialRepo = PgTrialRepository;
     type UserRepo = PgUserRepository;
+    type ImageRepo = PgImageRepository;
 
     fn project_repository(&mut self) -> Self::ProjectRepo {
         PgProjectRepository::new(self.executor())
@@ -46,6 +54,10 @@ impl UnitOfWork for PgUnitOfWork {
 
     fn user_repository(&mut self) -> Self::UserRepo {
         PgUserRepository::new(self.executor())
+    }
+
+    fn image_repository(&mut self) -> Self::ImageRepo {
+        PgImageRepository::new(self.executor(), self.object_storage.clone())
     }
 
     async fn begin(&mut self) -> Result<(), RepositoryError> {

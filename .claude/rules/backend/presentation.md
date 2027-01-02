@@ -24,3 +24,8 @@ paths: backend/src/presentation/**/*.rs
 | `DUPLICATE_ERROR` | 重複 |
 | `CONFLICT` | 並行操作との競合（リトライで解消し得る） |
 | `INTERNAL_ERROR` | 内部エラー（詳細は隠す） |
+| `IMAGE_INVALID_FORMAT` | 画像が JPEG として読めない |
+| `IMAGE_TOO_LARGE` | 画像の容量の超過 |
+| `IMAGE_DIMENSIONS_TOO_LARGE` | 画像の寸法の超過 |
+| `IMAGE_CONTAINS_LOCATION` | 画像が位置情報を含む |
+| `IMAGE_LIMIT_EXCEEDED` | 画像の枚数の超過 |

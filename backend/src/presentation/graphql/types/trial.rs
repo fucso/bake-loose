@@ -1,9 +1,11 @@
-use async_graphql::{Enum, InputObject, Json, MaybeUndefined, Object, ID};
+use async_graphql::{Context, Enum, InputObject, Json, MaybeUndefined, Object, Result, ID};
 use chrono::{DateTime, FixedOffset};
 
+use crate::domain::models::image::ImageTarget;
 use crate::domain::models::parameter::{Parameter as DomainParameter, ParameterContent};
 use crate::domain::models::step::Step as DomainStep;
 use crate::domain::models::trial::{Trial as DomainTrial, TrialStatus as DomainTrialStatus};
+use crate::presentation::graphql::types::image::{images_of, Image};
 
 #[derive(Enum, Copy, Clone, Eq, PartialEq)]
 pub enum TrialStatus {
@@ -104,6 +106,12 @@ impl Step {
             .map(Parameter::from)
             .collect()
     }
+
+    /// この工程の画像（追加した順）
+    async fn images(&self, ctx: &Context<'_>) -> Result<Vec<Image>> {
+        let target = ImageTarget::Step(self.0.trial_id().clone(), self.0.id().clone());
+        images_of(ctx, target).await
+    }
 }
 
 impl From<DomainStep> for Step {
@@ -146,6 +154,11 @@ impl Trial {
 
     async fn steps(&self) -> Vec<Step> {
         self.0.steps().iter().cloned().map(Step::from).collect()
+    }
+
+    /// Trial 本体の画像（追加した順）。工程の画像は含まない
+    async fn images(&self, ctx: &Context<'_>) -> Result<Vec<Image>> {
+        images_of(ctx, ImageTarget::Trial(self.0.id().clone())).await
     }
 }
 
