@@ -4,9 +4,10 @@ import { useQuery } from "urql"
 
 import { StepTimeline } from "@/components/trials/StepTimeline"
 import { TrialHeader, type TrialPatch } from "@/components/trials/TrialHeader"
+import { TrialRatingControl } from "@/components/trials/TrialRatingControl"
 import { ErrorState } from "@/components/ui-states/ErrorState"
 import { LoadingSpinner } from "@/components/ui-states/LoadingSpinner"
-import type { Trial } from "@/lib/trial"
+import type { Trial, TrialReview } from "@/lib/trial"
 
 type TrialQueryData = {
   trial: Trial | null
@@ -26,6 +27,9 @@ const TRIAL_QUERY = `
       memo
       status
       completedAt
+      myRating
+      otherReviewCount
+      weightedAverageRating
       steps {
         id
         name
@@ -117,7 +121,7 @@ const TrialDetailPage = () => {
     setSynced({ source: data.trial, trial: data.trial })
   }
 
-  const applyPatch = (patch: TrialPatch | undefined) => {
+  const applyPatch = (patch: (TrialPatch | TrialReview) | undefined) => {
     if (patch) {
       setSynced((current) =>
         current.trial ? { ...current, trial: { ...current.trial, ...patch } } : current,
@@ -168,6 +172,13 @@ const TrialDetailPage = () => {
               onCompletionPendingChange={setCompletionPending}
               completeDisabled={busyStepOperations > 0}
             />
+            {trial.status === "COMPLETED" && (
+              <TrialRatingControl
+                trialId={trial.id}
+                rating={trial.myRating ?? null}
+                onRated={applyPatch}
+              />
+            )}
             <StepTimeline
               trialId={trial.id}
               steps={trial.steps}

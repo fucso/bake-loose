@@ -1,5 +1,7 @@
 import { cacheExchange, createClient, fetchExchange } from 'urql'
 
+import { BROWSER_ID_HEADER, getBrowserId } from '@/lib/browser-id'
+
 export type GetIdToken = () => Promise<string | null>
 
 const GRAPHQL_TIMEOUT_MS = 15_000
@@ -32,13 +34,13 @@ const createFetchWithTimeout =
     })
   }
 
-const createFetchWithAuth =
+const createFetchWithIdentity =
   (getIdToken: GetIdToken): typeof fetch =>
   async (input, init) => {
     const token = await getIdToken()
-    if (!token) return fetch(input, init)
     const headers = new Headers(init?.headers)
-    headers.set('Authorization', `Bearer ${token}`)
+    headers.set(BROWSER_ID_HEADER, getBrowserId())
+    if (token) headers.set('Authorization', `Bearer ${token}`)
     return fetch(input, { ...init, headers })
   }
 
@@ -46,7 +48,7 @@ const createGraphqlClient = (getIdToken: GetIdToken) =>
   createClient({
     url: import.meta.env.VITE_GRAPHQL_ENDPOINT || 'http://localhost:8080/graphql',
     exchanges: [cacheExchange, fetchExchange],
-    fetch: createFetchWithTimeout(GRAPHQL_TIMEOUT_MS, createFetchWithAuth(getIdToken)),
+    fetch: createFetchWithTimeout(GRAPHQL_TIMEOUT_MS, createFetchWithIdentity(getIdToken)),
     preferGetMethod: false,
   })
 

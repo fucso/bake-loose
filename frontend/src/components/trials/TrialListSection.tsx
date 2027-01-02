@@ -23,6 +23,9 @@ const TRIALS_QUERY = `
       name
       status
       completedAt
+      myRating
+      otherReviewCount
+      weightedAverageRating
     }
   }
 `

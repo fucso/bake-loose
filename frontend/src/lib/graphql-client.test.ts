@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { gql } from 'urql'
 
+import { BROWSER_ID_STORAGE_KEY } from './browser-id'
 import { createFetchWithTimeout, createGraphqlClient } from './graphql-client'
 
 const query = gql`
@@ -49,6 +50,32 @@ describe('createGraphqlClient', () => {
     await createGraphqlClient(async () => null).query(query, {}).toPromise()
 
     expect(sentHeaders(fetchMock).has('Authorization')).toBe(false)
+  })
+})
+
+describe('ブラウザの識別子', () => {
+  beforeEach(() => localStorage.clear())
+  afterEach(() => vi.restoreAllMocks())
+
+  const browserIdOf = (fetchMock: ReturnType<typeof stubFetch>, call: number) =>
+    new Headers(((fetchMock.mock.calls[call] as unknown[])[1] as RequestInit).headers).get('X-Browser-Id')
+
+  it('ログイン中も未ログインも、同じ識別子を X-Browser-Id で送る', async () => {
+    const fetchMock = stubFetch()
+    await createGraphqlClient(async () => 'id-token').query(query, {}).toPromise()
+    await createGraphqlClient(async () => null).query(query, {}).toPromise()
+
+    const sent = browserIdOf(fetchMock, 0)
+    expect(sent).toBe(localStorage.getItem(BROWSER_ID_STORAGE_KEY))
+    expect(browserIdOf(fetchMock, 1)).toBe(sent)
+  })
+
+  it('Client を作り直しても（ログアウト・ログイン・リロード）同じ識別子を送る', async () => {
+    const fetchMock = stubFetch()
+    await createGraphqlClient(async () => 'token-a').query(query, {}).toPromise()
+    await createGraphqlClient(async () => 'token-b').query(query, {}).toPromise()
+
+    expect(browserIdOf(fetchMock, 1)).toBe(browserIdOf(fetchMock, 0))
   })
 })
 
