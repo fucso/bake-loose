@@ -98,29 +98,31 @@ const SharedTrialPage = () => {
             onRated={({ myRating: next }) => next !== null && setRated({ source: trial, rating: next })}
           />
         ) : (
-          <p role="status" className="text-sm">
-            このブラウザからはレビュー済みです。変更するにはログインしてください
-          </p>
+          <div className="flex flex-col gap-2">
+            {/* 送信が拒否されて切り替わったときは、手元の myRating がログイン中の星ではないので出さない */}
+            {!trial.canReview && trial.myRating !== null && (
+              <p role="img" aria-label={`このブラウザでつけた星: ${trial.myRating}`} className="text-3xl">
+                <span className="text-primary">{"★".repeat(trial.myRating)}</span>
+                <span className="text-muted-foreground">{"☆".repeat(5 - trial.myRating)}</span>
+              </p>
+            )}
+            <p role="status" className="text-sm">
+              このブラウザからはレビュー済みです。変更するにはログインしてください
+            </p>
+          </div>
         )}
 
         {!uid && (
-          <section className="flex flex-col gap-2 rounded-lg border p-4">
-            {canReview && (
-              <p className="text-sm text-muted-foreground">
-                ログインしなくても星をつけられます。ログインすると、つけた星がアカウントに引き継がれます
-              </p>
-            )}
-            <div>
-              <Button variant={canReview ? "outline" : "default"} size="sm" onClick={handleSignIn}>
-                Google でログイン
-              </Button>
-            </div>
+          <div className="flex flex-col items-start gap-2">
+            <Button variant={canReview ? "outline" : "default"} size="sm" onClick={handleSignIn}>
+              Google でログイン
+            </Button>
             {signInError && (
               <p role="alert" className="text-sm text-destructive">
                 {signInError}
               </p>
             )}
-          </section>
+          </div>
         )}
       </div>
     )

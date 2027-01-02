@@ -57,7 +57,7 @@ export const Reviewed: Story = {
 
 /** ログイン中にレビューしたブラウザを、いまは未ログインで開いた。変更にはログインが必要 */
 export const ReviewedLoginRequired: Story = {
-  decorators: [withPage({ SharedTrial: sharedTrial({ canReview: false }) })],
+  decorators: [withPage({ SharedTrial: sharedTrial({ canReview: false, myRating: 4 }) })],
 }
 
 /** ログイン中は、ログインの導線を出さずアプリへの導線を出す */

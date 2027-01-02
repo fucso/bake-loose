@@ -69,10 +69,9 @@ describe('SharedTrialPage', () => {
     expect(await screen.findByRole('radio', { name: '星4' })).toBeChecked()
   })
 
-  it('未ログインでは、ログインしなくてもレビューできることとログインの導線を示す', async () => {
+  it('未ログインでは、ログインの導線を示す', async () => {
     renderPage(createMockClient(responses(sharedTrial())))
-    expect(await screen.findByText(/ログインしなくても星をつけられます/)).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Google でログイン' })).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: 'Google でログイン' })).toBeInTheDocument()
     expect(screen.queryByRole('link', { name: 'プロジェクト一覧へ' })).not.toBeInTheDocument()
   })
 
@@ -99,13 +98,13 @@ describe('SharedTrialPage', () => {
     expect(called).toBe(1)
   })
 
-  it('canReview が false なら、ログインを促す案内を出し、星の入力は出さない', async () => {
-    renderPage(createMockClient(responses(sharedTrial({ canReview: false }))))
+  it('canReview が false なら、つけた星を固定で出してログインを促し、星の入力は出さない', async () => {
+    renderPage(createMockClient(responses(sharedTrial({ canReview: false, myRating: 4 }))))
     expect(
       await screen.findByText('このブラウザからはレビュー済みです。変更するにはログインしてください'),
     ).toBeInTheDocument()
     expect(screen.queryByRole('radio')).not.toBeInTheDocument()
-    expect(screen.queryByText(/ログインしなくても星をつけられます/)).not.toBeInTheDocument()
+    expect(screen.getByRole('img', { name: 'このブラウザでつけた星: 4' })).toHaveTextContent('★★★★☆')
     expect(screen.getByRole('button', { name: 'Google でログイン' })).toBeInTheDocument()
   })
 
