@@ -195,7 +195,6 @@ impl TrialReviewRepository for PgTrialReviewRepository {
             }
             // ブラウザIDが無いと `browser_id = NULL` はどの行にも一致せず、レビューなしになる
             None => {
-                // ログイン中のレビューがあればそれを、複数のユーザーの分があれば最後に更新されたものを選ぶ
                 let query = sqlx::query_as::<_, (bool, i16)>(
                     r#"
                     SELECT user_id IS NOT NULL, rating

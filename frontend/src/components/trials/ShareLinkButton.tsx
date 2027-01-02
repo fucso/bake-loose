@@ -43,7 +43,6 @@ const ShareLinkButton = ({ trialId }: ShareLinkButtonProps) => {
 
   return (
     <>
-      {/* 見た目は状態のチップと同じ大きさにし、押せる範囲だけを ::after で広げる */}
       <button
         type="button"
         data-slot="share-link"
