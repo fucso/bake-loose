@@ -153,7 +153,7 @@ mod tests {
             .await
             .unwrap();
         assert!(standing.requires_login);
-        assert_eq!(standing.my_rating, None);
+        assert_eq!(standing.my_rating, Some(4));
     }
 
     #[tokio::test]
