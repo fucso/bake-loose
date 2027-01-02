@@ -121,10 +121,11 @@ gcloud iam workload-identity-pools providers describe github-actions \
   --location=global --workload-identity-pool=github --format='value(attributeCondition)'
 ```
 
-- 実際の拒否は、デプロイのワークフローを main 以外のブランチで手動実行し、認証が失敗することで確かめる。
+- 実際の拒否は、デプロイのワークフローを main 以外のブランチで手動実行し、ジョブが `production` Environment の制限で始まらないことで確かめる。
 
 ## 9. GitHub に登録する値
 
+- デプロイのワークフローを main に入れる前に、この章の登録を済ませる。
 - `terraform output` の値を、リポジトリの Settings → Secrets and variables → Actions の Variables に登録する。
 
 - `GCP_PROJECT_ID`: `project_id`
@@ -141,9 +142,40 @@ gcloud iam workload-identity-pools providers describe github-actions \
 - `R2_IMAGES_BUCKET`: `images_bucket_name`
 - `CLOUDFLARE_ACCOUNT_ID`: （output なし。手順 1 で控えた値）
 
-- Secrets に `CLOUDFLARE_API_TOKEN` を登録する。Terraform 用とは別に、`Workers Scripts: 編集` だけのトークンを作る。
+- Settings → Environments で `production` を作る。
+  - Deployment branches and tags は「Selected branches and tags」にし、`main` だけを追加する。
+  - Environment secrets に `CLOUDFLARE_API_TOKEN` を登録する。PR のワークフローから読めないように、Repository secrets には登録しない。
+  - トークンは Terraform 用とは別に、`Workers Scripts: 編集` だけで作る。
 - DB の接続文字列は GitHub に登録しない。ワークフローが Secret Manager の `database-url` から読む。
 - wrangler の設定は `workers_dev = true`、`preview_urls = false` にする（Terraform の管理する値と揃える）。
+
+## 10. main の保護設定
+
+- 手順 9 とワークフローを main に入れたあと、次の 3 つのチェックを必須にする。チェックの候補は、一度実行されると検索できる。
+  - `Backend result`
+  - `Frontend result`
+  - `Screenshots`
+- Settings → Rules → Rulesets → New ruleset → New branch ruleset を開く。
+  1. Ruleset Name を入れ、Enforcement status を「Active」にする。
+  2. Target branches の Add target で「Include default branch」を選ぶ。
+  3. 「Require status checks to pass」を有効にする。
+  4. その中の「Require branches to be up to date before merging」を有効にする。
+  5. Add checks で、3 つのチェックを追加する。
+  6. Create を押す。
+
+## デプロイ
+
+- `.github/workflows/deploy.yml` が、main への push と main での手動実行で、本番に反映する。
+- 順番:
+  1. backend のイメージのビルドと push、画面の本番用の設定の確認
+  2. マイグレーションの適用
+  3. backend: トラフィックを流さない `candidate` タグの版を作り、`/health` と、トークンなしの `POST /graphql` が 401 になることを確かめてから切り替える
+  4. frontend: ビルドして Cloudflare Workers に配信する
+- 途中で失敗すると、後続は実行されない。
+- やり直しは、失敗した run の「Re-run failed jobs」か、main での手動実行（Run workflow）で行う。
+  - main の先頭ではないコミットの run は、古い版で上書きしないように失敗する。
+  - デプロイの途中で main が進むと、実行中の run は次のジョブで失敗し、後続の run が反映する。
+- backend の確認で失敗したときは、トラフィックは前の版のままで、`candidate` タグが残る。次にデプロイが成功するまで、`terraform plan` にトラフィックの差分が出る。
 
 ## 変更する
 

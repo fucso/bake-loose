@@ -1,19 +1,42 @@
 name: Frontend CI
 
 on:
+  pull_request:
   push:
-    paths:
-      - "frontend/**"
-      - ".github/workflows/frontend-ci.yml"
-
-defaults:
-  run:
-    working-directory: frontend
+    branches: [main]
 
 jobs:
+  changes:
+    name: Changes
+    runs-on: ubuntu-latest
+    outputs:
+      changed: ${{ steps.diff.outputs.changed }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          filter: blob:none
+
+      - name: Detect changes
+        id: diff
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          BEFORE_SHA: ${{ github.event.before }}
+        run: .github/scripts/has-changes.sh frontend/ .github/workflows/frontend-ci.yml .github/scripts/has-changes.sh
+
   check:
     name: Check
+    needs: changes
+    if: needs.changes.outputs.changed == 'true'
     runs-on: ubuntu-latest
+
+    defaults:
+      run:
+        working-directory: frontend
 
     steps:
       - name: Checkout repository
@@ -42,3 +65,19 @@ jobs:
 
       - name: Build
         run: pnpm run build
+
+  # main の保護設定が必須にするチェック。名前を変えるときは設定も直す
+  result:
+    name: Frontend result
+    needs: [changes, check]
+    if: always()
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Verify results
+        env:
+          CHANGES: ${{ needs.changes.result }}
+          CHECK: ${{ needs.check.result }}
+        run: |
+          echo "changes=$CHANGES check=$CHECK"
+          [[ "$CHANGES" == "success" && ( "$CHECK" == "success" || "$CHECK" == "skipped" ) ]]

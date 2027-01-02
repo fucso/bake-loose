@@ -58,6 +58,7 @@ docker compose up --build
 ## 本番環境
 
 - 本番環境の構築・変更・削除の手順は [infra/README.md](./infra/README.md) を見る。
+- main へのマージは、本番に自動でデプロイされる（[infra/README.md の「デプロイ」](./infra/README.md#デプロイ)）。
 
 ## 開発方法
 
