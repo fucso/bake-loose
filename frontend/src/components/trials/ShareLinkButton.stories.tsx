@@ -8,7 +8,7 @@ const meta = {
   args: { trialId: '11111111-1111-4111-8111-111111111111' },
   decorators: [
     (Story) => (
-      <div className="w-80">
+      <div className="flex w-80 flex-wrap items-center gap-2">
         <Story />
       </div>
     ),

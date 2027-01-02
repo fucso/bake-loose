@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from "react"
 import { useMutation } from "urql"
 
+import { ShareLinkButton } from "@/components/trials/ShareLinkButton"
 import { TrialStatusBadge } from "@/components/trials/TrialStatusBadge"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -233,6 +234,7 @@ const TrialHeader = ({
       <div className="flex flex-wrap items-center gap-2">
         <h1 className="text-2xl font-bold break-words">{trial.name ?? FALLBACK_TRIAL_NAME}</h1>
         <TrialStatusBadge status={trial.status} />
+        {trial.status === "COMPLETED" && <ShareLinkButton trialId={trial.id} />}
       </div>
 
       {trial.memo && <p className="text-sm break-words text-muted-foreground">{trial.memo}</p>}

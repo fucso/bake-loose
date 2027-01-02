@@ -3,7 +3,6 @@ import { Link, useParams } from "react-router-dom"
 import { useQuery } from "urql"
 
 import { StepTimeline } from "@/components/trials/StepTimeline"
-import { ShareLinkButton } from "@/components/trials/ShareLinkButton"
 import { TrialHeader, type TrialPatch } from "@/components/trials/TrialHeader"
 import { TrialRatingControl } from "@/components/trials/TrialRatingControl"
 import { ErrorState } from "@/components/ui-states/ErrorState"
@@ -146,7 +145,6 @@ const TrialDetailPage = () => {
               onCompletionPendingChange={setCompletionPending}
               completeDisabled={busyStepOperations > 0}
             />
-            {trial.status === "COMPLETED" && <ShareLinkButton trialId={trial.id} />}
             {trial.status === "COMPLETED" && (
               <TrialRatingControl
                 trialId={trial.id}

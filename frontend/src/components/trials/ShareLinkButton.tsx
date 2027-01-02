@@ -1,6 +1,5 @@
 import { useState } from "react"
 
-import { Button } from "@/components/ui/button"
 import { sharedTrialUrl } from "@/lib/shared-trial"
 
 type ShareLinkButtonProps = {
@@ -32,51 +31,36 @@ type Feedback = { kind: "copied" | "failed"; message: string }
 
 const ShareLinkButton = ({ trialId }: ShareLinkButtonProps) => {
   const [feedback, setFeedback] = useState<Feedback | null>(null)
-  const canShare = typeof navigator.share === "function"
 
   const copy = async () => {
     try {
       await writeToClipboard(sharedTrialUrl(trialId))
-      setFeedback({ kind: "copied", message: "共有リンクをコピーしました" })
+      setFeedback({ kind: "copied", message: "コピーしました" })
     } catch {
       setFeedback({ kind: "failed", message: "コピーに失敗しました" })
     }
   }
 
-  const share = async () => {
-    try {
-      await navigator.share({ url: sharedTrialUrl(trialId) })
-      setFeedback(null)
-    } catch (error) {
-      // 利用者が共有シートを閉じたときは失敗として扱わない
-      if (error instanceof DOMException && error.name === "AbortError") return
-      setFeedback({ kind: "failed", message: "共有に失敗しました" })
-    }
-  }
-
   return (
-    <section data-slot="share-link" className="flex flex-col gap-2">
-      <h2 className="text-sm font-medium">共有リンク</h2>
-      <p className="text-xs text-muted-foreground">リンクを開いた人は、ログインしなくても星をつけられます</p>
-      <div className="flex flex-wrap gap-2">
-        <Button variant="outline" size="sm" onClick={copy}>
-          共有リンクをコピー
-        </Button>
-        {canShare && (
-          <Button variant="outline" size="sm" onClick={share}>
-            共有する
-          </Button>
-        )}
-      </div>
+    <>
+      {/* 見た目は状態のチップと同じ大きさにし、押せる範囲だけを ::after で広げる */}
+      <button
+        type="button"
+        data-slot="share-link"
+        onClick={copy}
+        className="relative inline-flex shrink-0 items-center rounded-full bg-primary/10 px-2 py-0.5 text-xs font-medium text-primary transition-colors outline-none after:absolute after:-inset-x-1 after:-inset-y-3 hover:bg-primary/20 focus-visible:ring-3 focus-visible:ring-ring/50"
+      >
+        公開リンクをコピー
+      </button>
       {feedback && (
-        <p
+        <span
           role={feedback.kind === "failed" ? "alert" : "status"}
-          className={feedback.kind === "failed" ? "text-sm text-destructive" : "text-sm text-muted-foreground"}
+          className={feedback.kind === "failed" ? "text-xs text-destructive" : "text-xs text-muted-foreground"}
         >
           {feedback.message}
-        </p>
+        </span>
       )}
-    </section>
+    </>
   )
 }
 
