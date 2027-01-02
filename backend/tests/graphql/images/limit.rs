@@ -5,7 +5,7 @@ use sqlx::PgPool;
 use super::helpers::{
     add_image_operation, added_image, create_trial_with_step, error_code, image_row_count, jpeg,
 };
-use crate::graphql::schema::{schema, upload_request, user_a};
+use crate::graphql::schema::{execute, upload_request, user_a};
 
 async fn add_concurrently(
     pool: &PgPool,
@@ -25,13 +25,9 @@ async fn add_concurrently(
     for _ in 0..concurrent {
         requests.push(upload_request(pool, &user_a(), &query, variables.clone(), &file).await);
     }
-    let schema = schema(pool.clone());
     let handles: Vec<_> = requests
         .into_iter()
-        .map(|request| {
-            let schema = schema.clone();
-            tokio::spawn(async move { schema.execute(request).await })
-        })
+        .map(|request| tokio::spawn(execute(pool.clone(), request)))
         .collect();
 
     let mut succeeded = 0;

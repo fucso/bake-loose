@@ -4,7 +4,7 @@
 
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use bake_loose::constant::env::load_object_storage;
+use bake_loose::global::env::load_object_storage;
 use bake_loose::infrastructure::object_storage::S3ObjectStorage;
 use bake_loose::repository::S3ImageStorage;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;

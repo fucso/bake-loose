@@ -1,7 +1,12 @@
+use std::sync::Arc;
+
 use async_graphql::http::{receive_body, MultipartOptions};
 use async_graphql::Request;
 use bake_loose::domain::models::user::{User, UserId};
-use bake_loose::presentation::graphql::{build_schema, AppSchema};
+use bake_loose::global::{self, Resources};
+use bake_loose::infrastructure::firebase_auth::TokenVerifier;
+use bake_loose::presentation::graphql::build_schema;
+use jsonwebtoken::jwk::JwkSet;
 use serde_json::{json, Value};
 use sqlx::PgPool;
 use uuid::Uuid;
@@ -18,6 +23,15 @@ pub fn user_a() -> User {
 
 pub fn user_b() -> User {
     User::from_raw(UserId(USER_B_ID))
+}
+
+pub fn resources_without_keys(pool: PgPool) -> Resources {
+    let token_verifier =
+        TokenVerifier::with_static_keys("test".into(), false, JwkSet { keys: vec![] });
+    Resources {
+        pool,
+        token_verifier: Arc::new(token_verifier),
+    }
 }
 
 /// 認証ミドルウェアが初回リクエストで作るのと同じ状態にする
@@ -60,13 +74,15 @@ pub async fn execute_graphql_with_errors_as(
     query: &str,
 ) -> async_graphql::Response {
     ensure_user(&pool, user).await;
-    schema(pool)
-        .execute(authenticated_request(query, user))
-        .await
+    execute(pool, authenticated_request(query, user)).await
 }
 
-pub fn schema(pool: PgPool) -> AppSchema {
-    build_schema(pool, storage())
+pub async fn execute(pool: PgPool, request: Request) -> async_graphql::Response {
+    global::scope(
+        resources_without_keys(pool),
+        build_schema(storage()).execute(request),
+    )
+    .await
 }
 
 /// `$image` に `file` を載せた multipart リクエストの Content-Type と body
@@ -121,5 +137,5 @@ pub async fn execute_upload_as(
     file: &[u8],
 ) -> async_graphql::Response {
     let request = upload_request(&pool, user, query, variables, file).await;
-    schema(pool).execute(request).await
+    execute(pool, request).await
 }

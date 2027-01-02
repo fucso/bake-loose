@@ -5,7 +5,7 @@
 
 use std::time::Duration;
 
-use bake_loose::constant::env::load_object_storage;
+use bake_loose::global::env::load_object_storage;
 use bake_loose::infrastructure::object_storage::{ObjectKey, S3ObjectStorage};
 use reqwest::StatusCode;
 use uuid::Uuid;
