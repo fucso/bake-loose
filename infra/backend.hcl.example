@@ -1,0 +1,4 @@
+bucket = "bake-loose-tfstate"
+endpoints = {
+  s3 = "https://<CLOUDFLARE_ACCOUNT_ID>.r2.cloudflarestorage.com"
+}
