@@ -39,6 +39,7 @@ const PRESENTATION_ALLOWED: &[&[&str]] = &[
     &["presentation"],
     &["use_case"],
     &["domain"],
+    &["global"],
     &["repository", "PgUnitOfWork"],
     &["repository", "S3ImageStorage"],
     &["ports", "scope"],
@@ -757,6 +758,12 @@ mod checker {
                     error: None,
                 },
                 Case {
+                    name: "global の参照は許可",
+                    file: "presentation/graphql/context.rs",
+                    srcs: &["fn f() { let _ = crate::global::pool(); }"],
+                    error: None,
+                },
+                Case {
                     name: "ports::scope 配下は scope が増えても許可",
                     file: "presentation/graphql/x.rs",
                     srcs: &[
@@ -839,8 +846,8 @@ mod checker {
                     error: None,
                 },
                 Case {
-                    name: "constant は対象外",
-                    file: "constant/env.rs",
+                    name: "global は対象外",
+                    file: "global/env.rs",
                     srcs: &["use crate::repository::x;"],
                     error: None,
                 },

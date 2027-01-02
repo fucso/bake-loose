@@ -45,7 +45,11 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 object_store = { version = "0.12", features = ["aws"] }
 
+[features]
+testing = []
+
 [dev-dependencies]
+bake-loose = { path = ".", features = ["testing"] }
 # HTTP 経由の認証テスト（tests/auth.rs）
 tower = { version = "0.5", features = ["util"] }
 http-body-util = "0.1"

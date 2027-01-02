@@ -11,7 +11,7 @@ use uuid::Uuid;
 
 use crate::graphql::images::helpers::jpeg;
 use crate::graphql::schema::{
-    execute_graphql_as, execute_graphql_with_errors_as, execute_upload_as, schema, user_a, user_b,
+    execute, execute_graphql_as, execute_graphql_with_errors_as, execute_upload_as, user_a, user_b,
 };
 
 struct Ids {
@@ -390,16 +390,15 @@ async fn operations_succeed_for_the_owner(pool: PgPool) {
 
 #[sqlx::test(migrations = "./migrations")]
 async fn every_operation_is_covered(pool: PgPool) {
-    let response = schema(pool)
-        .execute(Request::new(
-            r#"{
-                __schema {
-                    queryType { fields { name } }
-                    mutationType { fields { name } }
-                }
-            }"#,
-        ))
-        .await;
+    let request = Request::new(
+        r#"{
+            __schema {
+                queryType { fields { name } }
+                mutationType { fields { name } }
+            }
+        }"#,
+    );
+    let response = execute(pool, request).await;
     assert!(response.errors.is_empty(), "{:?}", response.errors);
     let data = response.data.into_json().unwrap();
 
