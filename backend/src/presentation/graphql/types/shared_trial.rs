@@ -25,8 +25,6 @@ impl SharedTrial {
     }
 
     /// 自分がつけた星（0〜5）。未レビューなら null で、星0とは区別する。
-    /// 未ログインで、同じブラウザからログイン中につけた星があるときは、その値を返す
-    /// （複数のユーザーの分があれば、最後に更新されたもの）
     async fn my_rating(&self) -> Option<i32> {
         self.0.standing.my_rating.map(i32::from)
     }
