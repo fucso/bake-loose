@@ -5,8 +5,9 @@ use std::sync::Arc;
 use axum::body::Body;
 use axum::http::{header, HeaderValue, Method, Request, StatusCode};
 use axum::response::Response;
+use bake_loose::global::Resources;
 use bake_loose::infrastructure::firebase_auth::TokenVerifier;
-use bake_loose::{create_app, AppConfig};
+use bake_loose::{testing, AppConfig};
 use http_body_util::BodyExt;
 use sqlx::PgPool;
 use tower::ServiceExt;
@@ -17,7 +18,11 @@ const ALLOWED: &str = "https://app.example.com";
 
 async fn send(pool: PgPool, config: AppConfig, request: Request<Body>) -> Response {
     let verifier = TokenVerifier::with_static_keys(PROJECT_ID.to_string(), false, jwks());
-    create_app(pool, Arc::new(verifier), config)
+    let resources = Resources {
+        pool,
+        token_verifier: Arc::new(verifier),
+    };
+    testing::create_app(resources, config)
         .oneshot(request)
         .await
         .unwrap()
